@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DevBot Control Panel</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="dot"></span>
+        <h2>DevBot</h2>
+      </div>
+
+      <div class="guild-box">
+        <label for="guildSelect">Server</label>
+        <select id="guildSelect"></select>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">Commands</div>
+        <button class="nav-btn active" data-tab="general-cmds">General Commands</button>
+        <button class="nav-btn" data-tab="mod-cmds">Mod Commands</button>
+      </div>
+
+      <div class="auth-box">
+        <label for="adminKey">Panel API Key</label>
+        <input id="adminKey" type="password" placeholder="X-Panel-Key" />
+        <button id="saveKeyBtn" class="btn secondary">Save Key</button>
+      </div>
+    </aside>
+
+    <main class="content">
+      <header class="topbar">
+        <div>
+          <h1 id="pageTitle">General Commands</h1>
+          <p id="pageSubtitle" class="subtitle">Enable, disable, and configure general commands.</p>
+        </div>
+        <div id="statusToast" class="toast hidden"></div>
+      </header>
+
+      <section id="tab-general-cmds" class="tab active">
+        <div id="generalGrid" class="cmd-grid"></div>
+      </section>
+
+      <section id="tab-mod-cmds" class="tab">
+        <div id="modGrid" class="cmd-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Edit Command Modal -->
+  <div id="editModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h3 id="modalTitle">Edit Command</h3>
+          <p class="modal-sub">Configure aliases, roles, channels, and behaviors</p>
+        </div>
+        <button id="closeModalBtn" class="icon-btn" type="button">✕</button>
+      </div>
+
+      <form id="editCmdForm" class="stack">
+        <div class="field">
+          <label for="aliasInput">Aliases</label>
+          <div id="aliasBox" class="tag-input-box">
+            <div id="aliasChips" class="chips"></div>
+            <input id="aliasInput" placeholder="Type alias & press Enter..." />
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Enabled Roles</label>
+          <div id="pickerEnabledRoles" class="picker"></div>
+        </div>
+
+        <div class="field">
+          <label>Disabled Roles</label>
+          <div id="pickerDisabledRoles" class="picker"></div>
+        </div>
+
+        <div class="field">
+          <label>Enabled Channels</label>
+          <div id="pickerEnabledChannels" class="picker"></div>
+        </div>
+
+        <div class="field">
+          <label>Disabled Channels</label>
+          <div id="pickerDisabledChannels" class="picker"></div>
+        </div>
+
+        <div class="behavior-grid">
+          <div class="behavior-item">
+            <span>Auto-delete bot reply</span>
+            <label class="switch">
+              <input type="checkbox" id="modalAutoDeleteBot" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="behavior-item">
+            <span>Auto-delete command message</span>
+            <label class="switch">
+              <input type="checkbox" id="modalAutoDeleteCmd" />
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="modalAdminOnly" />
+          <span>Require Administrator permission</span>
+        </label>
+
+        <div class="modal-footer">
+          <button type="button" id="cancelModalBtn" class="btn secondary">Cancel</button>
+          <button type="submit" class="btn primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

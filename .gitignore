@@ -1,0 +1,21 @@
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Runtime data (database)
+data/mod.db
+data/mod.db-shm
+data/mod.db-wal
+
+# Tooling / OS
+.freebuff/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
