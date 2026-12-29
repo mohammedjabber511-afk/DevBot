@@ -19,4 +19,12 @@ server.on("error", (err) => {
 process.on("SIGINT", () => server.close());
 process.on("SIGTERM", () => server.close());
 
+// A stray rejected promise must not stop the bot on Node 18+.
+process.on("unhandledRejection", (reason) => {
+  logger.error("Unhandled promise rejection:", reason);
+});
+process.on("uncaughtException", (err) => {
+  logger.error("Uncaught exception:", err);
+});
+
 await import("./bot/index.js");

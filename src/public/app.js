@@ -730,11 +730,16 @@ function renderStatus(status) {
 async function loadStatus() {
   try {
     const status = await apiFetch("/api/status");
+    state.botOnline = Boolean(status.bot?.online);
     renderStatus(status);
   } catch {
+    state.botOnline = false;
     $("liveDot").className = "status-dot offline";
     $("liveText").textContent = "Panel unreachable";
   }
+  // Check faster while the bot is offline so the page recovers on its own.
+  clearTimeout(state.statusTimer);
+  state.statusTimer = setTimeout(loadStatus, state.botOnline ? 25_000 : 8_000);
 }
 
 /* ---------- Refresh ---------- */
@@ -753,5 +758,4 @@ $("refreshBtn").addEventListener("click", async () => {
   await loadStatus();
   await loadCommands();
   await loadGuilds();
-  state.statusTimer = setInterval(loadStatus, 25_000);
 })();

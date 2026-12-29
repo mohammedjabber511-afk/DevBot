@@ -97,7 +97,7 @@ async function main() {
   const allCommands = registerCommands(client);
 
   let statusTimer = null;
-  const updateStatus = () => {
+  const updateStatus = (overrides = {}) => {
     writeBotStatus({
       online: Boolean(client.isReady()),
       username: client.user?.tag || null,
@@ -108,19 +108,36 @@ async function main() {
       commands: client.commands.size,
       uptimeSeconds: Math.round(process.uptime()),
       prefix: config.prefix,
+      ...overrides,
     });
   };
 
   client.once(Events.ClientReady, async () => {
     logger.info(`Bot is online as ${client.user.tag}`);
+    updateStatus();
     try {
       await syncSlashCommands(client, allCommands);
     } catch (err) {
       logger.error("Slash command sync failed:", err.message);
     }
     updateStatus();
-    statusTimer = setInterval(updateStatus, 30_000);
+    statusTimer = setInterval(updateStatus, 15_000);
     statusTimer.unref?.();
+  });
+
+  // Keep the dashboard status accurate while the gateway reconnects.
+  client.on(Events.ShardDisconnect, (event) => {
+    logger.warn(`Gateway disconnected (code ${event?.code ?? "unknown"}). Reconnecting...`);
+    updateStatus({ online: false, error: "Disconnected from Discord. Reconnecting..." });
+  });
+  client.on(Events.ShardResume, (replayed) => {
+    logger.info(`Gateway resumed (${replayed} events replayed).`);
+    updateStatus();
+  });
+  client.on(Events.ShardReady, () => updateStatus());
+  client.on(Events.Invalidated, () => {
+    logger.error("Session invalidated by Discord. Restart the app to reconnect.");
+    updateStatus({ online: false, error: "Session invalidated. Restart the app." });
   });
 
   client.on(Events.InteractionCreate, async (interaction) => {
@@ -186,12 +203,22 @@ async function main() {
   process.on("SIGINT", () => shutdown("SIGINT"));
   process.on("SIGTERM", () => shutdown("SIGTERM"));
 
-  try {
-    await client.login(config.discordToken);
-  } catch (err) {
-    logger.error("Discord login failed:", err.message);
-    logger.error("Check that DISCORD_TOKEN is valid and the bot has the required intents enabled.");
-    writeBotStatus({ online: false, error: `Discord login failed: ${err.message}` });
+  const maxLoginAttempts = 5;
+  for (let attempt = 1; attempt <= maxLoginAttempts; attempt += 1) {
+    try {
+      await client.login(config.discordToken);
+      return;
+    } catch (err) {
+      logger.error(`Discord login failed (attempt ${attempt}/${maxLoginAttempts}):`, err.message);
+      writeBotStatus({ online: false, error: `Discord login failed: ${err.message}` });
+      if (attempt === maxLoginAttempts) {
+        logger.error("Check that DISCORD_TOKEN is valid and the bot has the required intents enabled.");
+        return;
+      }
+      const waitMs = 15_000;
+      logger.info(`Retrying Discord login in ${waitMs / 1000}s...`);
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
   }
 }
 
