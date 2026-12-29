@@ -189,9 +189,15 @@ try {
     assert.equal(body.ok, true);
   });
 
-  await test("API rejects a missing or wrong key", async () => {
-    assert.equal((await fetch(`${base}/api/commands`)).status, 401);
-    assert.equal((await fetch(`${base}/api/commands`, { headers: { "X-Panel-Key": "wrong" } })).status, 401);
+  await test("Reads are public and writes need a session or key", async () => {
+    assert.equal((await fetch(`${base}/api/commands`)).status, 200);
+    assert.equal((await fetch(`${base}/api/status`)).status, 200);
+    const write = await fetch(`${base}/api/commands/ping`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "X-Panel-Key": "wrong" },
+      body: JSON.stringify({ enabled: true }),
+    });
+    assert.equal(write.status, 401);
   });
 
   await test("GET /api/commands returns all commands with the right key", async () => {

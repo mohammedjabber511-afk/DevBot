@@ -21,11 +21,9 @@ function hasValidKey(req) {
   return Boolean(config.panelApiKey) && Boolean(provided) && safeEqual(provided, config.panelApiKey);
 }
 
-// Reads: any logged-in Discord session, the panel key, or open mode when no key is set.
+// Reads: public. Status, commands and server lists are safe to view without login.
 function requireRead(req, res, next) {
-  if (req.session) return next();
-  if (!config.panelApiKey || hasValidKey(req)) return next();
-  return res.status(401).json({ detail: "Login with Discord or enter X-Panel-Key." });
+  return next();
 }
 
 // Writes: any logged-in Discord session, the panel key, or open mode when no key is set.
@@ -111,7 +109,7 @@ export function createApp() {
     req.session = auth.getSession(req);
     next();
   });
-  app.use("/static", express.static(PUBLIC_DIR, { maxAge: "1h", etag: true }));
+  app.use("/static", express.static(PUBLIC_DIR, { maxAge: 0, etag: true, setHeaders: (res) => res.setHeader("Cache-Control", "no-cache") }));
   app.use("/api", rateLimiter());
 
   app.get("/auth/login", async (req, res) => {

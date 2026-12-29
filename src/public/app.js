@@ -354,6 +354,10 @@ function handleAuthRedirect() {
   const ok = params.get("login");
   if (!err && !ok) return;
   if (err) {
+    const hint = document.querySelector("#accountGuest .hint");
+    if (hint && err === "oauth_not_configured") {
+      hint.textContent = "Discord login is off: add DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET on Wispbyte, then restart the server.";
+    }
     const messages = {
       oauth_not_configured: "Discord login is not set up yet. Add DISCORD_CLIENT_SECRET (and DISCORD_CLIENT_ID if needed) on the host, then restart.",
       invalid_state: "Login expired. Try again.",
@@ -397,7 +401,7 @@ async function loadGuilds() {
     await loadGuildRolesAndChannels();
   } catch (err) {
     state.guilds = [];
-    guildSelect.innerHTML = `<option value="">Login with Discord or enter key</option>`;
+    guildSelect.innerHTML = `<option value="">${state.me?.authenticated ? "Could not load servers" : "Login with Discord to manage"}</option>`;
     state.roles = [];
     state.channels = [];
     if (state.me?.authenticated) notify(`Servers fetch failed: ${err.message}`, true);
