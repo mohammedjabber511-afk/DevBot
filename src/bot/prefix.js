@@ -1,0 +1,210 @@
+import { config } from "../config.js";
+import { logger } from "../lib/logger.js";
+import { checkCommandAccess } from "../lib/guard.js";
+
+function parseSnowflake(token) {
+  if (!token) return null;
+  const mention = token.match(/^<(?:@!?|@&|#)(\d+)>$/);
+  if (mention) return mention[1];
+  return /^\d{15,21}$/.test(token) ? token : null;
+}
+
+export function parseOptions(rawArgs, optionDefs) {
+  const parsed = new Map();
+  const tokens = [...rawArgs];
+
+  for (let i = 0; i < optionDefs.length; i += 1) {
+    const def = optionDefs[i];
+    const token = tokens[0];
+    const isLast = i === optionDefs.length - 1;
+
+    if (token === undefined || token === "") {
+      if (def.required) return { parsed, error: `Missing required option: ${def.name}` };
+      continue;
+    }
+
+    const { name, type } = def;
+
+    if (type === 3) {
+      // String: the last option consumes the rest of the message.
+      if (isLast) {
+        parsed.set(name, tokens.join(" ").trim());
+        tokens.length = 0;
+      } else {
+        parsed.set(name, tokens.shift());
+      }
+    } else if (type === 4) {
+      const n = Number.parseInt(tokens[0], 10);
+      if (!Number.isFinite(n)) return { parsed, error: `Option ${name} must be a number` };
+      if (typeof def.min_value === "number" && n < def.min_value) {
+        return { parsed, error: `Option ${name} must be at least ${def.min_value}` };
+      }
+      if (typeof def.max_value === "number" && n > def.max_value) {
+        return { parsed, error: `Option ${name} must be at most ${def.max_value}` };
+      }
+      parsed.set(name, n);
+      tokens.shift();
+    } else if (type === 5) {
+      const val = tokens[0].toLowerCase();
+      if (["true", "yes", "on", "1"].includes(val)) parsed.set(name, true);
+      else if (["false", "no", "off", "0"].includes(val)) parsed.set(name, false);
+      else return { parsed, error: `Option ${name} must be true or false` };
+      tokens.shift();
+    } else {
+      // user / channel / role
+      const id = parseSnowflake(tokens[0]);
+      if (!id) return { parsed, error: `Option ${name} must be a mention or an ID` };
+      parsed.set(name, id);
+      tokens.shift();
+    }
+  }
+
+  return { parsed, error: null };
+}
+
+class PrefixInteraction {
+  constructor(message, command, parsed, cfg) {
+    this.message = message;
+    this.command = command;
+    this.commandName = command.data.name;
+    this._cfg = cfg;
+    this.replies = [];
+    this.replied = false;
+    this.deferred = false;
+
+    const { guild } = message;
+    const getUser = (name) => {
+      const id = parsed.get(name);
+      return id ? message.client.users.cache.get(id) || null : null;
+    };
+    const getMember = async (name) => {
+      const id = parsed.get(name);
+      if (!id || !guild) return null;
+      return guild.members.cache.get(id) || (await guild.members.fetch(id).catch(() => null));
+    };
+    const getChannel = async (name) => {
+      const id = parsed.get(name);
+      if (!id || !guild) return null;
+      return guild.channels.cache.get(id) || (await guild.channels.fetch(id).catch(() => null));
+    };
+
+    this.options = {
+      getString: (name) => (typeof parsed.get(name) === "string" ? parsed.get(name) : null),
+      getInteger: (name) => (typeof parsed.get(name) === "number" ? parsed.get(name) : null),
+      getBoolean: (name) => (typeof parsed.get(name) === "boolean" ? parsed.get(name) : null),
+      getUser,
+      getMember,
+      getChannel,
+    };
+  }
+
+  get client() {
+    return this.message.client;
+  }
+  get guild() {
+    return this.message.guild;
+  }
+  get channel() {
+    return this.message.channel;
+  }
+  get channelId() {
+    return this.message.channelId;
+  }
+  get user() {
+    return this.message.author;
+  }
+  get member() {
+    return this.message.member;
+  }
+  get guildId() {
+    return this.message.guildId;
+  }
+  get memberPermissions() {
+    return this.message.memberPermissions;
+  }
+
+  async _send(payload) {
+    const body = typeof payload === "string" ? { content: payload } : { ...payload };
+    delete body.flags;
+    delete body.ephemeral;
+    const sent = await this.message.channel.send(body);
+    this.replied = true;
+    this.replies.push(sent);
+    if (this._cfg?.auto_delete_bot_reply) {
+      const timer = setTimeout(() => sent.delete().catch(() => {}), config.autoDeleteMs);
+      timer.unref?.();
+    }
+    return sent;
+  }
+
+  async reply(payload) {
+    return this._send(payload);
+  }
+  async editReply(payload) {
+    return this._send(payload);
+  }
+  async followUp(payload) {
+    return this._send(payload);
+  }
+  async deferReply() {
+    this.deferred = true;
+  }
+  async fetchReply() {
+    return this.replies[0] || null;
+  }
+}
+
+async function sendNotice(message, text, cfg) {
+  const notice = await message.reply({ content: `⚠️ ${text}` }).catch(() => null);
+  if (notice && cfg?.auto_delete_bot_reply) {
+    const timer = setTimeout(() => notice.delete().catch(() => {}), config.autoDeleteMs);
+    timer.unref?.();
+  }
+}
+
+function resolvePrefixCommand(client, name) {
+  const direct = client.commands.get(name);
+  if (direct) return direct;
+  for (const cmd of client.commands.values()) {
+    if ((cmd.aliases || []).includes(name)) return cmd;
+  }
+  return null;
+}
+
+export async function handlePrefixMessage(message, client) {
+  if (!message.guild || message.author.bot) return;
+  const content = message.content || "";
+  if (!content.startsWith(config.prefix)) return;
+
+  const withoutPrefix = content.slice(config.prefix.length).trim();
+  if (!withoutPrefix) return;
+
+  const [first, ...rest] = withoutPrefix.split(/\s+/);
+  const command = resolvePrefixCommand(client, first.toLowerCase());
+  if (!command || typeof command.execute !== "function") return;
+
+  const access = checkCommandAccess(command.data.name, message.member, message.channelId);
+  if (!access.allowed) {
+    await sendNotice(message, access.reason, access.config);
+    return;
+  }
+
+  const optionDefs = command.data.toJSON().options || [];
+  const { parsed, error } = parseOptions(rest, optionDefs);
+  if (error) {
+    await sendNotice(message, error, access.config);
+    return;
+  }
+
+  const interaction = new PrefixInteraction(message, command, parsed, access.config);
+  try {
+    await command.execute(interaction);
+  } catch (err) {
+    logger.error(`Prefix command ${command.data.name} failed:`, err);
+    await message.channel.send({ content: "❌ Something went wrong while running this command." }).catch(() => {});
+  } finally {
+    if (access.config?.auto_delete_command_message) {
+      message.delete().catch(() => {});
+    }
+  }
+}

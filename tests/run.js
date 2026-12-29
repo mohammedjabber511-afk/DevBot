@@ -1,0 +1,264 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import http from "node:http";
+
+process.env.PANEL_API_KEY = "test-secret-key";
+process.env.DASHBOARD_URL = "";
+process.env.PORT = "0";
+delete process.env.DISCORD_TOKEN;
+
+const { normalizeCommandConfig, loadCommandConfig, saveCommandConfig } = await import("../src/lib/commandConfig.js");
+const { evaluateCommandAccess } = await import("../src/lib/guard.js");
+const { DEFAULT_COMMANDS } = await import("../src/lib/commandCatalog.js");
+const { ModDatabase } = await import("../src/db/database.js");
+const { parseOptions } = await import("../src/bot/prefix.js");
+const { generalCommands } = await import("../src/bot/commands/general.js");
+const { moderationCommands } = await import("../src/bot/commands/moderation.js");
+const { createApp } = await import("../src/server/app.js");
+const { COMMAND_CONFIG_PATH } = await import("../src/config.js");
+const initSqlJs = await import("sql.js");
+
+const results = [];
+async function test(name, fn) {
+  try {
+    await fn();
+    results.push({ name, ok: true });
+    console.log(`  PASS  ${name}`);
+  } catch (err) {
+    results.push({ name, ok: false, err });
+    console.error(`  FAIL  ${name}\n        ${err.stack || err.message}`);
+  }
+}
+
+console.log("\nCommand config");
+await test("normalizes defaults and strips legacy keys", () => {
+  const cfg = normalizeCommandConfig("ping", {
+    enabled: false,
+    allowed_roles: ["1"],
+    aliases: ["/P", "P", "ping", "p"],
+  });
+  assert.equal(cfg.enabled, false);
+  assert.deepEqual(cfg.aliases, ["p"]);
+  assert.equal("allowed_roles" in cfg, false);
+});
+
+await test("merges stored config with defaults without dropping commands", () => {
+  const backup = fs.existsSync(COMMAND_CONFIG_PATH) ? fs.readFileSync(COMMAND_CONFIG_PATH) : null;
+  try {
+    const current = loadCommandConfig();
+    assert.equal(Object.keys(current).length, Object.keys(DEFAULT_COMMANDS).length);
+    current.ping.enabled = false;
+    saveCommandConfig(current);
+    const reloaded = loadCommandConfig();
+    assert.equal(reloaded.ping.enabled, false);
+    assert.equal(reloaded.ban.enabled, true);
+  } finally {
+    if (backup) fs.writeFileSync(COMMAND_CONFIG_PATH, backup);
+    loadCommandConfig();
+  }
+});
+
+console.log("\nCommand guard");
+const baseCfg = normalizeCommandConfig("ping", {});
+await test("allows member when unrestricted", () => {
+  assert.equal(evaluateCommandAccess(baseCfg, { isAdmin: false, roleIds: [], channelId: "1" }).allowed, true);
+});
+await test("blocks disabled commands", () => {
+  const r = evaluateCommandAccess({ ...baseCfg, enabled: false }, { isAdmin: true, roleIds: [], channelId: "1" });
+  assert.equal(r.allowed, false);
+});
+await test("blocks non-admin when admin_only", () => {
+  const r = evaluateCommandAccess({ ...baseCfg, admin_only: true }, { isAdmin: false, roleIds: [], channelId: "1" });
+  assert.equal(r.allowed, false);
+  assert.equal(evaluateCommandAccess({ ...baseCfg, admin_only: true }, { isAdmin: true, roleIds: [], channelId: "1" }).allowed, true);
+});
+await test("enforces channel allow list and deny list", () => {
+  const cfg = { ...baseCfg, enabled_channels: ["10"] };
+  assert.equal(evaluateCommandAccess(cfg, { isAdmin: false, roleIds: [], channelId: "10" }).allowed, true);
+  assert.equal(evaluateCommandAccess(cfg, { isAdmin: false, roleIds: [], channelId: "11" }).allowed, false);
+  const denied = { ...baseCfg, disabled_channels: ["10"] };
+  assert.equal(evaluateCommandAccess(denied, { isAdmin: false, roleIds: [], channelId: "10" }).allowed, false);
+  assert.equal(evaluateCommandAccess(denied, { isAdmin: true, roleIds: [], channelId: "10" }).allowed, true);
+});
+await test("enforces role allow list and deny list", () => {
+  const allow = { ...baseCfg, enabled_roles: ["55"] };
+  assert.equal(evaluateCommandAccess(allow, { isAdmin: false, roleIds: ["55"], channelId: "1" }).allowed, true);
+  assert.equal(evaluateCommandAccess(allow, { isAdmin: false, roleIds: ["56"], channelId: "1" }).allowed, false);
+  const deny = { ...baseCfg, disabled_roles: ["55"] };
+  assert.equal(evaluateCommandAccess(deny, { isAdmin: false, roleIds: ["55"], channelId: "1" }).allowed, false);
+});
+
+console.log("\nDatabase");
+function tableExists(db, name) {
+  const stmt = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?");
+  stmt.bind([name]);
+  const exists = stmt.step();
+  stmt.free();
+  return exists;
+}
+await test("migrates legacy Python warnings database and keeps data", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "devbot-"));
+  const dbPath = path.join(dir, "mod.db");
+  const SQL = await initSqlJs.default();
+  const legacy = new SQL.Database();
+  legacy.run(`CREATE TABLE warnings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, guild_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
+    moderator_id INTEGER NOT NULL, reason TEXT NOT NULL, created_at TEXT NOT NULL)`);
+  legacy.run("INSERT INTO warnings (guild_id, user_id, moderator_id, reason, created_at) VALUES (1, 2, 3, 'legacy warning', '2026-01-01 00:00 UTC')");
+  fs.writeFileSync(dbPath, Buffer.from(legacy.export()));
+  legacy.close();
+
+  const db = await ModDatabase.open(dbPath);
+  const rows = db.getWarnings(1, 2);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].reason, "legacy warning");
+  assert.equal(rows[0].moderatorId, "3");
+
+  const newId = db.addWarning(1, 2, 9, "new warning");
+  assert.equal(newId, 2);
+  assert.equal(db.getWarnings(1, 2).length, 2);
+  assert.equal(db.removeWarning(1, 1), 1);
+  assert.equal(db.removeWarning(1, 999), 0);
+  assert.equal(db.getWarnings(1, 2).length, 1);
+
+  db.logAction({ guildId: 1, action: "warn", targetId: 2, moderatorId: 9, reason: "new warning" });
+  assert.equal(db.getActions(1).length, 1);
+  db.close();
+
+  const reopened = await ModDatabase.open(dbPath);
+  assert.equal(reopened.getWarnings(1, 2).length, 1);
+  assert.equal(reopened.getWarnings(1, 2)[0].reason, "new warning");
+  reopened.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+console.log("\nSlash commands");
+await test("all 20 commands are defined with unique names matching the catalog", () => {
+  const all = [...generalCommands, ...moderationCommands];
+  const names = all.map((c) => c.data.toJSON().name);
+  assert.equal(names.length, 20);
+  assert.equal(new Set(names).size, 20);
+  assert.deepEqual([...names].sort(), Object.keys(DEFAULT_COMMANDS).sort());
+  for (const cmd of all) assert.equal(typeof cmd.execute, "function");
+  const modNames = moderationCommands.map((c) => c.data.toJSON().name);
+  const expectedMod = Object.keys(DEFAULT_COMMANDS).filter((k) => DEFAULT_COMMANDS[k].category === "moderation");
+  assert.deepEqual(modNames.sort(), expectedMod.sort());
+});
+
+console.log("\nPrefix parser");
+await test("parses mentions, numbers, booleans and reason text", () => {
+  const { parsed, error } = parseOptions(
+    ["<@123456789012345678>", "15", "spam", "and", "ads"],
+    [
+      { name: "member", type: 6, required: true },
+      { name: "minutes", type: 4, required: true, min_value: 1, max_value: 40320 },
+      { name: "reason", type: 3 },
+    ],
+  );
+  assert.equal(error, null);
+  assert.equal(parsed.get("member"), "123456789012345678");
+  assert.equal(parsed.get("minutes"), 15);
+  assert.equal(parsed.get("reason"), "spam and ads");
+});
+await test("reports missing required options and bad numbers", () => {
+  assert.match(parseOptions([], [{ name: "amount", type: 4, required: true }]).error, /Missing/);
+  assert.match(parseOptions(["abc"], [{ name: "amount", type: 4, required: true }]).error, /number/);
+  assert.match(parseOptions(["500"], [{ name: "amount", type: 4, required: true, max_value: 100 }]).error, /at most 100/);
+});
+
+console.log("\nDashboard API");
+const backupConfig = fs.existsSync(COMMAND_CONFIG_PATH) ? fs.readFileSync(COMMAND_CONFIG_PATH) : null;
+const app = createApp();
+const server = http.createServer(app);
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const port = server.address().port;
+const base = `http://127.0.0.1:${port}`;
+const key = "test-secret-key";
+
+try {
+  await test("GET /api/health works without a key", async () => {
+    const r = await fetch(`${base}/api/health`);
+    assert.equal(r.status, 200);
+    const body = await r.json();
+    assert.equal(body.ok, true);
+  });
+
+  await test("API rejects a missing or wrong key", async () => {
+    assert.equal((await fetch(`${base}/api/commands`)).status, 401);
+    assert.equal((await fetch(`${base}/api/commands`, { headers: { "X-Panel-Key": "wrong" } })).status, 401);
+  });
+
+  await test("GET /api/commands returns all commands with the right key", async () => {
+    const r = await fetch(`${base}/api/commands`, { headers: { "X-Panel-Key": key } });
+    assert.equal(r.status, 200);
+    const body = await r.json();
+    assert.equal(body.length, 20);
+    assert.ok(body.find((c) => c.name === "ping"));
+  });
+
+  await test("PUT /api/commands updates and normalizes a command", async () => {
+    const r = await fetch(`${base}/api/commands/ping`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "X-Panel-Key": key },
+      body: JSON.stringify({ enabled: false, aliases: ["/P", "p"], enabled_channels: ["123"], admin_only: false }),
+    });
+    assert.equal(r.status, 200);
+    const body = await r.json();
+    assert.equal(body.enabled, false);
+    assert.deepEqual(body.aliases, ["p"]);
+    assert.deepEqual(body.enabled_channels, ["123"]);
+  });
+
+  await test("PUT rejects invalid payloads and unknown commands", async () => {
+    const badId = await fetch(`${base}/api/commands/ping`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "X-Panel-Key": key },
+      body: JSON.stringify({ enabled: true, enabled_channels: ["not-an-id"] }),
+    });
+    assert.equal(badId.status, 400);
+    const unknown = await fetch(`${base}/api/commands/does_not_exist`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "X-Panel-Key": key },
+      body: JSON.stringify({ enabled: true }),
+    });
+    assert.equal(unknown.status, 404);
+  });
+
+  await test("POST reset restores defaults", async () => {
+    const r = await fetch(`${base}/api/commands/ping/reset`, { method: "POST", headers: { "X-Panel-Key": key } });
+    assert.equal(r.status, 200);
+    const body = await r.json();
+    assert.equal(body.enabled, true);
+  });
+
+  await test("OAuth redirect URI accepts a code and rejects a missing code", async () => {
+    const ok = await fetch(`${base}/auth/callback?code=abc123`, { redirect: "manual" });
+    assert.equal(ok.status, 307);
+    assert.equal(ok.headers.get("location"), "/?auth_code=abc123");
+    const missing = await fetch(`${base}/auth/callback`, { redirect: "manual" });
+    assert.equal(missing.headers.get("location"), "/?auth_error=missing_code");
+  });
+
+  await test("dashboard index and static assets are served", async () => {
+    const page = await fetch(`${base}/`);
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /DevBot/);
+    const js = await fetch(`${base}/static/app.js`);
+    assert.equal(js.status, 200);
+  });
+
+  await test("unknown API route returns JSON 404", async () => {
+    const r = await fetch(`${base}/api/nope`, { headers: { "X-Panel-Key": key } });
+    assert.equal(r.status, 404);
+    assert.equal((await r.json()).detail, "Not found.");
+  });
+} finally {
+  server.close();
+  if (backupConfig) fs.writeFileSync(COMMAND_CONFIG_PATH, backupConfig);
+}
+
+const failed = results.filter((r) => !r.ok);
+console.log(`\n${results.length - failed.length}/${results.length} tests passed.`);
+if (failed.length) process.exit(1);

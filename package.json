@@ -1,0 +1,23 @@
+{
+  "name": "devbot",
+  "version": "2.0.0",
+  "description": "Professional Discord moderation bot with a web control panel.",
+  "type": "module",
+  "main": "index.js",
+  "private": true,
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "bot": "node src/bot/index.js",
+    "panel": "node src/server/index.js",
+    "test": "node tests/run.js"
+  },
+  "dependencies": {
+    "discord.js": "^14.16.3",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.1",
+    "sql.js": "^1.12.0"
+  }
+}

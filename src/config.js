@@ -1,0 +1,33 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import dotenv from "dotenv";
+
+dotenv.config();
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+export const ROOT_DIR = path.resolve(__dirname, "..");
+export const DATA_DIR = path.join(ROOT_DIR, "data");
+export const PUBLIC_DIR = path.join(__dirname, "public");
+export const COMMAND_CONFIG_PATH = path.join(DATA_DIR, "command_config.json");
+export const MOD_DB_PATH = path.join(DATA_DIR, "mod.db");
+export const STATUS_PATH = path.join(DATA_DIR, "status.json");
+
+function intEnv(name, fallback) {
+  const raw = process.env[name];
+  if (!raw || !raw.trim()) return fallback;
+  const n = Number.parseInt(raw, 10);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+export const config = {
+  discordToken: (process.env.DISCORD_TOKEN || "").trim(),
+  guildId: (process.env.GUILD_ID || "").trim(),
+  panelApiKey: (process.env.PANEL_API_KEY || "").trim(),
+  dashboardUrl: (process.env.DASHBOARD_URL || "").trim().replace(/\/+$/, ""),
+  port: intEnv("PORT", 9683),
+  host: (process.env.HOST || "0.0.0.0").trim(),
+  prefix: (process.env.PREFIX || "!").trim() || "!",
+  modLogChannelId: (process.env.MOD_LOG_CHANNEL_ID || "").trim(),
+  autoDeleteMs: intEnv("AUTO_DELETE_MS", 5000),
+};

@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b0f19" />
+  <title>DevBot — Control Panel</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-logo">D</div>
+        <div>
+          <h2>DevBot</h2>
+          <span>Control Panel</span>
+        </div>
+        <button id="closeSidebarBtn" class="icon-btn mobile-only" type="button" aria-label="Close menu">✕</button>
+      </div>
+
+      <div class="server-box">
+        <label for="guildSelect">Server</label>
+        <select id="guildSelect"><option value="">Loading servers…</option></select>
+      </div>
+
+      <nav class="nav-group">
+        <div class="nav-label">Workspace</div>
+        <button class="nav-btn active" data-tab="overview">
+          <span class="nav-ico">◎</span> Overview
+        </button>
+        <button class="nav-btn" data-tab="general-cmds">
+          <span class="nav-ico">✦</span> General Commands
+          <span class="nav-count" id="countGeneral">0</span>
+        </button>
+        <button class="nav-btn" data-tab="mod-cmds">
+          <span class="nav-ico">🛡</span> Moderation
+          <span class="nav-count" id="countMod">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="auth-box">
+          <label for="adminKey">Panel API Key</label>
+          <div class="key-row">
+            <input id="adminKey" type="password" placeholder="X-Panel-Key" autocomplete="off" />
+            <button id="saveKeyBtn" class="btn primary small" type="button">Save</button>
+          </div>
+          <p class="hint">Stored only in this browser.</p>
+        </div>
+        <div class="sidebar-status">
+          <span class="status-dot" id="sidebarDot"></span>
+          <span id="sidebarStatusText">Connecting…</span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="content">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="openSidebarBtn" class="icon-btn mobile-only" type="button" aria-label="Open menu">☰</button>
+          <div>
+            <h1 id="pageTitle">Overview</h1>
+            <p id="pageSubtitle" class="subtitle">Monitor your bot and manage every command.</p>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <div class="live-pill" id="livePill">
+            <span class="status-dot" id="liveDot"></span>
+            <span id="liveText">Bot offline</span>
+          </div>
+          <button id="refreshBtn" class="btn secondary small" type="button">Refresh</button>
+        </div>
+      </header>
+
+      <section id="tab-overview" class="tab active">
+        <div class="stats-grid">
+          <div class="stat-card">
+            <span class="stat-label">Bot status</span>
+            <div class="stat-value" id="statBotStatus">—</div>
+            <span class="stat-sub" id="statBotName">Not connected</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Latency</span>
+            <div class="stat-value" id="statLatency">—</div>
+            <span class="stat-sub">WebSocket ping</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Servers</span>
+            <div class="stat-value" id="statGuilds">—</div>
+            <span class="stat-sub">Reached by the bot</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Commands</span>
+            <div class="stat-value" id="statCommands">—</div>
+            <span class="stat-sub" id="statCommandsSub">Enabled / total</span>
+          </div>
+        </div>
+
+        <div class="overview-grid">
+          <div class="panel-card">
+            <div class="panel-head">
+              <h3>Quick actions</h3>
+            </div>
+            <div class="quick-list">
+              <button class="quick-item" data-open-tab="general-cmds">
+                <span class="quick-ico">✦</span>
+                <span><b>General commands</b><small>Ping, user info, banners and server info.</small></span>
+                <span class="arrow">→</span>
+              </button>
+              <button class="quick-item" data-open-tab="mod-cmds">
+                <span class="quick-ico">🛡</span>
+                <span><b>Moderation commands</b><small>Ban, kick, timeout, warnings, channels and voice.</small></span>
+                <span class="arrow">→</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-head">
+              <h3>Recently changed</h3>
+            </div>
+            <div id="recentList" class="recent-list">
+              <div class="empty-state small">No changes yet in this session.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-general-cmds" class="tab">
+        <div class="toolbar">
+          <div class="search-box">
+            <span>⌕</span>
+            <input id="searchInput" type="search" placeholder="Search commands…" autocomplete="off" />
+          </div>
+          <div class="filters" id="filterBar">
+            <button class="filter-btn active" data-filter="all" type="button">All</button>
+            <button class="filter-btn" data-filter="enabled" type="button">Enabled</button>
+            <button class="filter-btn" data-filter="disabled" type="button">Disabled</button>
+            <button class="filter-btn" data-filter="admin" type="button">Admin only</button>
+          </div>
+        </div>
+        <div id="generalGrid" class="cmd-grid"></div>
+      </section>
+
+      <section id="tab-mod-cmds" class="tab">
+        <div class="toolbar">
+          <div class="search-box">
+            <span>⌕</span>
+            <input id="searchInputMod" type="search" placeholder="Search moderation commands…" autocomplete="off" />
+          </div>
+          <div class="filters" id="filterBarMod">
+            <button class="filter-btn active" data-filter="all" type="button">All</button>
+            <button class="filter-btn" data-filter="enabled" type="button">Enabled</button>
+            <button class="filter-btn" data-filter="disabled" type="button">Disabled</button>
+            <button class="filter-btn" data-filter="admin" type="button">Admin only</button>
+          </div>
+        </div>
+        <div id="modGrid" class="cmd-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Edit Command Modal -->
+  <div id="editModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h3 id="modalTitle">Edit Command</h3>
+          <p class="modal-sub">Configure access, roles, channels, and behaviors</p>
+        </div>
+        <button id="closeModalBtn" class="icon-btn" type="button" aria-label="Close">✕</button>
+      </div>
+
+      <form id="editCmdForm" class="stack">
+        <div class="field">
+          <label for="aliasInput">Aliases (prefix commands)</label>
+          <div id="aliasBox" class="tag-input-box">
+            <div id="aliasChips" class="chips"></div>
+            <input id="aliasInput" placeholder="Type alias & press Enter…" autocomplete="off" />
+          </div>
+          <p class="hint">Example: <code>!p</code> can run <code>/ping</code>.</p>
+        </div>
+
+        <div class="picker-grid">
+          <div class="field">
+            <label>Allowed roles <span class="opt">(empty = everyone)</span></label>
+            <div id="pickerEnabledRoles" class="picker"></div>
+          </div>
+          <div class="field">
+            <label>Blocked roles</label>
+            <div id="pickerDisabledRoles" class="picker"></div>
+          </div>
+          <div class="field">
+            <label>Allowed channels <span class="opt">(empty = all)</span></label>
+            <div id="pickerEnabledChannels" class="picker"></div>
+          </div>
+          <div class="field">
+            <label>Blocked channels</label>
+            <div id="pickerDisabledChannels" class="picker"></div>
+          </div>
+        </div>
+
+        <div class="behavior-grid">
+          <div class="behavior-item">
+            <div>
+              <span>Auto-delete bot reply</span>
+              <small>For prefix commands</small>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="modalAutoDeleteBot" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="behavior-item">
+            <div>
+              <span>Auto-delete command message</span>
+              <small>For prefix commands</small>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="modalAutoDeleteCmd" />
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="modalAdminOnly" />
+          <span>Require Administrator permission</span>
+        </label>
+
+        <div class="modal-footer">
+          <button type="button" id="resetModalBtn" class="btn ghost danger-text">Reset to defaults</button>
+          <div class="modal-footer-right">
+            <button type="button" id="cancelModalBtn" class="btn secondary">Cancel</button>
+            <button type="submit" class="btn primary">Save changes</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

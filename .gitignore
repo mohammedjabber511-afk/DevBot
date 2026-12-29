@@ -1,21 +1,34 @@
 # Secrets
 .env
+.env.*
+!.env.example
 
-# Python
+# Dependencies
+node_modules/
+bun.lock
+bun.lockb
+
+# Runtime data
+data/mod.db
+data/mod.db-*
+data/mod.db.*
+data/status.json
+data/*.tmp
+
+# Logs
+*.log
+npm-debug.log*
+
+# Python leftovers (pre-migration)
 __pycache__/
-*.py[cod]
-*.egg-info/
+*.pyc
 .venv/
 venv/
 
-# Runtime data (database)
-data/mod.db
-data/mod.db-shm
-data/mod.db-wal
-
-# Tooling / OS
-.freebuff/
+# Editor / OS
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
+.freebuff/
+.cloud-attachments/
