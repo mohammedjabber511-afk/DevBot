@@ -300,6 +300,7 @@ function renderAccount() {
   const me = state.me;
   const guest = $("accountGuest");
   const userBox = $("accountUser");
+  $("syncCommandsBtn").disabled = !(me && me.authenticated && me.user);
   if (!me || !me.authenticated || !me.user) {
     guest.classList.remove("hidden");
     userBox.classList.add("hidden");
@@ -327,14 +328,19 @@ function renderMyGuilds() {
     return;
   }
   if (!me.authenticated) {
-    el.innerHTML = `<div class="empty-state small">Login with Discord to see your servers and add DevBot to them.</div>`;
+    const addBtn = me.inviteBase
+      ? `<a class="btn primary small" href="${escapeHtml(me.inviteBase)}" target="_blank" rel="noopener">Add DevBot</a>`
+      : "";
+    el.innerHTML = `<div class="guild-item"><span class="guild-icon fallback">?</span><b>Login with Discord to see your servers</b>${addBtn}</div>
+      <div class="empty-state small">You can add DevBot to a server with Discord OAuth2 without login. Login to change settings.</div>`;
     return;
   }
-  if (!me.guilds.length) {
-    el.innerHTML = `<div class="empty-state small">You are not a member of any server where you can add a bot.</div>`;
+  const manageable = me.guilds.filter((g) => g.manageable);
+  if (!manageable.length) {
+    el.innerHTML = `<div class="empty-state small">You do not have Administrator or Manage Server permission in any server.</div>`;
     return;
   }
-  el.innerHTML = me.guilds
+  el.innerHTML = manageable
     .map((g) => {
       const icon = g.icon
         ? `<img class="guild-icon" src="https://cdn.discordapp.com/icons/${escapeHtml(g.id)}/${escapeHtml(g.icon)}.png?size=64" alt="" />`
@@ -372,25 +378,32 @@ function handleAuthRedirect() {
 }
 
 async function loadGuilds() {
+  if (!state.me?.authenticated) {
+    state.guilds = [];
+    state.guildId = "";
+    localStorage.removeItem("devbot_guild_id");
+    guildSelect.innerHTML = `<option value="">Login with Discord to manage</option>`;
+    guildSelect.disabled = true;
+    state.roles = [];
+    state.channels = [];
+    Object.values(state.pickers).forEach((p) => p.render());
+    return;
+  }
   try {
-    let list;
-    if (state.me?.authenticated) {
-      list = state.me.guilds.filter((g) => g.botPresent).map((g) => ({ id: g.id, name: g.name, icon: g.icon }));
-      if (!list.length) {
-        list = await apiFetch("/api/discord/guilds").catch(() => []);
-      }
-    } else {
-      list = await apiFetch("/api/discord/guilds");
-    }
-    state.guilds = list;
+    state.guilds = state.me.guilds
+      .filter((g) => g.manageable && g.botPresent)
+      .map((g) => ({ id: g.id, name: g.name, icon: g.icon }));
     if (!state.guilds.length) {
       state.guildId = "";
       localStorage.removeItem("devbot_guild_id");
       guildSelect.innerHTML = `<option value="">No servers found</option>`;
+      guildSelect.disabled = true;
       state.roles = [];
       state.channels = [];
+      Object.values(state.pickers).forEach((p) => p.render());
       return;
     }
+    guildSelect.disabled = false;
     guildSelect.innerHTML = state.guilds
       .map((g) => `<option value="${escapeHtml(String(g.id))}">${escapeHtml(g.name)}</option>`)
       .join("");
@@ -401,10 +414,11 @@ async function loadGuilds() {
     await loadGuildRolesAndChannels();
   } catch (err) {
     state.guilds = [];
-    guildSelect.innerHTML = `<option value="">${state.me?.authenticated ? "Could not load servers" : "Login with Discord to manage"}</option>`;
+    guildSelect.innerHTML = `<option value="">Could not load servers</option>`;
+    guildSelect.disabled = true;
     state.roles = [];
     state.channels = [];
-    if (state.me?.authenticated) notify(`Servers fetch failed: ${err.message}`, true);
+    notify(`Servers fetch failed: ${err.message}`, true);
   }
 }
 
@@ -424,6 +438,10 @@ $("logoutBtn").addEventListener("click", async () => {
 });
 
 $("syncCommandsBtn").addEventListener("click", async () => {
+  if (!state.me?.authenticated) {
+    notify("Login with Discord to change settings.", true);
+    return;
+  }
   const btn = $("syncCommandsBtn");
   btn.disabled = true;
   try {
@@ -468,6 +486,8 @@ function makeCard(cmd) {
     cmd.auto_delete_bot_reply || cmd.auto_delete_command_message ? `<span class="badge ok">Auto-delete</span>` : "",
   ].filter(Boolean).join("");
 
+  const readOnly = !state.me?.authenticated;
+  const lockTitle = readOnly ? "Login with Discord to change settings" : "";
   return `
     <div class="cmd-card ${cmd.enabled ? "" : "disabled"}" data-command="${escapeHtml(cmd.name)}">
       <div>
@@ -476,11 +496,11 @@ function makeCard(cmd) {
         <div class="cmd-meta">${badges}</div>
       </div>
       <div class="cmd-controls">
-        <label class="switch" title="Enable / disable">
-          <input type="checkbox" data-toggle="${escapeHtml(cmd.name)}" ${cmd.enabled ? "checked" : ""} />
+        <label class="switch" title="${lockTitle || "Enable / disable"}">
+          <input type="checkbox" data-toggle="${escapeHtml(cmd.name)}" ${cmd.enabled ? "checked" : ""} ${readOnly ? "disabled" : ""} />
           <span class="slider"></span>
         </label>
-        <button class="icon-btn" type="button" data-edit="${escapeHtml(cmd.name)}" title="Configure">✎</button>
+        <button class="icon-btn" type="button" data-edit="${escapeHtml(cmd.name)}" title="${lockTitle || "Configure"}" ${readOnly ? "disabled" : ""}>✎</button>
       </div>
     </div>`;
 }
@@ -594,6 +614,10 @@ function addAliasFromInput() {
 const editModal = $("editModal");
 
 async function openEditModal(name) {
+  if (!state.me?.authenticated) {
+    notify("Login with Discord to change settings.", true);
+    return;
+  }
   const cmd = state.commands.find((c) => c.name === name);
   if (!cmd) return;
   state.editingName = name;

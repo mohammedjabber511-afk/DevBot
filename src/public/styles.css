@@ -332,4 +332,5 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .guild-item b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .guild-icon { width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0; object-fit: cover; }
 .guild-icon.fallback { display: grid; place-items: center; background: rgba(99, 102, 241, 0.2); color: #c7d2fe; font-weight: 700; font-size: 12px; }
+.btn:disabled, .icon-btn:disabled, .switch input:disabled, .switch input:disabled + .slider { opacity: 0.5; cursor: not-allowed; }
 .hidden { display: none !important; }

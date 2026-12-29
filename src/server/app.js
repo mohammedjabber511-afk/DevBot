@@ -26,13 +26,15 @@ function requireRead(req, res, next) {
   return next();
 }
 
-// Writes: any logged-in Discord session, the panel key, or open mode when no key is set.
+// Writes: a logged-in Discord session or the panel key. Guests are read-only.
 function requireWrite(req, res, next) {
   if (req.session) return next();
   if (hasValidKey(req)) return next();
-  if (!config.panelApiKey) return next();
   return res.status(401).json({ detail: "Login with Discord to change settings." });
 }
+
+// Discord permissions that let a user manage a server: Administrator or Manage Server.
+const MANAGE_PERMISSION_BITS = (1n << 3n) | (1n << 5n);
 
 function rateLimiter({ windowMs = 60_000, max = 240 } = {}) {
   const hits = new Map();
@@ -193,7 +195,7 @@ export function createApp() {
             let manageable = Boolean(g.owner);
             if (!manageable) {
               try {
-                manageable = (BigInt(g.permissions || "0") & 0x20n) !== 0n;
+                manageable = (BigInt(g.permissions || "0") & MANAGE_PERMISSION_BITS) !== 0n;
               } catch {
                 manageable = false;
               }
