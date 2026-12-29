@@ -2,11 +2,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 
-dotenv.config();
-
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export const ROOT_DIR = path.resolve(__dirname, "..");
+
+// Load .env from the project root, even when the process starts from another folder.
+dotenv.config({ path: path.join(ROOT_DIR, ".env") });
 export const DATA_DIR = path.join(ROOT_DIR, "data");
 export const PUBLIC_DIR = path.join(__dirname, "public");
 export const COMMAND_CONFIG_PATH = path.join(DATA_DIR, "command_config.json");

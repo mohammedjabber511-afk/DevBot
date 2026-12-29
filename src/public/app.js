@@ -566,7 +566,11 @@ function renderStatus(status) {
 
   $("liveDot").className = `status-dot ${dotClass}`;
   $("sidebarDot").className = `status-dot ${dotClass}`;
-  $("liveText").textContent = online ? `Bot online · ${bot.username || ""}` : "Bot offline";
+  $("liveText").textContent = online
+    ? `Bot online · ${bot.username || ""}`
+    : bot.error
+      ? `Bot offline · ${bot.error}`
+      : "Bot offline";
   $("sidebarStatusText").textContent = online ? "Bot is online" : "Bot is offline";
 
   $("statBotStatus").textContent = online ? "Online" : "Offline";

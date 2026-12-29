@@ -66,7 +66,10 @@ async function syncSlashCommands(client, all) {
 
 async function main() {
   if (!config.discordToken) {
-    throw new Error("DISCORD_TOKEN is missing in .env or environment variables.");
+    const message = "DISCORD_TOKEN is missing. Add it to the hosting panel environment variables (or to the .env file on the server), then restart.";
+    logger.error(message);
+    writeBotStatus({ online: false, error: "DISCORD_TOKEN is missing" });
+    return;
   }
   if (!config.panelApiKey) {
     logger.warn("PANEL_API_KEY is not set. The dashboard write API is open to anyone who can reach it.");
@@ -165,11 +168,16 @@ async function main() {
   process.on("SIGINT", () => shutdown("SIGINT"));
   process.on("SIGTERM", () => shutdown("SIGTERM"));
 
-  await client.login(config.discordToken);
+  try {
+    await client.login(config.discordToken);
+  } catch (err) {
+    logger.error("Discord login failed:", err.message);
+    logger.error("Check that DISCORD_TOKEN is valid and the bot has the required intents enabled.");
+    writeBotStatus({ online: false, error: `Discord login failed: ${err.message}` });
+  }
 }
 
 main().catch((err) => {
-  logger.error("Fatal startup error:", err);
+  logger.error("Fatal bot startup error:", err);
   writeBotStatus({ online: false, error: err.message });
-  process.exit(1);
 });
