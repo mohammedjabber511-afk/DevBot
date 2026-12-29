@@ -28,13 +28,12 @@ function requireRead(req, res, next) {
   return res.status(401).json({ detail: "Login with Discord or enter X-Panel-Key." });
 }
 
-// Writes: the bot owner's Discord session or the panel key.
+// Writes: any logged-in Discord session, the panel key, or open mode when no key is set.
 function requireWrite(req, res, next) {
-  if (req.session?.isOwner) return next();
+  if (req.session) return next();
   if (hasValidKey(req)) return next();
-  if (!config.panelApiKey && !req.session) return next();
-  if (req.session) return res.status(403).json({ detail: "Only the bot owner can change settings." });
-  return res.status(401).json({ detail: "Login with Discord or enter X-Panel-Key." });
+  if (!config.panelApiKey) return next();
+  return res.status(401).json({ detail: "Login with Discord to change settings." });
 }
 
 function rateLimiter({ windowMs = 60_000, max = 240 } = {}) {

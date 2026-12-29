@@ -1,7 +1,6 @@
 "use strict";
 
 const state = {
-  apiKey: localStorage.getItem("devbot_panel_key") || "",
   commands: [],
   guilds: [],
   guildId: localStorage.getItem("devbot_guild_id") || "",
@@ -20,9 +19,7 @@ const state = {
 
 const $ = (id) => document.getElementById(id);
 
-const keyInput = $("adminKey");
 const guildSelect = $("guildSelect");
-keyInput.value = state.apiKey;
 
 const TAB_META = {
   overview: { title: "Overview", subtitle: "Monitor your bot and manage every command." },
@@ -61,7 +58,6 @@ function notify(msg, isError = false) {
 
 async function apiFetch(url, options = {}) {
   const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
-  if (state.apiKey) headers["X-Panel-Key"] = state.apiKey;
   let res;
   try {
     res = await fetch(url, { ...options, headers });
@@ -313,7 +309,7 @@ function renderAccount() {
   userBox.classList.remove("hidden");
   const u = me.user;
   $("accountName").textContent = u.globalName || u.username || "Discord user";
-  $("accountRole").textContent = u.owner ? "Bot owner" : "Read only";
+  $("accountRole").textContent = u.owner ? "Bot owner" : "Editor";
   try {
     $("accountAvatar").src = u.avatar
       ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=64`
@@ -404,7 +400,7 @@ async function loadGuilds() {
     guildSelect.innerHTML = `<option value="">Login with Discord or enter key</option>`;
     state.roles = [];
     state.channels = [];
-    if (state.me?.authenticated || state.apiKey) notify(`Servers fetch failed: ${err.message}`, true);
+    if (state.me?.authenticated) notify(`Servers fetch failed: ${err.message}`, true);
   }
 }
 
@@ -533,9 +529,9 @@ async function loadCommands() {
     renderCommands();
   } catch (err) {
     state.commands = [];
-    state.commandsHint = "Login with Discord or enter the panel key to load commands.";
+    state.commandsHint = "Login with Discord to load commands.";
     renderCommands();
-    if (state.me?.authenticated || state.apiKey) notify(err.message, true);
+    if (state.me?.authenticated) notify(err.message, true);
   }
 }
 
@@ -713,14 +709,7 @@ async function loadStatus() {
   }
 }
 
-/* ---------- Key & refresh ---------- */
-
-$("saveKeyBtn").addEventListener("click", async () => {
-  state.apiKey = keyInput.value.trim();
-  localStorage.setItem("devbot_panel_key", state.apiKey);
-  notify("Panel API key saved in this browser.");
-  await Promise.all([loadCommands(), loadGuilds(), loadStatus()]);
-});
+/* ---------- Refresh ---------- */
 
 $("refreshBtn").addEventListener("click", async () => {
   await Promise.all([loadCommands(), loadGuilds(), loadStatus()]);

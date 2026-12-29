@@ -257,7 +257,7 @@ try {
     assert.equal(body.oauthConfigured, false);
   });
 
-  await test("Discord session grants owner writes and read-only guests", async () => {
+  await test("Any logged-in Discord session can read and write settings", async () => {
     const auth = app.locals.auth;
     const expiresAt = Date.now() + 60_000;
     auth.sessions.set("owner-sid", {
@@ -287,7 +287,7 @@ try {
       headers: { "Content-Type": "application/json", ...guestCookie },
       body: JSON.stringify({ enabled: true }),
     });
-    assert.equal(guestWrite.status, 403);
+    assert.equal(guestWrite.status, 200);
 
     const ownerWrite = await fetch(`${base}/api/commands/ping/reset`, { method: "POST", headers: ownerCookie });
     assert.equal(ownerWrite.status, 200);
