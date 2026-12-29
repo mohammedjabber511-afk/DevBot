@@ -7,7 +7,11 @@ import http from "node:http";
 process.env.PANEL_API_KEY = "test-secret-key";
 process.env.DASHBOARD_URL = "";
 process.env.PORT = "0";
-delete process.env.DISCORD_TOKEN;
+process.env.DISCORD_TOKEN = "";
+process.env.DISCORD_CLIENT_ID = "";
+process.env.DISCORD_CLIENT_SECRET = "";
+process.env.OAUTH_REDIRECT_URI = "";
+process.env.DASHBOARD_OWNER_IDS = "";
 
 const { normalizeCommandConfig, loadCommandConfig, saveCommandConfig } = await import("../src/lib/commandConfig.js");
 const { evaluateCommandAccess } = await import("../src/lib/guard.js");
@@ -233,12 +237,70 @@ try {
     assert.equal(body.enabled, true);
   });
 
-  await test("OAuth redirect URI accepts a code and rejects a missing code", async () => {
-    const ok = await fetch(`${base}/auth/callback?code=abc123`, { redirect: "manual" });
-    assert.equal(ok.status, 307);
-    assert.equal(ok.headers.get("location"), "/?auth_code=abc123");
-    const missing = await fetch(`${base}/auth/callback`, { redirect: "manual" });
-    assert.equal(missing.headers.get("location"), "/?auth_error=missing_code");
+  await test("OAuth login redirects with a clear error when not configured", async () => {
+    const login = await fetch(`${base}/auth/login`, { redirect: "manual" });
+    assert.equal(login.status, 307);
+    assert.equal(login.headers.get("location"), "/?auth_error=oauth_not_configured");
+    const cancelled = await fetch(`${base}/auth/callback?error=access_denied`, { redirect: "manual" });
+    assert.equal(cancelled.status, 307);
+    assert.match(cancelled.headers.get("location"), /auth_error=access_denied/);
+    const noCode = await fetch(`${base}/auth/callback`, { redirect: "manual" });
+    assert.match(noCode.headers.get("location"), /auth_error=missing_code/);
+  });
+
+  await test("GET /api/me reports guest state without a session", async () => {
+    const r = await fetch(`${base}/api/me`);
+    assert.equal(r.status, 200);
+    const body = await r.json();
+    assert.equal(body.authenticated, false);
+    assert.equal(body.user, null);
+    assert.equal(body.oauthConfigured, false);
+  });
+
+  await test("Discord session grants owner writes and read-only guests", async () => {
+    const auth = app.locals.auth;
+    const expiresAt = Date.now() + 60_000;
+    auth.sessions.set("owner-sid", {
+      id: "owner-sid",
+      userId: "1",
+      user: { id: "1", username: "owner", globalName: null, avatar: null },
+      isOwner: true,
+      guilds: [],
+      expiresAt,
+    });
+    auth.sessions.set("guest-sid", {
+      id: "guest-sid",
+      userId: "2",
+      user: { id: "2", username: "guest", globalName: null, avatar: null },
+      isOwner: false,
+      guilds: [],
+      expiresAt,
+    });
+    const ownerCookie = { Cookie: "devbot_session=owner-sid" };
+    const guestCookie = { Cookie: "devbot_session=guest-sid" };
+
+    assert.equal((await fetch(`${base}/api/commands`, { headers: ownerCookie })).status, 200);
+    assert.equal((await fetch(`${base}/api/commands`, { headers: guestCookie })).status, 200);
+
+    const guestWrite = await fetch(`${base}/api/commands/ping`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", ...guestCookie },
+      body: JSON.stringify({ enabled: true }),
+    });
+    assert.equal(guestWrite.status, 403);
+
+    const ownerWrite = await fetch(`${base}/api/commands/ping/reset`, { method: "POST", headers: ownerCookie });
+    assert.equal(ownerWrite.status, 200);
+
+    const me = await (await fetch(`${base}/api/me`, { headers: ownerCookie })).json();
+    assert.equal(me.authenticated, true);
+    assert.equal(me.owner, true);
+    assert.equal(me.user.username, "owner");
+
+    const logout = await fetch(`${base}/auth/logout`, { method: "POST", headers: ownerCookie });
+    assert.equal(logout.status, 200);
+    assert.equal((await fetch(`${base}/api/me`, { headers: ownerCookie })).status, 200);
+    assert.equal((await (await fetch(`${base}/api/me`, { headers: ownerCookie })).json()).authenticated, false);
   });
 
   await test("dashboard index and static assets are served", async () => {

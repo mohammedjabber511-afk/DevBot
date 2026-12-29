@@ -11,6 +11,8 @@ const state = {
   aliasesDraft: [],
   pickers: {},
   recent: [],
+  me: null,
+  commandsHint: "",
   search: { "general-cmds": "", "mod-cmds": "" },
   filter: { "general-cmds": "all", "mod-cmds": "all" },
   statusTimer: null,
@@ -288,9 +290,99 @@ async function loadGuildRolesAndChannels() {
   Object.values(state.pickers).forEach((p) => p.render());
 }
 
+async function loadMe() {
+  try {
+    state.me = await apiFetch("/api/me");
+  } catch {
+    state.me = null;
+  }
+  renderAccount();
+  renderMyGuilds();
+}
+
+function renderAccount() {
+  const me = state.me;
+  const guest = $("accountGuest");
+  const userBox = $("accountUser");
+  if (!me || !me.authenticated || !me.user) {
+    guest.classList.remove("hidden");
+    userBox.classList.add("hidden");
+    return;
+  }
+  guest.classList.add("hidden");
+  userBox.classList.remove("hidden");
+  const u = me.user;
+  $("accountName").textContent = u.globalName || u.username || "Discord user";
+  $("accountRole").textContent = u.owner ? "Bot owner" : "Read only";
+  try {
+    $("accountAvatar").src = u.avatar
+      ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=64`
+      : `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(u.id) >> 22n) % 6n)}.png`;
+  } catch {
+    // ignore avatar errors
+  }
+}
+
+function renderMyGuilds() {
+  const el = $("myGuildsList");
+  const me = state.me;
+  if (!me) {
+    el.innerHTML = `<div class="empty-state small">Could not load your Discord account.</div>`;
+    return;
+  }
+  if (!me.authenticated) {
+    el.innerHTML = `<div class="empty-state small">Login with Discord to see your servers and add DevBot to them.</div>`;
+    return;
+  }
+  if (!me.guilds.length) {
+    el.innerHTML = `<div class="empty-state small">You are not a member of any server where you can add a bot.</div>`;
+    return;
+  }
+  el.innerHTML = me.guilds
+    .map((g) => {
+      const icon = g.icon
+        ? `<img class="guild-icon" src="https://cdn.discordapp.com/icons/${escapeHtml(g.id)}/${escapeHtml(g.icon)}.png?size=64" alt="" />`
+        : `<span class="guild-icon fallback">${escapeHtml(String(g.name || "?").slice(0, 1).toUpperCase())}</span>`;
+      let action;
+      if (g.botPresent) action = `<span class="badge ok">Bot is in</span>`;
+      else if (g.inviteUrl) action = `<a class="btn primary small" href="${escapeHtml(g.inviteUrl)}" target="_blank" rel="noopener">Add DevBot</a>`;
+      else action = `<span class="badge">Need Manage Server</span>`;
+      return `<div class="guild-item">${icon}<b>${escapeHtml(g.name)}</b>${action}</div>`;
+    })
+    .join("");
+}
+
+function handleAuthRedirect() {
+  const params = new URLSearchParams(window.location.search);
+  const err = params.get("auth_error");
+  const ok = params.get("login");
+  if (!err && !ok) return;
+  if (err) {
+    const messages = {
+      oauth_not_configured: "Discord login is not set up yet. Add DISCORD_CLIENT_SECRET (and DISCORD_CLIENT_ID if needed) on the host, then restart.",
+      invalid_state: "Login expired. Try again.",
+      access_denied: "Login was cancelled.",
+      missing_code: "Login failed: missing code.",
+    };
+    notify(messages[err] || `Discord login failed (${err}).`, true);
+  } else {
+    notify("Logged in with Discord.");
+  }
+  window.history.replaceState({}, "", window.location.pathname);
+}
+
 async function loadGuilds() {
   try {
-    state.guilds = await apiFetch("/api/discord/guilds");
+    let list;
+    if (state.me?.authenticated) {
+      list = state.me.guilds.filter((g) => g.botPresent).map((g) => ({ id: g.id, name: g.name, icon: g.icon }));
+      if (!list.length) {
+        list = await apiFetch("/api/discord/guilds").catch(() => []);
+      }
+    } else {
+      list = await apiFetch("/api/discord/guilds");
+    }
+    state.guilds = list;
     if (!state.guilds.length) {
       state.guildId = "";
       localStorage.removeItem("devbot_guild_id");
@@ -308,8 +400,11 @@ async function loadGuilds() {
     localStorage.setItem("devbot_guild_id", state.guildId);
     await loadGuildRolesAndChannels();
   } catch (err) {
-    guildSelect.innerHTML = `<option value="">Unavailable</option>`;
-    notify(`Servers fetch failed: ${err.message}`, true);
+    state.guilds = [];
+    guildSelect.innerHTML = `<option value="">Login with Discord or enter key</option>`;
+    state.roles = [];
+    state.channels = [];
+    if (state.me?.authenticated || state.apiKey) notify(`Servers fetch failed: ${err.message}`, true);
   }
 }
 
@@ -317,6 +412,28 @@ guildSelect.addEventListener("change", async () => {
   state.guildId = String(guildSelect.value || "");
   localStorage.setItem("devbot_guild_id", state.guildId);
   await loadGuildRolesAndChannels();
+});
+
+$("logoutBtn").addEventListener("click", async () => {
+  try {
+    await apiFetch("/auth/logout", { method: "POST" });
+  } catch {
+    // ignore
+  }
+  window.location.reload();
+});
+
+$("syncCommandsBtn").addEventListener("click", async () => {
+  const btn = $("syncCommandsBtn");
+  btn.disabled = true;
+  try {
+    const res = await apiFetch("/api/discord/sync", { method: "POST" });
+    notify(`Synced ${res.commands} slash commands to ${res.guilds} server${res.guilds === 1 ? "" : "s"}.`);
+  } catch (err) {
+    notify(err.message, true);
+  } finally {
+    btn.disabled = false;
+  }
 });
 
 /* ---------- Commands rendering ---------- */
@@ -374,14 +491,16 @@ function renderCommands() {
   const allGeneral = state.commands.filter((c) => c.category === "general").length;
   const allMod = state.commands.filter((c) => c.category === "moderation").length;
 
-  $("generalGrid").innerHTML = general.length ? general.map(makeCard).join("") : `<div class="empty-state">No commands match your filter.</div>`;
-  $("modGrid").innerHTML = mod.length ? mod.map(makeCard).join("") : `<div class="empty-state">No commands match your filter.</div>`;
+  const emptyText =
+    state.commands.length === 0 ? state.commandsHint || "No commands loaded." : "No commands match your filter.";
+  $("generalGrid").innerHTML = general.length ? general.map(makeCard).join("") : `<div class="empty-state">${escapeHtml(emptyText)}</div>`;
+  $("modGrid").innerHTML = mod.length ? mod.map(makeCard).join("") : `<div class="empty-state">${escapeHtml(emptyText)}</div>`;
   $("countGeneral").textContent = String(allGeneral);
   $("countMod").textContent = String(allMod);
 
   const enabled = state.commands.filter((c) => c.enabled).length;
-  $("statCommands").textContent = `${enabled} / ${state.commands.length}`;
-  $("statCommandsSub").textContent = `${state.commands.length - enabled} disabled`;
+  $("statCommands").textContent = state.commands.length ? `${enabled} / ${state.commands.length}` : "—";
+  $("statCommandsSub").textContent = state.commands.length ? `${state.commands.length - enabled} disabled` : "Not loaded";
 }
 
 document.addEventListener("change", async (e) => {
@@ -410,9 +529,13 @@ document.addEventListener("click", (e) => {
 async function loadCommands() {
   try {
     state.commands = await apiFetch("/api/commands");
+    state.commandsHint = "";
     renderCommands();
   } catch (err) {
-    notify(err.message, true);
+    state.commands = [];
+    state.commandsHint = "Login with Discord or enter the panel key to load commands.";
+    renderCommands();
+    if (state.me?.authenticated || state.apiKey) notify(err.message, true);
   }
 }
 
@@ -578,9 +701,6 @@ function renderStatus(status) {
   $("statLatency").textContent = online && Number.isFinite(bot.latencyMs) ? `${bot.latencyMs} ms` : "—";
   $("statGuilds").textContent = online ? String(bot.guilds ?? 0) : "—";
 
-  if (panel.keyRequired && !state.apiKey) {
-    notify("Panel API key is required. Enter it in the sidebar.", true);
-  }
 }
 
 async function loadStatus() {
@@ -611,6 +731,8 @@ $("refreshBtn").addEventListener("click", async () => {
 
 (async () => {
   renderRecent();
+  handleAuthRedirect();
+  await loadMe();
   await loadStatus();
   await loadCommands();
   await loadGuilds();

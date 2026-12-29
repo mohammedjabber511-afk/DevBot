@@ -36,6 +36,8 @@
 - **كتابة حالة البوت** في `data/status.json` لعرضها في اللوحة.
 
 ### لوحة التحكم
+- **تسجيل الدخول بحساب ديسكورد (OAuth2)**: تظهر سيرفراتك التي أنت فيها، وزر **Add DevBot** لإدخال البوت لأي سيرفر تملك فيه صلاحية إدارة السيرفر، وشارة توضح السيرفرات التي البوت موجود فيها.
+- **مزامنة الأوامر**: تلقائياً عند دخول البوت لأي سيرفر جديد، وزر **Sync slash commands** لمزامنتها يدوياً لكل السيرفرات.
 - تصميم داكن حديث ومتجاوب بالكامل (هاتف، تابلت، سطح مكتب).
 - نظرة عامة مع حالة البوت، زمن الاستجابة، عدد السيرفرات، وإحصائيات الأوامر.
 - بطاقات أوامر مع بحث وفلاتر (الكل / مفعّل / معطّل / للمشرفين).
@@ -103,11 +105,13 @@ npm start
 
 ### متطلبات Discord Developer Portal
 1. من **Bot**: فعّل `Message Content Intent` و `Server Members Intent`.
-2. من **OAuth2 → Redirects** أضف:
+2. من **OAuth2 → General**: انسخ `Client ID` و `Client Secret` وضعهما في `DISCORD_CLIENT_ID` و `DISCORD_CLIENT_SECRET`.
+3. من **OAuth2 → Redirects** أضف:
    ```
-   http://<عنوان-اللوحة>:9683/auth/callback
+   https://<عنوان-اللوحة>/auth/callback
    ```
-3. لصلاحيات الإشراف، امنح البوت صلاحيات `Manage Roles`, `Manage Messages`, `Manage Channels`, `Ban Members`, `Kick Members`, `Moderate Members` واجعل رتبته أعلى من الرتب التي سيديرها.
+   مثال: `https://devbot.freesrv.com/auth/callback` (وللتجربة المحلية: `http://localhost:9683/auth/callback`).
+4. لصلاحيات الإشراف، امنح البوت صلاحيات `Manage Roles`, `Manage Messages`, `Manage Channels`, `Ban Members`, `Kick Members`, `Moderate Members` واجعل رتبته أعلى من الرتب التي سيديرها. رابط الإضافة من اللوحة يطلب هذه الصلاحيات مع `applications.commands` تلقائياً.
 
 ---
 
@@ -116,6 +120,10 @@ npm start
 | المتغير | مطلوب | الوصف |
 |---|---|---|
 | `DISCORD_TOKEN` | نعم | توكن البوت |
+| `DISCORD_CLIENT_ID` | نعم لتسجيل الدخول | Client ID من Discord Developer Portal (OAuth2) |
+| `DISCORD_CLIENT_SECRET` | نعم لتسجيل الدخول | Client Secret من Discord Developer Portal (OAuth2) |
+| `OAUTH_REDIRECT_URI` | لا | رابط إعادة التوجيه إذا اختلف عن رابط اللوحة العام |
+| `DASHBOARD_OWNER_IDS` | لا | معرفات ديسكورد مسموح لها بالتعديل (افتراضياً صاحب تطبيق البوت) |
 | `PANEL_API_KEY` | نعم (موصى به بقوة) | مفتاح حماية API اللوحة |
 | `GUILD_ID` | لا | سيرفر لمزامنة الأوامر فيه فوراً |
 | `DASHBOARD_URL` | لا | عنوان اللوحة العام لإعادة توجيه الطلبات |
@@ -159,7 +167,9 @@ npm start
 
 ## لوحة التحكم
 
-- افتح اللوحة وأدخل `PANEL_API_KEY` في الشريط الجانبي ثم اضغط **Save**.
+- افتح اللوحة واضغط **Login with Discord**. صاحب تطبيق البوت يستطيع تعديل الإعدادات، وبقية المستخدمين عرض فقط.
+- بطاقة **Your Discord servers** تعرض سيرفراتك مع زر **Add DevBot** للسيرفرات التي البوت غير موجود فيها.
+- بديل: أدخل `PANEL_API_KEY` في الشريط الجانبي ثم اضغط **Save** (يعطي صلاحية كاملة).
 - اختر السيرفر لعرض الأدوار والقنوات في المحرر.
 - كل أمر له مفتاح تشغيل/إيقاف وزر تعديل.
 - **Reset to defaults** يعيد إعدادات الأمر الافتراضية.
@@ -169,13 +179,17 @@ npm start
 |---|---|
 | `GET /api/health` | فحص الصحة |
 | `GET /api/status` | حالة البوت واللوحة |
+| `GET /api/me` | المستخدم المسجل وسيرفراته وحالة البوت فيها |
+| `POST /api/discord/sync` | إعادة مزامنة أوامر Slash لكل السيرفرات |
+| `GET /auth/login` | بدء تسجيل الدخول بديسكورد |
+| `POST /auth/logout` | تسجيل الخروج |
 | `GET /api/commands` | كل الأوامر |
 | `PUT /api/commands/:name` | تحديث أمر |
 | `POST /api/commands/:name/reset` | إعادة أمر للافتراضي |
 | `GET /api/discord/guilds` | سيرفرات البوت |
 | `GET /api/discord/guilds/:id/roles` | أدوار السيرفر |
 | `GET /api/discord/guilds/:id/channels` | قنوات السيرفر |
-| `GET /auth/callback` | Redirect URI لديسكورد |
+| `GET /auth/callback` | Redirect URI لتسجيل الدخول بديسكورد |
 
 ---
 
@@ -208,13 +222,20 @@ npm test
 1. اختر **Node.js** وليس Python.
 2. عند سؤالك عن **Startup file** اختر `index.js` (الملف الجذري الجديد).
 3. أضف في **Environment Variables** داخل لوحة الاستضافة:
-   `DISCORD_TOKEN`, `PANEL_API_KEY`, واختيارياً `GUILD_ID`, `MOD_LOG_CHANNEL_ID`, `DASHBOARD_URL`, `PORT`.
+   `DISCORD_TOKEN`, `PANEL_API_KEY`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, واختيارياً `GUILD_ID`, `MOD_LOG_CHANNEL_ID`, `DASHBOARD_URL`, `PORT`.
    > ملف `.env` غير موجود على الاستضافة لأنه غير مرفوع إلى Git. يجب إدخال المتغيرات في لوحة الاستضافة أو إنشاء ملف `.env` على السيرفر.
+   > أضف رابط إعادة التوجيه في Discord Developer Portal: `https://<عنوان-لوحتك>/auth/callback` (مثلاً `https://devbot.freesrv.com/auth/callback`).
 4. شغّل السيرفر؛ سيثبّت الحزم ويشغّل البوت واللوحة معاً. إذا كان `DISCORD_TOKEN` ناقصاً تبقى اللوحة تعمل وتظهر حالة البوت مع سبب الخطأ بدل أن يتوقف السيرفر.
 
 > منفذ اللوحة يجب أن يكون المنفذ العام الذي توفره الاستضافة (عادة `PORT` المعطى). لو كانت الاستضافة تعطي منفذاً محدداً، اضبط `PORT` عليه.
 
 ---
+
+## مشكلة عدم ظهور أوامر Slash في ديسكورد
+1. البوت يجب أن يكون أُضيف للسيرفر بصلاحية `applications.commands` مع `bot`. أعد إضافته من زر **Add DevBot** في اللوحة (أو اخرجه وأدخله من جديد برابط الإضافة الجديد).
+2. اضغط **Sync slash commands** في اللوحة، أو أعد تشغيل البوت (يتزامن تلقائياً عند دخوله لأي سيرفر).
+3. بعد المزامنة قد تحتاج إغلاق ديسكورد وفتحه (Ctrl+R) لتحديث القائمة.
+4. تأكد أن `GUILD_ID` (إن استخدمته) هو معرف السيرفر الصحيح.
 
 ## الترحيل من نسخة Python
 

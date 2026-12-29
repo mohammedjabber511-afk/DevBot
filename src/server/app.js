@@ -6,7 +6,8 @@ import { loadCommandConfig, saveCommandConfig, normalizeCommandConfig } from "..
 import { DEFAULT_COMMANDS, CONFIG_KEYS } from "../lib/commandCatalog.js";
 import { readBotStatus } from "../lib/status.js";
 import { logger } from "../lib/logger.js";
-import { discordGet, DiscordApiError } from "./discordApi.js";
+import { discordGet, discordPut, DiscordApiError } from "./discordApi.js";
+import { AuthService, OAuthError, SESSION_TTL_MS } from "./oauth.js";
 
 function safeEqual(a, b) {
   const ab = Buffer.from(String(a));
@@ -15,13 +16,25 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(ab, bb);
 }
 
-function apiKeyMiddleware(req, res, next) {
-  if (!config.panelApiKey) return next();
+function hasValidKey(req) {
   const provided = req.get("X-Panel-Key") || "";
-  if (!provided || !safeEqual(provided, config.panelApiKey)) {
-    return res.status(401).json({ detail: "Invalid or missing X-Panel-Key." });
-  }
-  return next();
+  return Boolean(config.panelApiKey) && Boolean(provided) && safeEqual(provided, config.panelApiKey);
+}
+
+// Reads: any logged-in Discord session, the panel key, or open mode when no key is set.
+function requireRead(req, res, next) {
+  if (req.session) return next();
+  if (!config.panelApiKey || hasValidKey(req)) return next();
+  return res.status(401).json({ detail: "Login with Discord or enter X-Panel-Key." });
+}
+
+// Writes: the bot owner's Discord session or the panel key.
+function requireWrite(req, res, next) {
+  if (req.session?.isOwner) return next();
+  if (hasValidKey(req)) return next();
+  if (!config.panelApiKey && !req.session) return next();
+  if (req.session) return res.status(403).json({ detail: "Only the bot owner can change settings." });
+  return res.status(401).json({ detail: "Login with Discord or enter X-Panel-Key." });
 }
 
 function rateLimiter({ windowMs = 60_000, max = 240 } = {}) {
@@ -78,6 +91,8 @@ function validateCommandsPayload(body) {
 
 export function createApp() {
   const app = express();
+  const auth = new AuthService();
+  app.locals.auth = auth;
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
 
@@ -93,14 +108,43 @@ export function createApp() {
   });
 
   app.use(express.json({ limit: "64kb" }));
+  app.use((req, res, next) => {
+    req.session = auth.getSession(req);
+    next();
+  });
   app.use("/static", express.static(PUBLIC_DIR, { maxAge: "1h", etag: true }));
   app.use("/api", rateLimiter());
 
-  app.get("/auth/callback", (req, res) => {
-    const { code, error } = req.query;
-    if (error) return res.redirect(307, `/?auth_error=${encodeURIComponent(String(error))}`);
-    if (!code) return res.redirect(307, "/?auth_error=missing_code");
-    return res.redirect(307, `/?auth_code=${encodeURIComponent(String(code))}`);
+  app.get("/auth/login", async (req, res) => {
+    try {
+      const url = await auth.buildAuthorizeUrl(req);
+      return res.redirect(307, url);
+    } catch (err) {
+      const code = err instanceof OAuthError ? err.code : "oauth_failed";
+      if (!(err instanceof OAuthError)) logger.error("OAuth login failed:", err.message);
+      return res.redirect(307, `/?auth_error=${encodeURIComponent(code)}`);
+    }
+  });
+
+  app.get("/auth/callback", async (req, res) => {
+    const { code, error, state } = req.query;
+    try {
+      if (error) throw new OAuthError(String(error), "Discord login was cancelled.");
+      if (!code) throw new OAuthError("missing_code", "Login failed: missing code.");
+      const session = await auth.handleCallback(String(code), String(state || ""), req);
+      res.setHeader("Set-Cookie", auth.cookieHeader(session.id, req, Math.floor(SESSION_TTL_MS / 1000)));
+      return res.redirect(307, "/?login=ok");
+    } catch (err) {
+      if (!(err instanceof OAuthError)) logger.error("OAuth callback failed:", err.message);
+      const code = err instanceof OAuthError ? err.code : "oauth_failed";
+      return res.redirect(307, `/?auth_error=${encodeURIComponent(code)}`);
+    }
+  });
+
+  app.post("/auth/logout", (req, res) => {
+    auth.destroySession(req);
+    res.setHeader("Set-Cookie", auth.cookieHeader("", req, 0));
+    res.json({ ok: true });
   });
 
   app.get("/", (req, res) => {
@@ -133,9 +177,81 @@ export function createApp() {
     });
   });
 
-  const requireKey = apiKeyMiddleware;
+  app.get("/api/me", async (req, res) => {
+    const session = req.session || null;
+    const appInfo = await auth.getApplicationInfo();
+    let botGuildIds = null;
+    if (session && config.discordToken) {
+      try {
+        const botGuilds = await discordGet("/users/@me/guilds");
+        botGuildIds = new Set((Array.isArray(botGuilds) ? botGuilds : []).map((g) => String(g.id)));
+      } catch (err) {
+        logger.warn("Could not fetch bot guilds:", err.message);
+      }
+    }
+    const inviteBase = auth.inviteUrl(appInfo.id);
+    const guilds = session
+      ? session.guilds
+          .map((g) => {
+            let manageable = Boolean(g.owner);
+            if (!manageable) {
+              try {
+                manageable = (BigInt(g.permissions || "0") & 0x20n) !== 0n;
+              } catch {
+                manageable = false;
+              }
+            }
+            return {
+              id: g.id,
+              name: g.name,
+              icon: g.icon || null,
+              manageable,
+              botPresent: botGuildIds ? botGuildIds.has(String(g.id)) : null,
+              inviteUrl: inviteBase && manageable ? `${inviteBase}&guild_id=${encodeURIComponent(g.id)}&disable_guild_select=true` : null,
+            };
+          })
+          .sort(
+            (a, b) =>
+              Number(Boolean(b.botPresent)) - Number(Boolean(a.botPresent)) ||
+              Number(b.manageable) - Number(a.manageable) ||
+              a.name.localeCompare(b.name),
+          )
+      : [];
+    res.json({
+      authenticated: Boolean(session),
+      oauthConfigured: Boolean(config.clientSecret && appInfo.id),
+      user: session ? { ...session.user, owner: session.isOwner } : null,
+      owner: Boolean(session?.isOwner),
+      applicationId: appInfo.id || null,
+      inviteBase,
+      guilds,
+    });
+  });
 
-  app.get("/api/commands", requireKey, (req, res) => {
+  app.post(
+    "/api/discord/sync",
+    requireWrite,
+    handleDiscord(async (req, res) => {
+      if (!config.discordToken) return res.status(400).json({ detail: "DISCORD_TOKEN is not configured." });
+      const info = await auth.getApplicationInfo();
+      if (!info.id) return res.status(400).json({ detail: "Discord application ID is unknown." });
+      const [{ generalCommands }, { moderationCommands }] = await Promise.all([
+        import("../bot/commands/general.js"),
+        import("../bot/commands/moderation.js"),
+      ]);
+      const body = [...generalCommands, ...moderationCommands].map((cmd) => cmd.data.toJSON());
+      const botGuilds = await discordGet("/users/@me/guilds");
+      let synced = 0;
+      for (const guild of Array.isArray(botGuilds) ? botGuilds : []) {
+        await discordPut(`/applications/${encodeURIComponent(info.id)}/guilds/${encodeURIComponent(guild.id)}/commands`, body);
+        synced += 1;
+      }
+      logger.info(`Resynced ${body.length} slash commands to ${synced} guild(s).`);
+      return res.json({ ok: true, guilds: synced, commands: body.length });
+    }),
+  );
+
+  app.get("/api/commands", requireRead, (req, res) => {
     const cfg = loadCommandConfig();
     const category = req.query.category ? String(req.query.category) : null;
     const items = [];
@@ -146,7 +262,7 @@ export function createApp() {
     res.json(items);
   });
 
-  app.put("/api/commands/:name", requireKey, (req, res) => {
+  app.put("/api/commands/:name", requireWrite, (req, res) => {
     const name = String(req.params.name || "").toLowerCase();
     const { value, error } = validateCommandsPayload(req.body);
     if (error) return res.status(400).json({ detail: error });
@@ -159,7 +275,7 @@ export function createApp() {
     return res.json({ name, ...saved[name] });
   });
 
-  app.post("/api/commands/:name/reset", requireKey, (req, res) => {
+  app.post("/api/commands/:name/reset", requireWrite, (req, res) => {
     const name = String(req.params.name || "").toLowerCase();
     if (!Object.prototype.hasOwnProperty.call(DEFAULT_COMMANDS, name)) {
       return res.status(404).json({ detail: "Command not found." });
@@ -170,21 +286,23 @@ export function createApp() {
     return res.json({ name, ...saved[name] });
   });
 
-  const handleDiscord = (handler) => async (req, res) => {
-    try {
-      await handler(req, res);
-    } catch (err) {
-      if (err instanceof DiscordApiError) {
-        return res.status(err.status >= 400 && err.status < 600 ? err.status : 502).json({ detail: err.message });
+  function handleDiscord(handler) {
+    return async (req, res) => {
+      try {
+        await handler(req, res);
+      } catch (err) {
+        if (err instanceof DiscordApiError) {
+          return res.status(err.status >= 400 && err.status < 600 ? err.status : 502).json({ detail: err.message });
+        }
+        logger.error("Discord API proxy failed:", err);
+        return res.status(502).json({ detail: "Failed to reach Discord API." });
       }
-      logger.error("Discord API proxy failed:", err);
-      return res.status(502).json({ detail: "Failed to reach Discord API." });
-    }
-  };
+    };
+  }
 
   app.get(
     "/api/discord/guilds",
-    requireKey,
+    requireRead,
     handleDiscord(async (req, res) => {
       const guilds = await discordGet("/users/@me/guilds");
       res.json(
@@ -199,7 +317,7 @@ export function createApp() {
 
   app.get(
     "/api/discord/guilds/:guildId/roles",
-    requireKey,
+    requireRead,
     handleDiscord(async (req, res) => {
       const guildId = String(req.params.guildId);
       if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid guild ID." });
@@ -214,7 +332,7 @@ export function createApp() {
 
   app.get(
     "/api/discord/guilds/:guildId/channels",
-    requireKey,
+    requireRead,
     handleDiscord(async (req, res) => {
       const guildId = String(req.params.guildId);
       if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid guild ID." });

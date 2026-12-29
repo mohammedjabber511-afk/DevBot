@@ -23,6 +23,13 @@ function intEnv(name, fallback) {
 
 export const config = {
   discordToken: (process.env.DISCORD_TOKEN || "").trim(),
+  clientId: (process.env.DISCORD_CLIENT_ID || "").trim(),
+  clientSecret: (process.env.DISCORD_CLIENT_SECRET || "").trim(),
+  oauthRedirectUri: (process.env.OAUTH_REDIRECT_URI || "").trim(),
+  ownerIds: (process.env.DASHBOARD_OWNER_IDS || "")
+    .split(/[\s,]+/)
+    .map((s) => s.trim())
+    .filter(Boolean),
   guildId: (process.env.GUILD_ID || "").trim(),
   panelApiKey: (process.env.PANEL_API_KEY || "").trim(),
   dashboardUrl: (process.env.DASHBOARD_URL || "").trim().replace(/\/+$/, ""),

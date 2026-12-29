@@ -9,7 +9,7 @@ export class DiscordApiError extends Error {
   }
 }
 
-export async function discordGet(path) {
+async function discordFetch(method, path, body) {
   if (!config.discordToken) {
     throw new DiscordApiError(500, "DISCORD_TOKEN is not configured.");
   }
@@ -17,8 +17,12 @@ export async function discordGet(path) {
   const timeout = setTimeout(() => controller.abort(), 15_000);
   let resp;
   try {
+    const headers = { Authorization: `Bot ${config.discordToken}` };
+    if (body !== undefined) headers["Content-Type"] = "application/json";
     resp = await fetch(`${DISCORD_API}${path}`, {
-      headers: { Authorization: `Bot ${config.discordToken}` },
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: controller.signal,
     });
   } catch {
@@ -42,4 +46,12 @@ export async function discordGet(path) {
     throw new DiscordApiError(resp.status, message);
   }
   return data;
+}
+
+export function discordGet(path) {
+  return discordFetch("GET", path);
+}
+
+export function discordPut(path, body) {
+  return discordFetch("PUT", path, body);
 }

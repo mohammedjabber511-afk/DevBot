@@ -64,6 +64,13 @@ async function syncSlashCommands(client, all) {
   }
 }
 
+async function syncGuildCommands(client, guildId, all) {
+  const body = all.map((cmd) => cmd.data.toJSON());
+  const rest = new REST({ version: "10" }).setToken(config.discordToken);
+  await rest.put(Routes.applicationGuildCommands(client.user.id, guildId), { body });
+  return body.length;
+}
+
 async function main() {
   if (!config.discordToken) {
     const message = "DISCORD_TOKEN is missing. Add it to the hosting panel environment variables (or to the .env file on the server), then restart.";
@@ -147,6 +154,17 @@ async function main() {
       await handlePrefixMessage(message, client);
     } catch (err) {
       logger.error("Prefix command handler failed:", err);
+    }
+  });
+
+  // When the bot joins a new guild (for example from the dashboard invite link),
+  // push the slash commands to that guild right away so they appear in Discord.
+  client.on(Events.GuildCreate, async (guild) => {
+    try {
+      const count = await syncGuildCommands(client, guild.id, allCommands);
+      logger.info(`Synced ${count} slash commands to guild ${guild.id} (${guild.name}).`);
+    } catch (err) {
+      logger.error(`Slash command sync failed for guild ${guild.id}:`, err.message);
     }
   });
 

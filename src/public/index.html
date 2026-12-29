@@ -41,6 +41,20 @@
       </nav>
 
       <div class="sidebar-footer">
+        <div class="account-box">
+          <div id="accountGuest">
+            <a class="btn discord-btn" href="/auth/login">Login with Discord</a>
+            <p class="hint">See your servers and add DevBot to them.</p>
+          </div>
+          <div id="accountUser" class="account-user hidden">
+            <img id="accountAvatar" class="account-avatar" alt="" />
+            <div class="account-meta">
+              <b id="accountName">—</b>
+              <small id="accountRole">—</small>
+            </div>
+            <button id="logoutBtn" class="btn ghost small" type="button">Logout</button>
+          </div>
+        </div>
         <div class="auth-box">
           <label for="adminKey">Panel API Key</label>
           <div class="key-row">
@@ -123,6 +137,16 @@
             </div>
             <div id="recentList" class="recent-list">
               <div class="empty-state small">No changes yet in this session.</div>
+            </div>
+          </div>
+
+          <div class="panel-card full">
+            <div class="panel-head">
+              <h3>Your Discord servers</h3>
+              <button id="syncCommandsBtn" class="btn secondary small" type="button">Sync slash commands</button>
+            </div>
+            <div id="myGuildsList" class="guild-list">
+              <div class="empty-state small">Loading…</div>
             </div>
           </div>
         </div>
