@@ -3,12 +3,180 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#0b0f19" />
-  <title>DevBot — Control Panel</title>
-  <link rel="stylesheet" href="/static/styles.css?v=5" />
+  <meta name="theme-color" content="#070a12" />
+  <title>DevBot — Discord Control Panel</title>
+  <link rel="stylesheet" href="/static/styles.css?v=7" />
 </head>
 <body>
-  <div class="app">
+  <!-- Guest landing page: the first thing a visitor sees. -->
+  <div id="landing" class="landing hidden">
+    <header class="landing-nav">
+      <a class="landing-brand" href="/" id="landingBrand">
+        <span class="landing-logo">D</span>
+        <span><b>DevBot</b><small>Discord control panel</small></span>
+      </a>
+      <nav class="landing-links" aria-label="Sections">
+        <a href="#features">Features</a>
+        <a href="#general">Auto role &amp; language</a>
+        <a href="#commands">Commands</a>
+      </nav>
+      <div class="landing-nav-actions">
+        <a class="btn landing-gold small" data-add-bot href="/auth/login">Add DevBot</a>
+        <a class="btn secondary small" href="/auth/login">Login with Discord</a>
+      </div>
+    </header>
+
+    <section class="landing-hero">
+      <div class="landing-hero-copy">
+        <span class="landing-badge">Moderation · Auto role · 3 languages</span>
+        <h1>Run your Discord server from <em>one clean panel.</em></h1>
+        <p>DevBot bans, warns, cleans channels and greets new members with their auto role. You control everything from one dashboard, in English, Arabic or German.</p>
+        <div class="landing-cta">
+          <a class="btn landing-gold" data-add-bot href="/auth/login">Add DevBot to Discord</a>
+          <a class="btn secondary" href="/auth/login">Login with Discord</a>
+          <button class="btn landing-link" id="landingOpenDashboard" type="button">Preview the dashboard →</button>
+        </div>
+        <div class="landing-stats">
+          <div><b id="landingServers">—</b><small>Servers reached</small></div>
+          <div><b id="landingCommands">20</b><small>Slash commands</small></div>
+          <div>
+            <b class="landing-live"><span class="status-dot" id="landingDot"></span><span id="landingStatus">Checking…</span></b>
+            <small>Bot status</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="landing-hero-art" aria-hidden="true">
+        <div class="art-glow"></div>
+        <div class="art-window">
+          <div class="art-titlebar"><span></span><span></span><span></span><small>DevBot · Overview</small></div>
+          <div class="art-body">
+            <div class="art-row">
+              <div class="art-card"><small>BOT STATUS</small><b>Online</b><span>DevBot#7851</span></div>
+              <div class="art-card"><small>LATENCY</small><b>42 ms</b><span>WebSocket ping</span></div>
+            </div>
+            <div class="art-row">
+              <div class="art-card"><small>SERVERS</small><b>12</b><span>Reached by the bot</span></div>
+              <div class="art-card gold"><small>COMMANDS</small><b>20 / 20</b><span>All enabled</span></div>
+            </div>
+            <div class="art-terminal">
+              <span class="art-prompt">/ban</span> member spam links · 7 days of history
+              <span class="art-ok">✓ banned</span>
+            </div>
+            <div class="art-terminal">
+              <span class="art-prompt">/warn</span> member rude language
+              <span class="art-ok">✓ warning #14 saved</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="landing-strip">
+      <div><span class="strip-ico">🛡</span><b>Moderation</b><small>Ban, kick, timeout, warn</small></div>
+      <div><span class="strip-ico">✦</span><b>General commands</b><small>Ping, user and server info</small></div>
+      <div><span class="strip-ico">🎭</span><b>Auto role</b><small>One role for new members</small></div>
+      <div><span class="strip-ico">🌐</span><b>3 languages</b><small>English, Arabic, German</small></div>
+    </div>
+
+    <section class="landing-section" id="features">
+      <div class="showcase-copy">
+        <span class="landing-badge">Protection</span>
+        <h2>Stop abuse before it spreads</h2>
+        <p>Fifteen moderation commands work as slash commands and with your prefix. Every action checks role order first, so the bot never touches a role above its own.</p>
+        <ul class="check-list">
+          <li>Ban, unban, kick and temporary timeout</li>
+          <li>Warnings saved in a local database</li>
+          <li>Hide, lock and clear channels in one click</li>
+          <li>Every action can be logged to a channel</li>
+        </ul>
+      </div>
+      <div class="showcase-art">
+        <div class="mock-card">
+          <div class="mock-head"><span class="mock-avatar">D</span><div><b>Moderation log</b><small>#mod-log · live</small></div></div>
+          <div class="mock-line"><span>🔨 Ban</span><small>spam links</small><i class="ok-tag">Done</i></div>
+          <div class="mock-line"><span>⏳ Timeout</span><small>30 minutes</small><i class="ok-tag">Done</i></div>
+          <div class="mock-line"><span>⚠️ Warn</span><small>rule 4</small><i class="ok-tag">Saved</i></div>
+          <div class="mock-line"><span>🔒 Lock</span><small>#general</small><i class="ok-tag">Done</i></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="landing-section reverse" id="general">
+      <div class="showcase-art">
+        <div class="mock-card gold-edge">
+          <div class="mock-head"><span class="mock-avatar gold">G</span><div><b>General settings</b><small>Per server</small></div></div>
+          <div class="mock-field">
+            <small>AUTO ROLE</small>
+            <div class="mock-select">@Member <span>▾</span></div>
+          </div>
+          <div class="mock-field">
+            <small>BOT LANGUAGE</small>
+            <div class="mock-langs">
+              <span>English</span><span class="active">العربية</span><span>Deutsch</span>
+            </div>
+          </div>
+          <div class="mock-note">New members get <b>@Member</b> right after they join.</div>
+        </div>
+      </div>
+      <div class="showcase-copy">
+        <span class="landing-badge">General</span>
+        <h2>Auto role and language, set once</h2>
+        <p>Open the General tab, pick a role and choose the bot language. New members get the role the moment they join, and the bot answers in the language you pick.</p>
+        <ul class="check-list">
+          <li>One auto role for every new member</li>
+          <li>English, Arabic and German replies</li>
+          <li>Settings saved for each server</li>
+          <li>Works for slash and prefix commands</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="landing-section" id="commands">
+      <div class="showcase-copy">
+        <span class="landing-badge">Commands</span>
+        <h2>Twenty commands, one panel</h2>
+        <p>Enable, disable and limit every command. Add aliases, allow roles, block channels and set auto-delete for prefix replies.</p>
+        <div class="cmd-cloud" aria-hidden="true">
+          <span>/ping</span><span>/userinfo</span><span>/serverinfo</span><span>/ban</span><span>/kick</span>
+          <span>/timeout</span><span>/warn</span><span>/clear</span><span>/lock</span><span>/voice_kick</span>
+        </div>
+      </div>
+      <div class="showcase-art">
+        <div class="mock-card">
+          <div class="mock-head"><span class="mock-avatar">⌘</span><div><b>Command settings</b><small>Access and channels</small></div></div>
+          <div class="mock-line"><span>/ban</span><small>Admins only</small><i class="toggle on"></i></div>
+          <div class="mock-line"><span>/warn</span><small>All members</small><i class="toggle on"></i></div>
+          <div class="mock-line"><span>/clear</span><small>Admins only</small><i class="toggle on"></i></div>
+          <div class="mock-line"><span>/lock</span><small>Disabled</small><i class="toggle"></i></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="landing-final">
+      <span class="landing-badge">Ready?</span>
+      <h2>Add DevBot, then open the panel</h2>
+      <p>Login with Discord shows only the servers you can manage. You can add DevBot to a server before you login.</p>
+      <div class="landing-cta center">
+        <a class="btn landing-gold" data-add-bot href="/auth/login">Add DevBot to Discord</a>
+        <a class="btn secondary" href="/auth/login">Login with Discord</a>
+      </div>
+    </section>
+
+    <footer class="landing-footer">
+      <div class="landing-brand">
+        <span class="landing-logo">D</span>
+        <span><b>DevBot</b><small>Discord control panel</small></span>
+      </div>
+      <div class="footer-cols">
+        <div><small>PANEL</small><a href="/auth/login">Login with Discord</a><a href="#general">Auto role</a><a href="#commands">Commands</a></div>
+        <div><small>LANGUAGES</small><span>English</span><span>العربية</span><span>Deutsch</span></div>
+      </div>
+      <p class="footer-note">DevBot · Built for Discord servers.</p>
+    </footer>
+  </div>
+
+  <div class="app hidden" id="app">
     <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
     <aside class="sidebar" id="sidebar">
       <div class="brand">
@@ -29,6 +197,9 @@
         <div class="nav-label">Workspace</div>
         <button class="nav-btn active" data-tab="overview">
           <span class="nav-ico">◎</span> Overview
+        </button>
+        <button class="nav-btn" data-tab="general">
+          <span class="nav-ico">⚙</span> General
         </button>
         <button class="nav-btn" data-tab="general-cmds">
           <span class="nav-ico">✦</span> General Commands
@@ -55,6 +226,7 @@
             <button id="logoutBtn" class="btn ghost small" type="button">Logout</button>
           </div>
         </div>
+        <button id="guestHomeBtn" class="btn secondary small hidden" type="button">← Back to home</button>
         <div class="sidebar-status">
           <span class="status-dot" id="sidebarDot"></span>
           <span id="sidebarStatusText">Connecting…</span>
@@ -110,6 +282,11 @@
               <h3>Quick actions</h3>
             </div>
             <div class="quick-list">
+              <button class="quick-item" data-open-tab="general">
+                <span class="quick-ico">⚙</span>
+                <span><b>General settings</b><small>Auto role and bot language for this server.</small></span>
+                <span class="arrow">→</span>
+              </button>
               <button class="quick-item" data-open-tab="general-cmds">
                 <span class="quick-ico">✦</span>
                 <span><b>General commands</b><small>Ping, user info, banners and server info.</small></span>
@@ -140,6 +317,48 @@
             <div id="myGuildsList" class="guild-list">
               <div class="empty-state small">Loading…</div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-general" class="tab">
+        <div class="settings-grid">
+          <div class="panel-card">
+            <div class="panel-head">
+              <h3>Auto role</h3>
+              <span class="badge brand">New members</span>
+            </div>
+            <p class="panel-desc">Give this role to every member who joins the selected server.</p>
+            <div class="field">
+              <label for="autoRoleSelect">Role</label>
+              <select id="autoRoleSelect">
+                <option value="">No auto role</option>
+              </select>
+            </div>
+            <p class="hint">The bot needs the Manage Roles permission. Put the bot role above the selected role.</p>
+            <div class="settings-actions">
+              <button id="saveAutoRoleBtn" class="btn primary small" type="button">Save auto role</button>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-head">
+              <h3>Bot language</h3>
+              <span class="badge ok">3 languages</span>
+            </div>
+            <p class="panel-desc">Choose the language the bot uses in the selected server.</p>
+            <div class="language-grid" id="languageGrid">
+              <button class="lang-option" data-lang="en" type="button">
+                <b>English</b><small>English</small>
+              </button>
+              <button class="lang-option" data-lang="ar" type="button">
+                <b>العربية</b><small>Arabic</small>
+              </button>
+              <button class="lang-option" data-lang="de" type="button">
+                <b>Deutsch</b><small>German</small>
+              </button>
+            </div>
+            <p class="hint">The change applies right away to new bot replies and messages.</p>
           </div>
         </div>
       </section>
@@ -259,6 +478,6 @@
 
   <div id="toast" class="toast hidden" role="status"></div>
 
-  <script src="/static/app.js?v=6"></script>
+  <script src="/static/app.js?v=7"></script>
 </body>
 </html>

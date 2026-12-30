@@ -4,27 +4,29 @@ import { logger } from "../lib/logger.js";
 import { loadCommandConfig } from "../lib/commandConfig.js";
 import { checkCommandAccess } from "../lib/guard.js";
 import { writeBotStatus } from "../lib/status.js";
+import { t } from "../lib/i18n.js";
+import { getGuildSettings, languageForGuild } from "../lib/guildSettings.js";
 import { getDatabase } from "../db/database.js";
 import { generalCommands } from "./commands/general.js";
 import { moderationCommands } from "./commands/moderation.js";
 import { handlePrefixMessage } from "./prefix.js";
 
-function errorMessageFor(error) {
-  if (!error) return "Something went wrong.";
+function errorMessageFor(error, lang = "en") {
+  if (!error) return t(lang, "errors.generic");
   switch (error.code) {
     case 50013:
-      return "I do not have permission to do that. Check my role position and permissions.";
+      return t(lang, "errors.missingPermission");
     case 50001:
-      return "I do not have access to that channel or resource.";
+      return t(lang, "errors.noAccess");
     case 10007:
     case 10013:
-      return "That member or user could not be found.";
+      return t(lang, "errors.notFound");
     case 10026:
-      return "This user is not banned.";
+      return t(lang, "errors.notBanned");
     case 40032:
-      return "The maximum timeout duration is 28 days.";
+      return t(lang, "errors.timeoutMax");
     default:
-      return "Something went wrong while running this command.";
+      return t(lang, "errors.generic");
   }
 }
 
@@ -144,6 +146,7 @@ async function main() {
     if (!interaction.isChatInputCommand()) return;
     const command = client.commands.get(interaction.commandName);
     if (!command) return;
+    const lang = interaction.guildId ? languageForGuild(interaction.guildId) : "en";
 
     try {
       const access = checkCommandAccess(
@@ -153,7 +156,7 @@ async function main() {
         { isAdmin: Boolean(interaction.memberPermissions?.has?.("Administrator")) },
       );
       if (!access.allowed) {
-        await sendInteractionError(interaction, access.reason);
+        await sendInteractionError(interaction, access.reasonKey ? t(lang, access.reasonKey) : access.reason);
         return;
       }
       await command.execute(interaction);
@@ -162,7 +165,7 @@ async function main() {
       if (code !== 10062 && code !== 40060) {
         logger.error(`Command /${interaction.commandName} failed:`, err);
       }
-      await sendInteractionError(interaction, errorMessageFor(err));
+      await sendInteractionError(interaction, errorMessageFor(err, lang));
     }
   });
 
@@ -182,6 +185,25 @@ async function main() {
       logger.info(`Synced ${count} slash commands to guild ${guild.id} (${guild.name}).`);
     } catch (err) {
       logger.error(`Slash command sync failed for guild ${guild.id}:`, err.message);
+    }
+  });
+
+  // Auto role: give the configured role to every new member.
+  client.on(Events.GuildMemberAdd, async (member) => {
+    if (!member?.guild) return;
+    try {
+      const settings = getGuildSettings(member.guild.id);
+      if (!settings.auto_role_id) return;
+      const role =
+        member.guild.roles.cache.get(settings.auto_role_id) ||
+        (await member.guild.roles.fetch(settings.auto_role_id).catch(() => null));
+      if (!role) {
+        logger.warn(`Auto role ${settings.auto_role_id} was not found in guild ${member.guild.id}.`);
+        return;
+      }
+      await member.roles.add(role, "Auto role");
+    } catch (err) {
+      logger.warn(`Auto role failed in guild ${member.guild.id}:`, err.message);
     }
   });
 

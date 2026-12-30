@@ -9,24 +9,24 @@ export function evaluateCommandAccess(cfg, subject) {
   if (!cfg) return { allowed: true };
 
   if (!cfg.enabled) {
-    return { allowed: false, reason: "This command is currently disabled in the panel." };
+    return { allowed: false, reason: "This command is currently disabled in the panel.", reasonKey: "guard.disabled" };
   }
 
   const isAdmin = Boolean(subject.isAdmin);
 
   if (cfg.admin_only && !isAdmin) {
-    return { allowed: false, reason: "Administrator permission is required for this command." };
+    return { allowed: false, reason: "Administrator permission is required for this command.", reasonKey: "guard.adminOnly" };
   }
 
   const channelId = subject.channelId ? String(subject.channelId) : null;
   const disabledChannels = new Set(cfg.disabled_channels || []);
   if (channelId && disabledChannels.has(channelId) && !isAdmin) {
-    return { allowed: false, reason: "This command is disabled in this channel." };
+    return { allowed: false, reason: "This command is disabled in this channel.", reasonKey: "guard.channelDisabled" };
   }
 
   const enabledChannels = new Set(cfg.enabled_channels || []);
   if (enabledChannels.size > 0 && !(channelId && enabledChannels.has(channelId)) && !isAdmin) {
-    return { allowed: false, reason: "This command is not allowed in this channel." };
+    return { allowed: false, reason: "This command is not allowed in this channel.", reasonKey: "guard.channelNotAllowed" };
   }
 
   if (!isAdmin) {
@@ -34,7 +34,7 @@ export function evaluateCommandAccess(cfg, subject) {
     const disabledRoles = new Set(cfg.disabled_roles || []);
     for (const roleId of roleIds) {
       if (disabledRoles.has(roleId)) {
-        return { allowed: false, reason: "Your role is disabled from using this command." };
+        return { allowed: false, reason: "Your role is disabled from using this command.", reasonKey: "guard.roleDisabled" };
       }
     }
 
@@ -48,7 +48,7 @@ export function evaluateCommandAccess(cfg, subject) {
         }
       }
       if (!hasEnabled) {
-        return { allowed: false, reason: "You do not have an enabled role for this command." };
+        return { allowed: false, reason: "You do not have an enabled role for this command.", reasonKey: "guard.roleMissing" };
       }
     }
   }

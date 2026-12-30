@@ -1,6 +1,8 @@
 import { config } from "../config.js";
 import { logger } from "../lib/logger.js";
 import { checkCommandAccess } from "../lib/guard.js";
+import { t } from "../lib/i18n.js";
+import { languageForGuild } from "../lib/guildSettings.js";
 
 function parseSnowflake(token) {
   if (!token) return null;
@@ -19,7 +21,13 @@ export function parseOptions(rawArgs, optionDefs) {
     const isLast = i === optionDefs.length - 1;
 
     if (token === undefined || token === "") {
-      if (def.required) return { parsed, error: `Missing required option: ${def.name}` };
+      if (def.required) {
+        return {
+          parsed,
+          error: `Missing required option: ${def.name}`,
+          errorKey: { key: "prefix.missingOption", params: { name: def.name } },
+        };
+      }
       continue;
     }
 
@@ -35,12 +43,22 @@ export function parseOptions(rawArgs, optionDefs) {
       }
     } else if (type === 4) {
       const n = Number.parseInt(tokens[0], 10);
-      if (!Number.isFinite(n)) return { parsed, error: `Option ${name} must be a number` };
+      if (!Number.isFinite(n)) {
+        return { parsed, error: `Option ${name} must be a number`, errorKey: { key: "prefix.number", params: { name } } };
+      }
       if (typeof def.min_value === "number" && n < def.min_value) {
-        return { parsed, error: `Option ${name} must be at least ${def.min_value}` };
+        return {
+          parsed,
+          error: `Option ${name} must be at least ${def.min_value}`,
+          errorKey: { key: "prefix.min", params: { name, min: def.min_value } },
+        };
       }
       if (typeof def.max_value === "number" && n > def.max_value) {
-        return { parsed, error: `Option ${name} must be at most ${def.max_value}` };
+        return {
+          parsed,
+          error: `Option ${name} must be at most ${def.max_value}`,
+          errorKey: { key: "prefix.max", params: { name, max: def.max_value } },
+        };
       }
       parsed.set(name, n);
       tokens.shift();
@@ -48,12 +66,12 @@ export function parseOptions(rawArgs, optionDefs) {
       const val = tokens[0].toLowerCase();
       if (["true", "yes", "on", "1"].includes(val)) parsed.set(name, true);
       else if (["false", "no", "off", "0"].includes(val)) parsed.set(name, false);
-      else return { parsed, error: `Option ${name} must be true or false` };
+      else return { parsed, error: `Option ${name} must be true or false`, errorKey: { key: "prefix.boolean", params: { name } } };
       tokens.shift();
     } else {
       // user / channel / role
       const id = parseSnowflake(tokens[0]);
-      if (!id) return { parsed, error: `Option ${name} must be a mention or an ID` };
+      if (!id) return { parsed, error: `Option ${name} must be a mention or an ID`, errorKey: { key: "prefix.mention", params: { name } } };
       parsed.set(name, id);
       tokens.shift();
     }
@@ -183,16 +201,17 @@ export async function handlePrefixMessage(message, client) {
   const command = resolvePrefixCommand(client, first.toLowerCase());
   if (!command || typeof command.execute !== "function") return;
 
+  const lang = languageForGuild(message.guildId);
   const access = checkCommandAccess(command.data.name, message.member, message.channelId);
   if (!access.allowed) {
-    await sendNotice(message, access.reason, access.config);
+    await sendNotice(message, access.reasonKey ? t(lang, access.reasonKey) : access.reason, access.config);
     return;
   }
 
   const optionDefs = command.data.toJSON().options || [];
-  const { parsed, error } = parseOptions(rest, optionDefs);
+  const { parsed, error, errorKey } = parseOptions(rest, optionDefs);
   if (error) {
-    await sendNotice(message, error, access.config);
+    await sendNotice(message, errorKey ? t(lang, errorKey.key, errorKey.params) : error, access.config);
     return;
   }
 
@@ -201,7 +220,9 @@ export async function handlePrefixMessage(message, client) {
     await command.execute(interaction);
   } catch (err) {
     logger.error(`Prefix command ${command.data.name} failed:`, err);
-    await message.channel.send({ content: "❌ Something went wrong while running this command." }).catch(() => {});
+    await message.channel
+      .send({ content: `❌ ${t(lang, "errors.generic")}` })
+      .catch(() => {});
   } finally {
     if (access.config?.auto_delete_command_message) {
       message.delete().catch(() => {});

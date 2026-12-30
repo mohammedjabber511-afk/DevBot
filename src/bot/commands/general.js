@@ -1,20 +1,25 @@
 import { SlashCommandBuilder, EmbedBuilder } from "discord.js";
 import { Colors, EPHEMERAL, formatTimestamp, truncate } from "../helpers.js";
+import { t } from "../../lib/i18n.js";
+import { languageForGuild } from "../../lib/guildSettings.js";
+
+const langOf = (interaction) => languageForGuild(interaction.guildId);
 
 const ping = {
   data: new SlashCommandBuilder().setName("ping").setDescription("Check bot latency").setDMPermission(false),
   async execute(interaction) {
+    const lang = langOf(interaction);
     const ws = Math.max(0, Math.round((interaction.client.ws.ping || 0) * 10) / 10);
     const started = process.hrtime.bigint();
     await interaction.deferReply({ flags: EPHEMERAL });
     const rtt = Number(process.hrtime.bigint() - started) / 1e6;
     const embed = new EmbedBuilder()
       .setColor(Colors.brand)
-      .setTitle("🏓 Pong!")
+      .setTitle(t(lang, "ping.title"))
       .addFields(
-        { name: "WebSocket", value: `\`${ws} ms\``, inline: true },
-        { name: "Round trip", value: `\`${Math.round(rtt)} ms\``, inline: true },
-        { name: "Uptime", value: formatTimestamp(new Date(Date.now() - process.uptime() * 1000)), inline: true },
+        { name: t(lang, "ping.ws"), value: `\`${ws} ms\``, inline: true },
+        { name: t(lang, "ping.rtt"), value: `\`${Math.round(rtt)} ms\``, inline: true },
+        { name: t(lang, "ping.uptime"), value: formatTimestamp(new Date(Date.now() - process.uptime() * 1000)), inline: true },
       );
     await interaction.editReply({ embeds: [embed] });
   },
@@ -27,32 +32,35 @@ const userinfo = {
     .setDMPermission(false)
     .addUserOption((o) => o.setName("member").setDescription("Member to inspect (defaults to you)")),
   async execute(interaction) {
+    const lang = langOf(interaction);
     if (!interaction.guild) {
-      return interaction.reply({ content: "This command can only be used in a server.", flags: EPHEMERAL });
+      return interaction.reply({ content: t(lang, "common.onlyInServer"), flags: EPHEMERAL });
     }
     const target = interaction.options.getMember("member") || interaction.member;
     if (!target || !("roles" in target)) {
-      return interaction.reply({ content: "Could not resolve member.", flags: EPHEMERAL });
+      return interaction.reply({ content: t(lang, "userinfo.resolve"), flags: EPHEMERAL });
     }
 
     const roles = target.roles.cache
       .filter((role) => role.id !== interaction.guild.id)
       .sort((a, b) => b.position - a.position)
       .map((role) => role.mention);
-    const rolesText = roles.length ? truncate(roles.slice(0, 15).join(", ") + (roles.length > 15 ? ` (+${roles.length - 15} more)` : "")) : "None";
+    const rolesText = roles.length
+      ? truncate(roles.slice(0, 15).join(", ") + (roles.length > 15 ? ` ${t(lang, "userinfo.more", { count: roles.length - 15 })}` : ""))
+      : t(lang, "userinfo.none");
 
     const embed = new EmbedBuilder()
-      .setTitle(`User Info — ${target.user.tag}`)
+      .setTitle(t(lang, "userinfo.title", { tag: target.user.tag }))
       .setColor(target.displayColor || Colors.brand)
       .setThumbnail(target.displayAvatarURL({ size: 256 }))
       .addFields(
-        { name: "ID", value: `\`${target.id}\``, inline: true },
-        { name: "Bot", value: target.user.bot ? "Yes" : "No", inline: true },
-        { name: "Top Role", value: target.roles.highest?.mention || "None", inline: true },
-        { name: "Account Created", value: formatTimestamp(target.user.createdAt), inline: true },
-        { name: "Joined Server", value: target.joinedAt ? formatTimestamp(target.joinedAt) : "Unknown", inline: true },
-        { name: "Nickname", value: truncate(target.nickname || "None"), inline: true },
-        { name: `Roles (${roles.length})`, value: rolesText },
+        { name: t(lang, "userinfo.id"), value: `\`${target.id}\``, inline: true },
+        { name: t(lang, "userinfo.bot"), value: target.user.bot ? t(lang, "userinfo.yes") : t(lang, "userinfo.no"), inline: true },
+        { name: t(lang, "userinfo.topRole"), value: target.roles.highest?.mention || t(lang, "userinfo.none"), inline: true },
+        { name: t(lang, "userinfo.created"), value: formatTimestamp(target.user.createdAt), inline: true },
+        { name: t(lang, "userinfo.joined"), value: target.joinedAt ? formatTimestamp(target.joinedAt) : t(lang, "userinfo.unknown"), inline: true },
+        { name: t(lang, "userinfo.nickname"), value: truncate(target.nickname || t(lang, "userinfo.none")), inline: true },
+        { name: t(lang, "userinfo.roles", { count: roles.length }), value: rolesText },
       );
     await interaction.reply({ embeds: [embed] });
   },
@@ -61,12 +69,13 @@ const userinfo = {
 const serverinfo = {
   data: new SlashCommandBuilder().setName("serverinfo").setDescription("Show information about this server").setDMPermission(false),
   async execute(interaction) {
+    const lang = langOf(interaction);
     const guild = interaction.guild;
     if (!guild) {
-      return interaction.reply({ content: "This command can only be used in a server.", flags: EPHEMERAL });
+      return interaction.reply({ content: t(lang, "common.onlyInServer"), flags: EPHEMERAL });
     }
     await interaction.deferReply();
-    let owner = guild.ownerId ? `<@${guild.ownerId}>` : "Unknown";
+    let owner = guild.ownerId ? `<@${guild.ownerId}>` : t(lang, "userinfo.unknown");
     try {
       const ownerMember = await guild.fetchOwner();
       owner = ownerMember.user.tag;
@@ -77,14 +86,18 @@ const serverinfo = {
       .setTitle(guild.name)
       .setColor(Colors.success)
       .addFields(
-        { name: "Server ID", value: `\`${guild.id}\``, inline: true },
-        { name: "Owner", value: owner, inline: true },
-        { name: "Members", value: String(guild.memberCount ?? "Unknown"), inline: true },
-        { name: "Text Channels", value: String(guild.channels.cache.filter((c) => c.isTextBased()).size), inline: true },
-        { name: "Voice Channels", value: String(guild.channels.cache.filter((c) => c.isVoiceBased()).size), inline: true },
-        { name: "Roles", value: String(guild.roles.cache.size), inline: true },
-        { name: "Boost Level", value: `Level ${guild.premiumTier} (${guild.premiumSubscriptionCount ?? 0} boosts)`, inline: true },
-        { name: "Created", value: formatTimestamp(guild.createdAt), inline: true },
+        { name: t(lang, "serverinfo.id"), value: `\`${guild.id}\``, inline: true },
+        { name: t(lang, "serverinfo.owner"), value: owner, inline: true },
+        { name: t(lang, "serverinfo.members"), value: String(guild.memberCount ?? t(lang, "userinfo.unknown")), inline: true },
+        { name: t(lang, "serverinfo.textChannels"), value: String(guild.channels.cache.filter((c) => c.isTextBased()).size), inline: true },
+        { name: t(lang, "serverinfo.voiceChannels"), value: String(guild.channels.cache.filter((c) => c.isVoiceBased()).size), inline: true },
+        { name: t(lang, "serverinfo.roles"), value: String(guild.roles.cache.size), inline: true },
+        {
+          name: t(lang, "serverinfo.boost"),
+          value: t(lang, "serverinfo.boostValue", { level: guild.premiumTier, count: guild.premiumSubscriptionCount ?? 0 }),
+          inline: true,
+        },
+        { name: t(lang, "serverinfo.created"), value: formatTimestamp(guild.createdAt), inline: true },
       );
     if (guild.iconURL()) embed.setThumbnail(guild.iconURL({ size: 256 }));
     if (guild.bannerURL()) embed.setImage(guild.bannerURL({ size: 1024 }));
@@ -99,20 +112,21 @@ const userbanner = {
     .setDMPermission(false)
     .addUserOption((o) => o.setName("user").setDescription("User to inspect (defaults to you)")),
   async execute(interaction) {
+    const lang = langOf(interaction);
     const target = interaction.options.getUser("user") || interaction.user;
     await interaction.deferReply();
     let fetched;
     try {
       fetched = await interaction.client.users.fetch(target.id, { force: true });
     } catch {
-      return interaction.editReply({ content: "Could not fetch this user." });
+      return interaction.editReply({ content: t(lang, "banner.fetchFailed") });
     }
     const url = fetched.bannerURL({ size: 1024 });
     if (!url) {
-      return interaction.editReply({ content: `${fetched.tag} does not have a banner.` });
+      return interaction.editReply({ content: t(lang, "banner.noUserBanner", { tag: fetched.tag }) });
     }
     const embed = new EmbedBuilder()
-      .setTitle(`Banner — ${fetched.tag}`)
+      .setTitle(t(lang, "banner.userTitle", { tag: fetched.tag }))
       .setColor(fetched.accentColor || Colors.brand)
       .setImage(url);
     await interaction.editReply({ embeds: [embed] });
@@ -122,15 +136,19 @@ const userbanner = {
 const serverbanner = {
   data: new SlashCommandBuilder().setName("serverbanner").setDescription("Show this server's banner").setDMPermission(false),
   async execute(interaction) {
+    const lang = langOf(interaction);
     const guild = interaction.guild;
     if (!guild) {
-      return interaction.reply({ content: "This command can only be used in a server.", flags: EPHEMERAL });
+      return interaction.reply({ content: t(lang, "common.onlyInServer"), flags: EPHEMERAL });
     }
     const url = guild.bannerURL({ size: 1024 });
     if (!url) {
-      return interaction.reply({ content: "This server does not have a banner.", flags: EPHEMERAL });
+      return interaction.reply({ content: t(lang, "banner.noServerBanner"), flags: EPHEMERAL });
     }
-    const embed = new EmbedBuilder().setTitle(`Server Banner — ${guild.name}`).setColor(Colors.success).setImage(url);
+    const embed = new EmbedBuilder()
+      .setTitle(t(lang, "banner.serverTitle", { name: guild.name }))
+      .setColor(Colors.success)
+      .setImage(url);
     await interaction.reply({ embeds: [embed] });
   },
 };

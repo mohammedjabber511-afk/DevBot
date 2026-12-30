@@ -3,6 +3,8 @@ import crypto from "node:crypto";
 import express from "express";
 import { config, PUBLIC_DIR, ROOT_DIR } from "../config.js";
 import { loadCommandConfig, saveCommandConfig, normalizeCommandConfig } from "../lib/commandConfig.js";
+import { getGuildSettings, updateGuildSettings, normalizeGuildSettings } from "../lib/guildSettings.js";
+import { LANGUAGES } from "../lib/i18n.js";
 import { DEFAULT_COMMANDS, CONFIG_KEYS } from "../lib/commandCatalog.js";
 import { readBotStatus } from "../lib/status.js";
 import { logger } from "../lib/logger.js";
@@ -249,6 +251,36 @@ export function createApp() {
       return res.json({ ok: true, guilds: synced, commands: body.length });
     }),
   );
+
+  app.get("/api/guilds/:guildId/settings", requireRead, (req, res) => {
+    const guildId = String(req.params.guildId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    return res.json({ guildId, ...getGuildSettings(guildId), languages: LANGUAGES });
+  });
+
+  app.put("/api/guilds/:guildId/settings", requireWrite, (req, res) => {
+    const guildId = String(req.params.guildId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    const body = req.body;
+    if (!body || typeof body !== "object") return res.status(400).json({ detail: "Invalid payload." });
+    const patch = {};
+    if (Object.prototype.hasOwnProperty.call(body, "auto_role_id")) {
+      const role = String(body.auto_role_id ?? "").trim();
+      if (role && !/^\d{1,25}$/.test(role)) {
+        return res.status(400).json({ detail: "Auto role ID must be numeric or empty." });
+      }
+      patch.auto_role_id = role;
+    }
+    if (Object.prototype.hasOwnProperty.call(body, "language")) {
+      const lang = String(body.language ?? "").trim().toLowerCase();
+      if (!LANGUAGES.some((l) => l.code === lang)) {
+        return res.status(400).json({ detail: "Language must be en, ar or de." });
+      }
+      patch.language = lang;
+    }
+    const saved = updateGuildSettings(guildId, patch);
+    return res.json({ guildId, ...normalizeGuildSettings(saved), languages: LANGUAGES });
+  });
 
   app.get("/api/commands", requireRead, (req, res) => {
     const cfg = loadCommandConfig();

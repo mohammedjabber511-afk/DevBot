@@ -21,7 +21,9 @@ const { parseOptions } = await import("../src/bot/prefix.js");
 const { generalCommands } = await import("../src/bot/commands/general.js");
 const { moderationCommands } = await import("../src/bot/commands/moderation.js");
 const { createApp } = await import("../src/server/app.js");
-const { COMMAND_CONFIG_PATH } = await import("../src/config.js");
+const { COMMAND_CONFIG_PATH, GUILD_SETTINGS_PATH } = await import("../src/config.js");
+const { normalizeGuildSettings } = await import("../src/lib/guildSettings.js");
+const { t, normalizeLanguage, LANGUAGES } = await import("../src/lib/i18n.js");
 const initSqlJs = await import("sql.js");
 
 const results = [];
@@ -172,8 +174,26 @@ await test("reports missing required options and bad numbers", () => {
   assert.match(parseOptions(["500"], [{ name: "amount", type: 4, required: true, max_value: 100 }]).error, /at most 100/);
 });
 
+console.log("\nServer settings and language");
+await test("normalizes server settings and supports en, ar, de", () => {
+  assert.deepEqual(LANGUAGES.map((l) => l.code), ["en", "ar", "de"]);
+  assert.equal(normalizeLanguage("AR"), "ar");
+  assert.equal(normalizeLanguage("fr"), "en");
+  assert.deepEqual(normalizeGuildSettings({ auto_role_id: " 123 ", language: "de" }), { auto_role_id: "123", language: "de" });
+  assert.deepEqual(normalizeGuildSettings({ auto_role_id: "abc", language: "xx" }), { auto_role_id: "", language: "en" });
+});
+
+await test("translates bot messages", () => {
+  assert.equal(t("ar", "ping.title"), "🏓 بونق!");
+  assert.equal(t("de", "mod.warned", { tag: "A", id: 3, reason: "x" }).includes("A"), true);
+  assert.equal(t("ar", "prefix.min", { name: "minutes", min: 1 }), "الخيار minutes يجب أن يكون 1 على الأقل");
+  assert.equal(t("en", "missing.key"), "missing.key");
+});
+
 console.log("\nDashboard API");
 const backupConfig = fs.existsSync(COMMAND_CONFIG_PATH) ? fs.readFileSync(COMMAND_CONFIG_PATH) : null;
+const backupGuildSettings = fs.existsSync(GUILD_SETTINGS_PATH) ? fs.readFileSync(GUILD_SETTINGS_PATH) : null;
+const testGuildId = "987654321098765432";
 const app = createApp();
 const server = http.createServer(app);
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -309,10 +329,55 @@ try {
     assert.equal((await (await fetch(`${base}/api/me`, { headers: ownerCookie })).json()).authenticated, false);
   });
 
+  await test("GET /api/guilds/:id/settings returns defaults as a guest", async () => {
+    const r = await fetch(`${base}/api/guilds/${testGuildId}/settings`);
+    assert.equal(r.status, 200);
+    const body = await r.json();
+    assert.equal(body.auto_role_id, "");
+    assert.equal(body.language, "en");
+    assert.equal(body.languages.length, 3);
+    assert.equal((await fetch(`${base}/api/guilds/not-a-number/settings`)).status, 400);
+  });
+
+  await test("PUT /api/guilds/:id/settings needs login and validates input", async () => {
+    const put = (body, headers = {}) =>
+      fetch(`${base}/api/guilds/${testGuildId}/settings`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", ...headers },
+        body: JSON.stringify(body),
+      });
+    assert.equal((await put({ language: "ar" })).status, 401);
+
+    const keyHeaders = { "X-Panel-Key": key };
+    const badLang = await put({ language: "fr" }, keyHeaders);
+    assert.equal(badLang.status, 400);
+    const badRole = await put({ auto_role_id: "abc" }, keyHeaders);
+    assert.equal(badRole.status, 400);
+
+    const saved = await put({ auto_role_id: "555", language: "de" }, keyHeaders);
+    assert.equal(saved.status, 200);
+    const body = await saved.json();
+    assert.equal(body.auto_role_id, "555");
+    assert.equal(body.language, "de");
+
+    const after = await (await fetch(`${base}/api/guilds/${testGuildId}/settings`)).json();
+    assert.equal(after.auto_role_id, "555");
+    assert.equal(after.language, "de");
+
+    const cleared = await put({ auto_role_id: "", language: "ar" }, keyHeaders);
+    const clearedBody = await cleared.json();
+    assert.equal(clearedBody.auto_role_id, "");
+    assert.equal(clearedBody.language, "ar");
+  });
+
   await test("dashboard index and static assets are served", async () => {
     const page = await fetch(`${base}/`);
     assert.equal(page.status, 200);
-    assert.match(await page.text(), /DevBot/);
+    const html = await page.text();
+    assert.match(html, /DevBot/);
+    assert.match(html, /id="landing"/);
+    assert.match(html, /id="tab-general"/);
+    assert.match(html, /data-tab="general"/);
     const js = await fetch(`${base}/static/app.js`);
     assert.equal(js.status, 200);
   });
@@ -325,6 +390,13 @@ try {
 } finally {
   server.close();
   if (backupConfig) fs.writeFileSync(COMMAND_CONFIG_PATH, backupConfig);
+  if (backupGuildSettings) {
+    fs.writeFileSync(GUILD_SETTINGS_PATH, backupGuildSettings);
+  } else {
+    const cleaned = JSON.parse(fs.existsSync(GUILD_SETTINGS_PATH) ? fs.readFileSync(GUILD_SETTINGS_PATH, "utf8") : "{}");
+    delete cleaned[testGuildId];
+    fs.writeFileSync(GUILD_SETTINGS_PATH, JSON.stringify(cleaned, null, 2));
+  }
 }
 
 const failed = results.filter((r) => !r.ok);

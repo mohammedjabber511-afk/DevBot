@@ -13,6 +13,7 @@ data/mod.db
 data/mod.db-*
 data/mod.db.*
 data/status.json
+data/guild_settings.json
 data/*.tmp
 
 # Logs

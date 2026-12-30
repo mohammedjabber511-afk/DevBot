@@ -7,9 +7,14 @@ import {
 import { Colors, EPHEMERAL, truncate, formatTimestamp } from "../helpers.js";
 import { canModerateMember, canManageChannel } from "../permissions.js";
 import { logModeration } from "../modlog.js";
+import { t } from "../../lib/i18n.js";
+import { languageForGuild } from "../../lib/guildSettings.js";
 
 const ADMIN = PermissionFlagsBits.Administrator;
 const SNOWFLAKE = /^\d{15,21}$/;
+
+const langOf = (interaction) => languageForGuild(interaction.guildId);
+const tr = (lang, key, params) => t(lang, key, params);
 
 function modCommand(name, description) {
   return new SlashCommandBuilder()
@@ -37,11 +42,12 @@ const ban = {
       o.setName("delete_days").setDescription("Delete message history (0-7 days)").setMinValue(0).setMaxValue(7),
     ),
   async execute(interaction) {
+    const lang = langOf(interaction);
     const member = interaction.options.getMember("member");
-    if (!member) return deny(interaction, "Member was not found in this server.");
-    const reason = interaction.options.getString("reason") || "No reason provided";
+    if (!member) return deny(interaction, tr(lang, "mod.memberNotFound"));
+    const reason = interaction.options.getString("reason") || tr(lang, "common.noReason");
     const deleteDays = interaction.options.getInteger("delete_days") ?? 0;
-    const err = canModerateMember(interaction, member);
+    const err = canModerateMember(interaction, member, { lang });
     if (err) return deny(interaction, err);
 
     await member.ban({ deleteMessageSeconds: deleteDays * 86_400, reason });
@@ -49,7 +55,7 @@ const ban = {
       embeds: [
         new EmbedBuilder()
           .setColor(Colors.danger)
-          .setDescription(`🔨 Banned ${member.user.tag} (\`${member.id}\`)\n**Reason:** ${truncate(reason)}`),
+          .setDescription(tr(lang, "mod.banned", { tag: member.user.tag, id: member.id, reason: truncate(reason) })),
       ],
     });
     await logModeration(interaction.client, {
@@ -69,16 +75,17 @@ const unban = {
     .addStringOption((o) => o.setName("user_id").setDescription("User ID to unban").setRequired(true))
     .addStringOption((o) => o.setName("reason").setDescription("Reason").setMaxLength(512)),
   async execute(interaction) {
+    const lang = langOf(interaction);
     const raw = interaction.options.getString("user_id", true).trim();
-    if (!SNOWFLAKE.test(raw)) return deny(interaction, "Invalid user ID.");
-    const reason = interaction.options.getString("reason") || "No reason provided";
+    if (!SNOWFLAKE.test(raw)) return deny(interaction, tr(lang, "mod.invalidUserId"));
+    const reason = interaction.options.getString("reason") || tr(lang, "common.noReason");
     try {
       const user = await interaction.guild.members.unban(raw, reason);
       await interaction.reply({
         embeds: [
           new EmbedBuilder()
             .setColor(Colors.success)
-            .setDescription(`✅ Unbanned ${user.tag} (\`${user.id}\`)\n**Reason:** ${truncate(reason)}`),
+            .setDescription(tr(lang, "mod.unbanned", { tag: user.tag, id: user.id, reason: truncate(reason) })),
         ],
       });
       await logModeration(interaction.client, {
@@ -91,7 +98,7 @@ const unban = {
         color: Colors.success,
       });
     } catch (e) {
-      if (e?.code === 10026) return deny(interaction, "This user is not banned.");
+      if (e?.code === 10026) return deny(interaction, tr(lang, "errors.notBanned"));
       throw e;
     }
   },
@@ -105,11 +112,12 @@ const timeout = {
     )
     .addStringOption((o) => o.setName("reason").setDescription("Reason").setMaxLength(512)),
   async execute(interaction) {
+    const lang = langOf(interaction);
     const member = interaction.options.getMember("member");
-    if (!member) return deny(interaction, "Member was not found in this server.");
+    if (!member) return deny(interaction, tr(lang, "mod.memberNotFound"));
     const minutes = interaction.options.getInteger("minutes", true);
-    const reason = interaction.options.getString("reason") || "No reason provided";
-    const err = canModerateMember(interaction, member);
+    const reason = interaction.options.getString("reason") || tr(lang, "common.noReason");
+    const err = canModerateMember(interaction, member, { lang });
     if (err) return deny(interaction, err);
 
     await member.timeout(parseDuration(minutes), reason);
@@ -117,9 +125,7 @@ const timeout = {
       embeds: [
         new EmbedBuilder()
           .setColor(Colors.warning)
-          .setDescription(
-            `⏳ Timed out ${member.user.tag} for **${minutes} minute(s)**\n**Reason:** ${truncate(reason)}`,
-          ),
+          .setDescription(tr(lang, "mod.timedOut", { tag: member.user.tag, minutes, reason: truncate(reason) })),
       ],
     });
     await logModeration(interaction.client, {
@@ -139,10 +145,11 @@ const untimeout = {
     .addUserOption((o) => o.setName("member").setDescription("Member to untimeout").setRequired(true))
     .addStringOption((o) => o.setName("reason").setDescription("Reason").setMaxLength(512)),
   async execute(interaction) {
+    const lang = langOf(interaction);
     const member = interaction.options.getMember("member");
-    if (!member) return deny(interaction, "Member was not found in this server.");
-    const reason = interaction.options.getString("reason") || "No reason provided";
-    const err = canModerateMember(interaction, member);
+    if (!member) return deny(interaction, tr(lang, "mod.memberNotFound"));
+    const reason = interaction.options.getString("reason") || tr(lang, "common.noReason");
+    const err = canModerateMember(interaction, member, { lang });
     if (err) return deny(interaction, err);
 
     await member.timeout(null, reason);
@@ -150,7 +157,7 @@ const untimeout = {
       embeds: [
         new EmbedBuilder()
           .setColor(Colors.success)
-          .setDescription(`✅ Removed timeout from ${member.user.tag}\n**Reason:** ${truncate(reason)}`),
+          .setDescription(tr(lang, "mod.timeoutRemoved", { tag: member.user.tag, reason: truncate(reason) })),
       ],
     });
     await logModeration(interaction.client, {
@@ -170,10 +177,11 @@ const kick = {
     .addUserOption((o) => o.setName("member").setDescription("Member to kick").setRequired(true))
     .addStringOption((o) => o.setName("reason").setDescription("Reason").setMaxLength(512)),
   async execute(interaction) {
+    const lang = langOf(interaction);
     const member = interaction.options.getMember("member");
-    if (!member) return deny(interaction, "Member was not found in this server.");
-    const reason = interaction.options.getString("reason") || "No reason provided";
-    const err = canModerateMember(interaction, member);
+    if (!member) return deny(interaction, tr(lang, "mod.memberNotFound"));
+    const reason = interaction.options.getString("reason") || tr(lang, "common.noReason");
+    const err = canModerateMember(interaction, member, { lang });
     if (err) return deny(interaction, err);
 
     await member.kick(reason);
@@ -181,7 +189,7 @@ const kick = {
       embeds: [
         new EmbedBuilder()
           .setColor(Colors.warning)
-          .setDescription(`👢 Kicked ${member.user.tag} (\`${member.id}\`)\n**Reason:** ${truncate(reason)}`),
+          .setDescription(tr(lang, "mod.kicked", { tag: member.user.tag, id: member.id, reason: truncate(reason) })),
       ],
     });
     await logModeration(interaction.client, {
@@ -201,12 +209,13 @@ const warn = {
     .addUserOption((o) => o.setName("member").setDescription("Member to warn").setRequired(true))
     .addStringOption((o) => o.setName("reason").setDescription("Reason").setMaxLength(512)),
   async execute(interaction) {
+    const lang = langOf(interaction);
     const guild = interaction.guild;
-    if (!guild) return deny(interaction, "This command can only be used in a server.");
+    if (!guild) return deny(interaction, tr(lang, "common.onlyInServer"));
     const member = interaction.options.getMember("member");
-    if (!member) return deny(interaction, "Member was not found in this server.");
-    const reason = interaction.options.getString("reason") || "No reason provided";
-    const err = canModerateMember(interaction, member, { allowSelf: true });
+    if (!member) return deny(interaction, tr(lang, "mod.memberNotFound"));
+    const reason = interaction.options.getString("reason") || tr(lang, "common.noReason");
+    const err = canModerateMember(interaction, member, { allowSelf: true, lang });
     if (err) return deny(interaction, err);
 
     const warnId = interaction.client.db.addWarning(guild.id, member.id, interaction.user.id, reason);
@@ -214,7 +223,7 @@ const warn = {
       embeds: [
         new EmbedBuilder()
           .setColor(Colors.warning)
-          .setDescription(`⚠️ Warned ${member.user.tag} (\`#${warnId}\`)\n**Reason:** ${truncate(reason)}`),
+          .setDescription(tr(lang, "mod.warned", { tag: member.user.tag, id: warnId, reason: truncate(reason) })),
       ],
     });
     await logModeration(interaction.client, {
@@ -233,21 +242,22 @@ const warnList = {
   data: modCommand("warn_list", "List warnings for a member")
     .addUserOption((o) => o.setName("member").setDescription("Member to inspect").setRequired(true)),
   async execute(interaction) {
+    const lang = langOf(interaction);
     const guild = interaction.guild;
-    if (!guild) return deny(interaction, "This command can only be used in a server.");
+    if (!guild) return deny(interaction, tr(lang, "common.onlyInServer"));
     const target = interaction.options.getUser("member", true);
     const rows = interaction.client.db.getWarnings(guild.id, target.id);
     if (!rows.length) {
-      return interaction.reply({ content: `${target.tag} has no warnings.`, flags: EPHEMERAL });
+      return interaction.reply({ content: tr(lang, "mod.noWarnings", { tag: target.tag }), flags: EPHEMERAL });
     }
     const lines = rows.slice(0, 25).map(
       (w) => `\`#${w.id}\` — ${truncate(w.reason, 120)} — <@${w.moderatorId}> — ${formatTimestamp(w.createdAt)}`,
     );
     const embed = new EmbedBuilder()
-      .setTitle(`Warnings for ${target.tag}`)
+      .setTitle(tr(lang, "mod.warningsTitle", { tag: target.tag }))
       .setColor(Colors.warning)
       .setDescription(lines.join("\n"))
-      .setFooter({ text: `Total: ${rows.length} warning(s)` });
+      .setFooter({ text: tr(lang, "mod.warningsFooter", { count: rows.length }) });
     await interaction.reply({ embeds: [embed], flags: EPHEMERAL });
   },
 };
@@ -258,14 +268,15 @@ const unwarn = {
       o.setName("warning_id").setDescription("Warning ID shown in /warn_list").setRequired(true).setMinValue(1),
     ),
   async execute(interaction) {
+    const lang = langOf(interaction);
     const guild = interaction.guild;
-    if (!guild) return deny(interaction, "This command can only be used in a server.");
+    if (!guild) return deny(interaction, tr(lang, "common.onlyInServer"));
     const id = interaction.options.getInteger("warning_id", true);
     const removed = interaction.client.db.removeWarning(guild.id, id);
     if (!removed) {
-      return interaction.reply({ content: `Warning \`#${id}\` was not found.`, flags: EPHEMERAL });
+      return interaction.reply({ content: tr(lang, "mod.warningNotFound", { id }), flags: EPHEMERAL });
     }
-    await interaction.reply({ content: `Removed warning \`#${id}\`.`, flags: EPHEMERAL });
+    await interaction.reply({ content: tr(lang, "mod.warningRemoved", { id }), flags: EPHEMERAL });
   },
 };
 
@@ -275,13 +286,14 @@ const clear = {
       o.setName("amount").setDescription("Number of messages (1-100)").setRequired(true).setMinValue(1).setMaxValue(100),
     ),
   async execute(interaction) {
+    const lang = langOf(interaction);
     const channel = interaction.channel;
     if (!channel || !channel.isTextBased() || channel.type === ChannelType.DM) {
-      return deny(interaction, "This command only works in server text channels.");
+      return deny(interaction, tr(lang, "mod.onlyTextChannels"));
     }
     const me = interaction.guild?.members?.me;
     if (me && !channel.permissionsFor(me)?.has("ManageMessages")) {
-      return deny(interaction, "I need the Manage Messages permission here.");
+      return deny(interaction, tr(lang, "mod.needManageMessages"));
     }
     const amount = interaction.options.getInteger("amount", true);
     await interaction.deferReply({ flags: EPHEMERAL });
@@ -289,18 +301,19 @@ const clear = {
     try {
       deleted = await channel.bulkDelete(amount, true);
     } catch {
-      return interaction.editReply({ content: "Could not delete messages. Messages older than 14 days cannot be bulk deleted." });
+      return interaction.editReply({ content: tr(lang, "mod.bulkFailed") });
     }
-    await interaction.editReply({ content: `🧹 Deleted ${deleted.size} message(s).` });
+    await interaction.editReply({ content: tr(lang, "mod.deleted", { count: deleted.size }) });
   },
 };
 
 async function channelAction(interaction, mutate, successText) {
+  const lang = langOf(interaction);
   const channel = interaction.options.getChannel("channel") || interaction.channel;
   if (!channel || !channel.isTextBased() || channel.type === ChannelType.DM) {
-    return deny(interaction, "Select a server text channel.");
+    return deny(interaction, tr(lang, "mod.selectTextChannel"));
   }
-  const manageErr = canManageChannel(interaction, channel);
+  const manageErr = canManageChannel(interaction, channel, { lang });
   if (manageErr) return deny(interaction, manageErr);
   await mutate(channel);
   await interaction.reply({
@@ -317,12 +330,13 @@ function channelOption(builder, text) {
 const hide = {
   data: channelOption(modCommand("hide", "Hide a text channel from @everyone"), "Channel to hide (defaults to current)"),
   async execute(interaction) {
+    const lang = langOf(interaction);
     await channelAction(
       interaction,
       async (channel) => {
         await channel.permissionOverwrites.edit(interaction.guild.id, { ViewChannel: false });
       },
-      (channel) => `🙈 Hidden ${channel.toString()} from @everyone.`,
+      (channel) => tr(lang, "mod.hidden", { channel: channel.toString() }),
     );
   },
 };
@@ -330,12 +344,13 @@ const hide = {
 const show = {
   data: channelOption(modCommand("show", "Show a text channel to @everyone"), "Channel to show (defaults to current)"),
   async execute(interaction) {
+    const lang = langOf(interaction);
     await channelAction(
       interaction,
       async (channel) => {
         await channel.permissionOverwrites.edit(interaction.guild.id, { ViewChannel: null });
       },
-      (channel) => `👁️ Shown ${channel.toString()} to @everyone.`,
+      (channel) => tr(lang, "mod.shown", { channel: channel.toString() }),
     );
   },
 };
@@ -343,12 +358,13 @@ const show = {
 const lock = {
   data: channelOption(modCommand("lock", "Lock sending messages in a text channel for @everyone"), "Channel to lock (defaults to current)"),
   async execute(interaction) {
+    const lang = langOf(interaction);
     await channelAction(
       interaction,
       async (channel) => {
         await channel.permissionOverwrites.edit(interaction.guild.id, { SendMessages: false });
       },
-      (channel) => `🔒 Locked ${channel.toString()} for @everyone.`,
+      (channel) => tr(lang, "mod.locked", { channel: channel.toString() }),
     );
   },
 };
@@ -356,12 +372,13 @@ const lock = {
 const unlock = {
   data: channelOption(modCommand("unlock", "Unlock sending messages in a text channel for @everyone"), "Channel to unlock (defaults to current)"),
   async execute(interaction) {
+    const lang = langOf(interaction);
     await channelAction(
       interaction,
       async (channel) => {
         await channel.permissionOverwrites.edit(interaction.guild.id, { SendMessages: null });
       },
-      (channel) => `🔓 Unlocked ${channel.toString()} for @everyone.`,
+      (channel) => tr(lang, "mod.unlocked", { channel: channel.toString() }),
     );
   },
 };
@@ -372,18 +389,23 @@ const voiceMute = {
     .addBooleanOption((o) => o.setName("mute").setDescription("True to mute, False to unmute"))
     .addStringOption((o) => o.setName("reason").setDescription("Reason").setMaxLength(512)),
   async execute(interaction) {
+    const lang = langOf(interaction);
     const member = interaction.options.getMember("member");
-    if (!member) return deny(interaction, "Member was not found in this server.");
-    if (!member.voice?.channel) return deny(interaction, "Member is not in a voice channel.");
+    if (!member) return deny(interaction, tr(lang, "mod.memberNotFound"));
+    if (!member.voice?.channel) return deny(interaction, tr(lang, "mod.notInVoice"));
     const mute = interaction.options.getBoolean("mute") ?? true;
-    const reason = interaction.options.getString("reason") || "No reason provided";
-    const err = canModerateMember(interaction, member);
+    const reason = interaction.options.getString("reason") || tr(lang, "common.noReason");
+    const err = canModerateMember(interaction, member, { lang });
     if (err) return deny(interaction, err);
 
     await member.voice.setMute(mute, reason);
-    const state = mute ? "Server muted" : "Server unmuted";
+    const state = mute ? tr(lang, "mod.serverMuted") : tr(lang, "mod.serverUnmuted");
     await interaction.reply({
-      embeds: [new EmbedBuilder().setColor(mute ? Colors.warning : Colors.success).setDescription(`🔇 ${state} ${member.user.tag}`)],
+      embeds: [
+        new EmbedBuilder()
+          .setColor(mute ? Colors.warning : Colors.success)
+          .setDescription(tr(lang, "mod.voiceMuteResult", { state, tag: member.user.tag })),
+      ],
     });
     await logModeration(interaction.client, {
       guild: interaction.guild,
@@ -402,16 +424,21 @@ const voiceKick = {
     .addUserOption((o) => o.setName("member").setDescription("Target member").setRequired(true))
     .addStringOption((o) => o.setName("reason").setDescription("Reason").setMaxLength(512)),
   async execute(interaction) {
+    const lang = langOf(interaction);
     const member = interaction.options.getMember("member");
-    if (!member) return deny(interaction, "Member was not found in this server.");
-    if (!member.voice?.channel) return deny(interaction, "Member is not in a voice channel.");
-    const reason = interaction.options.getString("reason") || "No reason provided";
-    const err = canModerateMember(interaction, member);
+    if (!member) return deny(interaction, tr(lang, "mod.memberNotFound"));
+    if (!member.voice?.channel) return deny(interaction, tr(lang, "mod.notInVoice"));
+    const reason = interaction.options.getString("reason") || tr(lang, "common.noReason");
+    const err = canModerateMember(interaction, member, { lang });
     if (err) return deny(interaction, err);
 
     await member.voice.disconnect(reason);
     await interaction.reply({
-      embeds: [new EmbedBuilder().setColor(Colors.warning).setDescription(`📞 Disconnected ${member.user.tag} from voice`)],
+      embeds: [
+        new EmbedBuilder()
+          .setColor(Colors.warning)
+          .setDescription(tr(lang, "mod.voiceKicked", { tag: member.user.tag })),
+      ],
     });
     await logModeration(interaction.client, {
       guild: interaction.guild,

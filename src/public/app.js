@@ -15,6 +15,8 @@ const state = {
   search: { "general-cmds": "", "mod-cmds": "" },
   filter: { "general-cmds": "all", "mod-cmds": "all" },
   statusTimer: null,
+  settings: { auto_role_id: "", language: "en" },
+  view: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -23,6 +25,7 @@ const guildSelect = $("guildSelect");
 
 const TAB_META = {
   overview: { title: "Overview", subtitle: "Monitor your bot and manage every command." },
+  general: { title: "General", subtitle: "Auto role and bot language for the selected server." },
   "general-cmds": { title: "General Commands", subtitle: "Enable, disable, and configure general commands." },
   "mod-cmds": { title: "Moderation Commands", subtitle: "Protect your server with moderation tools." },
 };
@@ -116,6 +119,34 @@ function closeSidebar() {
 $("openSidebarBtn").addEventListener("click", openSidebar);
 $("closeSidebarBtn").addEventListener("click", closeSidebar);
 $("sidebarBackdrop").addEventListener("click", closeSidebar);
+
+/* ---------- Landing page / app view ---------- */
+
+function showView(view) {
+  state.view = view;
+  $("landing").classList.toggle("hidden", view !== "landing");
+  $("app").classList.toggle("hidden", view !== "app");
+  $("guestHomeBtn").classList.toggle("hidden", view !== "app" || Boolean(state.me?.authenticated));
+  window.scrollTo(0, 0);
+}
+
+$("landingOpenDashboard").addEventListener("click", () => {
+  window.history.replaceState({}, "", "#dashboard");
+  showView("app");
+});
+
+$("guestHomeBtn").addEventListener("click", () => {
+  window.history.replaceState({}, "", window.location.pathname);
+  showView("landing");
+});
+
+$("landingBrand").addEventListener("click", (e) => {
+  if (!state.me?.authenticated) {
+    e.preventDefault();
+    window.history.replaceState({}, "", window.location.pathname);
+    showView("landing");
+  }
+});
 
 /* ---------- Command config persistence ---------- */
 
@@ -268,6 +299,7 @@ async function loadGuildRolesAndChannels() {
     state.roles = [];
     state.channels = [];
     Object.values(state.pickers).forEach((p) => p.render());
+    renderSettings();
     return;
   }
   try {
@@ -284,7 +316,101 @@ async function loadGuildRolesAndChannels() {
     notify(`Server fetch failed: ${err.message}`, true);
   }
   Object.values(state.pickers).forEach((p) => p.render());
+  await loadGuildSettings();
 }
+
+/* ---------- General settings (auto role + language) ---------- */
+
+async function loadGuildSettings() {
+  if (!state.guildId) {
+    state.settings = { auto_role_id: "", language: "en" };
+    renderSettings();
+    return;
+  }
+  try {
+    const data = await apiFetch(`/api/guilds/${encodeURIComponent(String(state.guildId))}/settings`);
+    state.settings = { auto_role_id: data.auto_role_id || "", language: data.language || "en" };
+  } catch {
+    state.settings = { auto_role_id: "", language: "en" };
+  }
+  renderSettings();
+}
+
+function renderSettings() {
+  const select = $("autoRoleSelect");
+  const readOnly = !state.me?.authenticated;
+  const current = state.settings?.auto_role_id || "";
+  const roles = state.roles || [];
+  const hasCurrent = current && roles.some((r) => String(r.id) === String(current));
+  select.innerHTML =
+    `<option value="">No auto role</option>` +
+    roles
+      .map((r) => `<option value="${escapeHtml(String(r.id))}">@${escapeHtml(r.name)}</option>`)
+      .join("") +
+    (current && !hasCurrent ? `<option value="${escapeHtml(String(current))}">Role ${escapeHtml(String(current))}</option>` : "");
+  select.value = current;
+  select.disabled = readOnly || !state.guildId;
+  $("saveAutoRoleBtn").disabled = readOnly || !state.guildId;
+  const lang = state.settings?.language || "en";
+  document.querySelectorAll("#languageGrid .lang-option").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.lang === lang);
+    btn.disabled = readOnly || !state.guildId;
+  });
+}
+
+$("saveAutoRoleBtn").addEventListener("click", async () => {
+  if (!state.me?.authenticated) {
+    notify("Login with Discord to change settings.", true);
+    return;
+  }
+  if (!state.guildId) {
+    notify("Select a server first.", true);
+    return;
+  }
+  const btn = $("saveAutoRoleBtn");
+  btn.disabled = true;
+  try {
+    const autoRoleId = String($("autoRoleSelect").value || "");
+    const saved = await apiFetch(`/api/guilds/${encodeURIComponent(String(state.guildId))}/settings`, {
+      method: "PUT",
+      body: JSON.stringify({ auto_role_id: autoRoleId }),
+    });
+    state.settings.auto_role_id = saved.auto_role_id || "";
+    renderSettings();
+    pushRecent(autoRoleId ? "Auto role saved" : "Auto role removed");
+    notify(autoRoleId ? "Auto role saved." : "Auto role removed.");
+  } catch (err) {
+    notify(err.message, true);
+  } finally {
+    btn.disabled = !state.me?.authenticated || !state.guildId;
+  }
+});
+
+document.querySelectorAll("#languageGrid .lang-option").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    if (!state.me?.authenticated) {
+      notify("Login with Discord to change settings.", true);
+      return;
+    }
+    if (!state.guildId) {
+      notify("Select a server first.", true);
+      return;
+    }
+    const language = btn.dataset.lang;
+    try {
+      const saved = await apiFetch(`/api/guilds/${encodeURIComponent(String(state.guildId))}/settings`, {
+        method: "PUT",
+        body: JSON.stringify({ language }),
+      });
+      state.settings.language = saved.language || language;
+      renderSettings();
+      pushRecent(`Bot language set to ${btn.querySelector("b")?.textContent || language}`);
+      notify(`Bot language set to ${btn.querySelector("b")?.textContent || language}.`);
+    } catch (err) {
+      notify(err.message, true);
+    }
+  });
+});
 
 async function loadMe() {
   try {
@@ -301,9 +427,17 @@ function renderAccount() {
   const guest = $("accountGuest");
   const userBox = $("accountUser");
   $("syncCommandsBtn").disabled = !(me && me.authenticated && me.user);
+  if (me?.inviteBase) {
+    document.querySelectorAll("[data-add-bot]").forEach((a) => {
+      a.href = me.inviteBase;
+      a.target = "_blank";
+      a.rel = "noopener";
+    });
+  }
   if (!me || !me.authenticated || !me.user) {
     guest.classList.remove("hidden");
     userBox.classList.add("hidden");
+    renderSettings();
     return;
   }
   guest.classList.add("hidden");
@@ -386,7 +520,9 @@ async function loadGuilds() {
     guildSelect.disabled = true;
     state.roles = [];
     state.channels = [];
+    state.settings = { auto_role_id: "", language: "en" };
     Object.values(state.pickers).forEach((p) => p.render());
+    renderSettings();
     return;
   }
   try {
@@ -400,7 +536,9 @@ async function loadGuilds() {
       guildSelect.disabled = true;
       state.roles = [];
       state.channels = [];
+      state.settings = { auto_role_id: "", language: "en" };
       Object.values(state.pickers).forEach((p) => p.render());
+      renderSettings();
       return;
     }
     guildSelect.disabled = false;
@@ -434,7 +572,7 @@ $("logoutBtn").addEventListener("click", async () => {
   } catch {
     // ignore
   }
-  window.location.reload();
+  window.location.href = "/";
 });
 
 $("syncCommandsBtn").addEventListener("click", async () => {
@@ -725,6 +863,13 @@ function renderStatus(status) {
   $("statLatency").textContent = online && Number.isFinite(bot.latencyMs) ? `${bot.latencyMs} ms` : "—";
   $("statGuilds").textContent = online ? String(bot.guilds ?? 0) : "—";
 
+  const landingDot = $("landingDot");
+  if (landingDot) {
+    landingDot.className = `status-dot ${dotClass}`;
+    $("landingStatus").textContent = online ? "Online" : "Offline";
+    $("landingServers").textContent = online ? String(bot.guilds ?? 0) : "—";
+    if (panel.commandCount) $("landingCommands").textContent = String(panel.commandCount);
+  }
 }
 
 async function loadStatus() {
@@ -758,4 +903,7 @@ $("refreshBtn").addEventListener("click", async () => {
   await loadStatus();
   await loadCommands();
   await loadGuilds();
+  const wantDashboard = window.location.hash === "#dashboard" || new URLSearchParams(window.location.search).get("view") === "dashboard";
+  if (state.me?.authenticated || wantDashboard) showView("app");
+  else showView("landing");
 })();
