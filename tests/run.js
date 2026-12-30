@@ -32,6 +32,15 @@ const {
   updateLogConfig,
 } = await import("../src/lib/logConfig.js");
 const { t, normalizeLanguage, LANGUAGES } = await import("../src/lib/i18n.js");
+const {
+  attachDiscordLogs,
+  timeTag,
+  formatDuration,
+  userBlock,
+  actorBlock,
+  NOT_AVAILABLE,
+} = await import("../src/bot/discordLogs.js");
+const { Events } = await import("discord.js");
 const initSqlJs = await import("sql.js");
 
 const results = [];
@@ -676,6 +685,85 @@ try {
     for (const key of LOG_KEYS) {
       assert.ok(botLogs.includes(`"${key}"`), `bot missing log type ${key}`);
     }
+  });
+
+  await test("log formatting helpers stay honest when data is missing", async () => {
+    assert.match(timeTag(new Date("2026-01-01T00:00:00Z")), /^<t:\d+:F> • <t:\d+:R>$/);
+    assert.equal(timeTag(null), NOT_AVAILABLE);
+    assert.equal(formatDuration(90_000), "1m 30s");
+    assert.equal(formatDuration(3 * 86400_000 + 2 * 3600_000), "3d 2h");
+    assert.equal(userBlock(null), "Unknown user");
+    assert.match(userBlock({ id: "123", username: "ali" }), /<@123>[\s\S]*ali[\s\S]*`123`/);
+    assert.match(actorBlock(null), /Not available/);
+    assert.match(actorBlock({ targetId: "1" }), /Unknown/);
+    assert.match(actorBlock({ targetId: "1", executor: { id: "9", tag: "mod#1" } }), /<@9>[\s\S]*mod#1[\s\S]*`9`/);
+  });
+
+  await test("bot log embeds show actor, target, details and time from audit logs", async () => {
+    const handlers = new Map();
+    const client = { on: (event, fn) => handlers.set(event, fn) };
+    attachDiscordLogs(client);
+    assert.ok(handlers.has(Events.MessageDelete));
+    assert.ok(handlers.has(Events.GuildBanAdd));
+
+    const sent = [];
+    const channel = { id: "222222222222222222", name: "logs", send: async (payload) => sent.push(payload) };
+    let auditEntries = new Map();
+    const guild = {
+      id: testGuildId,
+      name: "Test Server",
+      iconURL: () => null,
+      channels: { cache: new Map([[channel.id, channel]]), fetch: async () => channel },
+      fetchAuditLogs: async () => ({ entries: auditEntries }),
+    };
+    const audit = (entry) =>
+      new Map([[`e-${entry.targetId}`, { createdTimestamp: Date.now(), ...entry }]]);
+
+    updateLogConfig(testGuildId, "message_deleted", { enabled: true, channel_id: channel.id, color: "#5865F2" });
+    const msgChannel = { id: "333333333333333333", name: "general", guild };
+    auditEntries = audit({
+      targetId: "msg-1",
+      executor: { id: "999", tag: "mod#1", username: "mod" },
+      reason: "Spam",
+      extra: { channel: { id: msgChannel.id } },
+    });
+    await handlers.get(Events.MessageDelete)({
+      guild,
+      id: "msg-1",
+      channelId: msgChannel.id,
+      channel: msgChannel,
+      author: { id: "111", tag: "ali#2", username: "ali" },
+      content: "hello world",
+      attachments: new Map(),
+    });
+    assert.equal(sent.length, 1);
+    const embed = sent[0].embeds[0].toJSON();
+    assert.equal(embed.color, 0x5865f2);
+    assert.match(embed.title, /Message Deleted/);
+    assert.match(embed.description, /<@111>.*<#333333333333333333>/);
+    const byName = Object.fromEntries(embed.fields.map((f) => [f.name, f.value]));
+    assert.match(byName["👤 Message Author"], /<@111>[\s\S]*ali#2[\s\S]*`111`/);
+    assert.match(byName["🛡️ Deleted By"], /<@999>[\s\S]*mod#1[\s\S]*`999`/);
+    assert.match(byName["💬 Message Content"], /hello world/);
+    assert.match(byName["📎 Attachments"], /None/);
+    assert.match(byName["📍 Channel"], /<#333333333333333333>[\s\S]*#general[\s\S]*`333333333333333333`/);
+    assert.match(byName["🆔 Message ID"], /`msg-1`/);
+    assert.match(byName["🕒 Time"], /<t:\d+:F>/);
+    assert.equal(sent[0].allowedMentions.parse.length, 0);
+
+    updateLogConfig(testGuildId, "member_banned", { enabled: true, channel_id: channel.id, color: "#ef4444" });
+    auditEntries = new Map();
+    await handlers.get(Events.GuildBanAdd)({
+      guild,
+      user: { id: "555", tag: "bad#1", username: "bad" },
+    });
+    assert.equal(sent.length, 2);
+    const banEmbed = sent[1].embeds[0].toJSON();
+    const banFields = Object.fromEntries(banEmbed.fields.map((f) => [f.name, f.value]));
+    assert.match(banFields["🎯 Target Member"], /<@555>[\s\S]*bad#1[\s\S]*`555`/);
+    assert.match(banFields["🛡️ Performed by"], /Not available/);
+    assert.match(banFields["📝 Reason"], /No reason was provided/);
+    assert.match(banFields["🕒 Time"], /<t:\d+:F>/);
   });
 
   await test("unknown API route returns JSON 404", async () => {
