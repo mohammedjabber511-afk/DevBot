@@ -74,7 +74,7 @@ async function apiFetch(url, options = {}) {
   const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
   let res;
   try {
-    res = await fetch(url, { ...options, headers });
+    res = await fetch(url, { cache: "no-store", ...options, headers });
   } catch {
     throw new Error("Cannot reach the panel server.");
   }

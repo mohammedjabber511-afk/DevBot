@@ -667,7 +667,12 @@ try {
   await test("dashboard index and static assets are served", async () => {
     const page = await fetch(`${base}/`);
     assert.equal(page.status, 200);
+    assert.equal(page.headers.get("cache-control"), "no-store");
+    const statusRes = await fetch(`${base}/api/status`);
+    assert.equal(statusRes.headers.get("cache-control"), "no-store");
     const html = await page.text();
+    assert.match(html, /app\.js\?v=12/);
+    assert.match(html, /styles\.css\?v=12/);
     assert.match(html, /DevBot/);
     assert.match(html, /id="landing"/);
     assert.match(html, /id="tab-general"/);

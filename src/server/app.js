@@ -221,6 +221,11 @@ export function createApp() {
     next();
   });
   app.use("/static", express.static(PUBLIC_DIR, { maxAge: 0, etag: true, setHeaders: (res) => res.setHeader("Cache-Control", "no-cache") }));
+  app.use("/api", (req, res, next) => {
+    // Status and settings must never come from a browser or proxy cache.
+    res.setHeader("Cache-Control", "no-store");
+    next();
+  });
   app.use("/api", rateLimiter());
 
   app.get("/auth/login", async (req, res) => {
@@ -263,6 +268,7 @@ export function createApp() {
         return res.redirect(307, config.dashboardUrl);
       }
     }
+    res.setHeader("Cache-Control", "no-store");
     return res.sendFile(path.join(PUBLIC_DIR, "index.html"));
   });
 
