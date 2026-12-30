@@ -21,8 +21,16 @@ const { parseOptions } = await import("../src/bot/prefix.js");
 const { generalCommands } = await import("../src/bot/commands/general.js");
 const { moderationCommands } = await import("../src/bot/commands/moderation.js");
 const { createApp } = await import("../src/server/app.js");
-const { COMMAND_CONFIG_PATH, GUILD_SETTINGS_PATH } = await import("../src/config.js");
+const { COMMAND_CONFIG_PATH, GUILD_SETTINGS_PATH, LOG_CONFIG_PATH } = await import("../src/config.js");
 const { normalizeGuildSettings } = await import("../src/lib/guildSettings.js");
+const {
+  LOG_KEYS,
+  LOG_EVENTS,
+  normalizeLogColor,
+  loadLogConfig,
+  saveLogConfig,
+  updateLogConfig,
+} = await import("../src/lib/logConfig.js");
 const { t, normalizeLanguage, LANGUAGES } = await import("../src/lib/i18n.js");
 const initSqlJs = await import("sql.js");
 
@@ -196,9 +204,73 @@ await test("translates bot messages", () => {
   assert.equal(t("en", "missing.key"), "missing.key");
 });
 
+console.log("\nLog config");
+await test("supports all 32 log types with safe defaults", () => {
+  assert.equal(LOG_KEYS.length, 32);
+  assert.equal(new Set(LOG_KEYS).size, 32);
+  for (const key of [
+    "member_banned", "member_timeout", "member_kicked", "member_unbanned", "member_joined", "member_left",
+    "role_given", "role_removed", "message_deleted", "messages_deleted", "message_edited", "nickname_changed",
+    "channel_created", "channel_updated", "channel_deleted", "thread_created", "thread_updated", "thread_deleted",
+    "channel_permissions", "role_created", "role_updated", "role_deleted", "server_updated", "emojis_updated",
+    "stickers_updated", "server_invites", "voice_joined", "voice_left", "voice_move", "voice_disconnect",
+    "voice_switched", "voice_state",
+  ]) {
+    assert.ok(LOG_KEYS.includes(key), `missing log type ${key}`);
+  }
+  for (const event of LOG_EVENTS) {
+    assert.match(event.defaultColor, /^#[0-9a-f]{6}$/);
+  }
+  const cfg = loadLogConfig("333333333333333333");
+  assert.equal(Object.keys(cfg).length, 32);
+  assert.equal(cfg.member_banned.enabled, false);
+  assert.equal(cfg.member_banned.channel_id, "");
+  assert.match(cfg.member_banned.color, /^#[0-9a-f]{6}$/);
+});
+
+await test("accepts any hex color and rejects invalid values", () => {
+  assert.equal(normalizeLogColor("#5865F2"), "#5865f2");
+  assert.equal(normalizeLogColor("5865f2"), "#5865f2");
+  assert.equal(normalizeLogColor(" #AbCdEf "), "#abcdef");
+  assert.equal(normalizeLogColor("#fff"), null);
+  assert.equal(normalizeLogColor("blue"), null);
+  assert.equal(normalizeLogColor("#12345"), null);
+  assert.equal(normalizeLogColor("#1234567"), null);
+  assert.equal(normalizeLogColor(""), null);
+  assert.equal(normalizeLogColor(null), null);
+});
+
+await test("saves log settings per server and keeps them after reload", () => {
+  const backup = fs.existsSync(LOG_CONFIG_PATH) ? fs.readFileSync(LOG_CONFIG_PATH) : null;
+  try {
+    const a = "444444444444444444";
+    const b = "555555555555555555";
+    const saved = updateLogConfig(a, "message_deleted", { enabled: true, channel_id: "123456789", color: "#ABCDEF" });
+    assert.deepEqual(saved, { enabled: true, channel_id: "123456789", color: "#abcdef" });
+    updateLogConfig(a, "voice_joined", { enabled: true, channel_id: "987654321", color: "#00ff00" });
+    const reloaded = loadLogConfig(a);
+    assert.equal(reloaded.message_deleted.enabled, true);
+    assert.equal(reloaded.message_deleted.channel_id, "123456789");
+    assert.equal(reloaded.message_deleted.color, "#abcdef");
+    assert.equal(reloaded.voice_joined.color, "#00ff00");
+    assert.equal(reloaded.member_joined.enabled, false);
+    const other = loadLogConfig(b);
+    assert.equal(other.message_deleted.enabled, false);
+    assert.equal(other.message_deleted.channel_id, "");
+    const onDisk = JSON.parse(fs.readFileSync(LOG_CONFIG_PATH, "utf8"));
+    assert.equal(onDisk.guilds[a].message_deleted.color, "#abcdef");
+    assert.equal(onDisk.guilds[a].voice_joined.enabled, true);
+    assert.equal("message_deleted" in (onDisk.guilds[b] || {}), false);
+    assert.throws(() => saveLogConfig({}, "not-a-guild"), /Server ID/);
+  } finally {
+    if (backup) fs.writeFileSync(LOG_CONFIG_PATH, backup);
+  }
+});
+
 console.log("\nDashboard API");
 const backupConfig = fs.existsSync(COMMAND_CONFIG_PATH) ? fs.readFileSync(COMMAND_CONFIG_PATH) : null;
 const backupGuildSettings = fs.existsSync(GUILD_SETTINGS_PATH) ? fs.readFileSync(GUILD_SETTINGS_PATH) : null;
+const backupLogConfig = fs.existsSync(LOG_CONFIG_PATH) ? fs.readFileSync(LOG_CONFIG_PATH) : null;
 const testGuildId = "987654321098765432";
 const app = createApp();
 const server = http.createServer(app);
@@ -503,6 +575,80 @@ try {
     assert.ok(serverApp.includes("/commands`, []);"));
   });
 
+  await test("log routes are public for reads, guarded for writes, and validate input", async () => {
+    const url = `${base}/api/guilds/${testGuildId}/logs`;
+    const list = await fetch(url);
+    assert.equal(list.status, 200);
+    const listBody = await list.json();
+    assert.equal(Object.keys(listBody.events).length, 32);
+    assert.equal(listBody.types.length, 32);
+    assert.equal((await fetch(`${base}/api/guilds/bad/logs`)).status, 400);
+
+    const headers = { "Content-Type": "application/json" };
+    const noAuth = await fetch(`${url}/message_deleted`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ enabled: true, channel_id: "55", color: "#5865F2" }),
+    });
+    assert.equal(noAuth.status, 401);
+
+    const keyHeaders = { ...headers, "X-Panel-Key": key };
+    const badColor = await fetch(`${url}/message_deleted`, {
+      method: "PUT",
+      headers: keyHeaders,
+      body: JSON.stringify({ enabled: true, channel_id: "55", color: "blue" }),
+    });
+    assert.equal(badColor.status, 400);
+    assert.match((await badColor.json()).detail, /hex/i);
+    const badChannel = await fetch(`${url}/message_deleted`, {
+      method: "PUT",
+      headers: keyHeaders,
+      body: JSON.stringify({ enabled: true, channel_id: "not-an-id", color: "#5865F2" }),
+    });
+    assert.equal(badChannel.status, 400);
+    const unknown = await fetch(`${url}/not_a_log`, {
+      method: "PUT",
+      headers: keyHeaders,
+      body: JSON.stringify({ enabled: true, color: "#5865F2" }),
+    });
+    assert.equal(unknown.status, 404);
+    const empty = await fetch(`${url}/message_deleted`, { method: "PUT", headers: keyHeaders, body: "{}" });
+    assert.equal(empty.status, 400);
+
+    const saved = await fetch(`${url}/message_deleted`, {
+      method: "PUT",
+      headers: keyHeaders,
+      body: JSON.stringify({ enabled: true, channel_id: "55", color: "#5865F2" }),
+    });
+    assert.equal(saved.status, 200);
+    const savedBody = await saved.json();
+    assert.equal(savedBody.guildId, testGuildId);
+    assert.equal(savedBody.type, "message_deleted");
+    assert.equal(savedBody.enabled, true);
+    assert.equal(savedBody.channel_id, "55");
+    assert.equal(savedBody.color, "#5865f2");
+
+    // A second event on the same server keeps the first one, and another server keeps defaults.
+    const second = await fetch(`${url}/role_given`, {
+      method: "PUT",
+      headers: keyHeaders,
+      body: JSON.stringify({ enabled: true, channel_id: "77", color: "12ab34" }),
+    });
+    assert.equal(second.status, 200);
+    assert.equal((await second.json()).color, "#12ab34");
+    const after = await (await fetch(url)).json();
+    assert.equal(after.events.message_deleted.channel_id, "55");
+    assert.equal(after.events.role_given.color, "#12ab34");
+    assert.equal(after.events.role_given.channel_id, "77");
+    const other = await (await fetch(`${base}/api/guilds/987654321098765400/logs`)).json();
+    assert.equal(other.events.message_deleted.enabled, false);
+    assert.equal(other.events.role_given.enabled, false);
+
+    const onDisk = JSON.parse(fs.readFileSync(LOG_CONFIG_PATH, "utf8"));
+    assert.equal(onDisk.guilds[testGuildId].message_deleted.color, "#5865f2");
+    assert.equal(onDisk.guilds[testGuildId].role_given.channel_id, "77");
+  });
+
   await test("dashboard index and static assets are served", async () => {
     const page = await fetch(`${base}/`);
     assert.equal(page.status, 200);
@@ -513,8 +659,23 @@ try {
     assert.match(html, /data-tab="general"/);
     assert.match(html, /data-tab="automod"/);
     assert.match(html, /id="tab-automod"/);
+    assert.match(html, /data-tab="logs"/);
+    assert.match(html, /id="tab-logs"/);
+    assert.match(html, /id="logsGroups"/);
     const js = await fetch(`${base}/static/app.js`);
     assert.equal(js.status, 200);
+    const jsText = await js.text();
+    assert.match(jsText, /function renderLogs/);
+    assert.match(jsText, /function saveLogCard/);
+    assert.match(jsText, /type="color"/);
+    for (const key of LOG_KEYS) {
+      assert.ok(jsText.includes(`logs.${key}.name`), `dashboard missing log type ${key}`);
+    }
+    const botLogs = await fs.promises.readFile("src/bot/discordLogs.js", "utf8");
+    assert.match(botLogs, /attachDiscordLogs/);
+    for (const key of LOG_KEYS) {
+      assert.ok(botLogs.includes(`"${key}"`), `bot missing log type ${key}`);
+    }
   });
 
   await test("unknown API route returns JSON 404", async () => {
@@ -525,6 +686,18 @@ try {
 } finally {
   server.close();
   if (backupConfig) fs.writeFileSync(COMMAND_CONFIG_PATH, backupConfig);
+  if (backupLogConfig) {
+    fs.writeFileSync(LOG_CONFIG_PATH, backupLogConfig);
+  } else if (fs.existsSync(LOG_CONFIG_PATH)) {
+    const cleaned = JSON.parse(fs.readFileSync(LOG_CONFIG_PATH, "utf8"));
+    if (cleaned.guilds) {
+      delete cleaned.guilds[testGuildId];
+      delete cleaned.guilds["444444444444444444"];
+      delete cleaned.guilds["555555555555555555"];
+      delete cleaned.guilds["333333333333333333"];
+      fs.writeFileSync(LOG_CONFIG_PATH, JSON.stringify(cleaned, null, 2));
+    }
+  }
   if (backupGuildSettings) {
     fs.writeFileSync(GUILD_SETTINGS_PATH, backupGuildSettings);
   } else {

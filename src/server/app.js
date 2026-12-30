@@ -4,6 +4,7 @@ import express from "express";
 import { config, PUBLIC_DIR, ROOT_DIR } from "../config.js";
 import { loadCommandConfig, saveCommandConfig, normalizeCommandConfig } from "../lib/commandConfig.js";
 import { getGuildSettings, updateGuildSettings, normalizeGuildSettings } from "../lib/guildSettings.js";
+import { LOG_EVENTS, isLogType, loadLogConfig, normalizeLogColor, updateLogConfig } from "../lib/logConfig.js";
 import { LANGUAGES } from "../lib/i18n.js";
 import { DEFAULT_COMMANDS, CONFIG_KEYS } from "../lib/commandCatalog.js";
 import { readBotStatus } from "../lib/status.js";
@@ -388,6 +389,43 @@ export function createApp() {
     }
     const saved = updateGuildSettings(guildId, patch);
     return res.json({ guildId, ...normalizeGuildSettings(saved), languages: LANGUAGES });
+  });
+
+  app.get("/api/guilds/:guildId/logs", requireRead, (req, res) => {
+    const guildId = String(req.params.guildId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    return res.json({ guildId, events: loadLogConfig(guildId), types: LOG_EVENTS });
+  });
+
+  app.put("/api/guilds/:guildId/logs/:type", requireWrite, (req, res) => {
+    const guildId = String(req.params.guildId);
+    const type = String(req.params.type || "").toLowerCase();
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    if (!isLogType(type)) return res.status(404).json({ detail: "Unknown log type." });
+    const body = req.body;
+    if (!body || typeof body !== "object") return res.status(400).json({ detail: "Invalid payload." });
+    const patch = {};
+    if (Object.prototype.hasOwnProperty.call(body, "enabled")) patch.enabled = Boolean(body.enabled);
+    if (Object.prototype.hasOwnProperty.call(body, "channel_id")) {
+      const channel = String(body.channel_id ?? "").trim();
+      if (channel && !/^\d{1,25}$/.test(channel)) {
+        return res.status(400).json({ detail: "Channel ID must be numeric or empty." });
+      }
+      patch.channel_id = channel;
+    }
+    if (Object.prototype.hasOwnProperty.call(body, "color")) {
+      const color = normalizeLogColor(body.color);
+      if (!color) return res.status(400).json({ detail: "Color must be a hex value like #5865F2." });
+      patch.color = color;
+    }
+    if (!Object.keys(patch).length) return res.status(400).json({ detail: "Invalid payload." });
+    try {
+      const saved = updateLogConfig(guildId, type, patch);
+      return res.json({ guildId, type, ...saved });
+    } catch (err) {
+      logger.error("Saving log settings failed:", err);
+      return res.status(500).json({ detail: err.message || "Could not save log settings." });
+    }
   });
 
   app.get(

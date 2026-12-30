@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#070a12" />
   <title>DevBot — Discord Control Panel</title>
-  <link rel="stylesheet" href="/static/styles.css?v=10" />
+  <link rel="stylesheet" href="/static/styles.css?v=11" />
 </head>
 <body>
   <!-- Guest landing page: the first thing a visitor sees. -->
@@ -213,6 +213,10 @@
           <span class="nav-ico">🛡</span> <span data-i18n="nav.moderation">Moderation</span>
           <span class="nav-count" id="countMod">0</span>
         </button>
+        <button class="nav-btn" data-tab="logs">
+          <span class="nav-ico">◈</span> <span data-i18n="nav.logs">Discord Logs</span>
+          <span class="nav-count" id="countLogs">0</span>
+        </button>
       </nav>
 
       <div class="sidebar-footer">
@@ -393,6 +397,34 @@
         <div id="generalGrid" class="cmd-grid"></div>
       </section>
 
+      <section id="tab-logs" class="tab">
+        <div class="logs-hero">
+          <div class="logs-hero-copy">
+            <span class="logs-kicker" data-i18n="logs.kicker">Event stream</span>
+            <p class="panel-desc" data-i18n="logs.intro">Turn on the events you want to track. Pick a channel and a color for each one, then save.</p>
+          </div>
+          <div class="logs-summary">
+            <span class="badge brand" id="logsEnabledCount">0 active</span>
+            <span class="badge" id="logsChannelCount">0 channels</span>
+            <span class="badge" id="logsReadOnly"></span>
+          </div>
+        </div>
+        <div class="toolbar logs-toolbar">
+          <div class="search-box">
+            <span>⌕</span>
+            <input id="logsSearch" type="search" placeholder="Search log events…" data-i18n-ph="logs.search" autocomplete="off" />
+          </div>
+          <div class="filters" id="logsFilterBar">
+            <button class="filter-btn active" data-log-filter="all" type="button" data-i18n="filter.all">All</button>
+            <button class="filter-btn" data-log-filter="enabled" type="button" data-i18n="filter.enabled">Enabled</button>
+            <button class="filter-btn" data-log-filter="disabled" type="button" data-i18n="filter.disabled">Disabled</button>
+          </div>
+        </div>
+        <div id="logsGroups" class="logs-groups">
+          <div class="empty-state small" data-i18n="logs.loading">Loading log settings…</div>
+        </div>
+      </section>
+
       <section id="tab-mod-cmds" class="tab">
         <div class="toolbar">
           <div class="search-box">
@@ -492,6 +524,6 @@
 
   <div id="toast" class="toast hidden" role="status"></div>
 
-  <script src="/static/app.js?v=10"></script>
+  <script src="/static/app.js?v=11"></script>
 </body>
 </html>

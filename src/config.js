@@ -12,6 +12,7 @@ export const DATA_DIR = path.join(ROOT_DIR, "data");
 export const PUBLIC_DIR = path.join(__dirname, "public");
 export const COMMAND_CONFIG_PATH = path.join(DATA_DIR, "command_config.json");
 export const GUILD_SETTINGS_PATH = path.join(DATA_DIR, "guild_settings.json");
+export const LOG_CONFIG_PATH = path.join(DATA_DIR, "log_config.json");
 export const MOD_DB_PATH = path.join(DATA_DIR, "mod.db");
 export const STATUS_PATH = path.join(DATA_DIR, "status.json");
 

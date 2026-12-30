@@ -19,6 +19,9 @@ const state = {
   automod: [],
   automodDraft: {},
   automodOpen: new Set(),
+  logDrafts: {},
+  logSearch: "",
+  logFilter: "all",
   dashLang: localStorage.getItem("devbot_dash_lang") || "en",
   tab: "overview",
   lastStatus: null,
@@ -35,6 +38,7 @@ const TAB_META = {
   automod: { titleKey: "tab.automod.title", subKey: "tab.automod.sub" },
   "general-cmds": { titleKey: "tab.generalCmds.title", subKey: "tab.generalCmds.sub" },
   "mod-cmds": { titleKey: "tab.modCmds.title", subKey: "tab.modCmds.sub" },
+  logs: { titleKey: "tab.logs.title", subKey: "tab.logs.sub" },
 };
 
 /* ---------- Utilities ---------- */
@@ -328,6 +332,7 @@ async function loadGuildRolesAndChannels() {
   Object.values(state.pickers).forEach((p) => p.render());
   await loadGuildSettings();
   await loadAutomod();
+  await loadLogs();
 }
 
 /* ---------- General settings (auto role + language) ---------- */
@@ -537,6 +542,7 @@ const DASH_T = {
     "nav.automod": "Auto Mod",
     "nav.generalCommands": "General Commands",
     "nav.moderation": "Moderation",
+    "nav.logs": "Discord Logs",
     "server.label": "Server",
     "server.loading": "Loading servers…",
     "server.login": "Login with Discord to manage",
@@ -565,6 +571,8 @@ const DASH_T = {
     "tab.generalCmds.sub": "Enable, disable, and configure general commands.",
     "tab.modCmds.title": "Moderation Commands",
     "tab.modCmds.sub": "Protect your server with moderation tools.",
+    "tab.logs.title": "Discord Logs",
+    "tab.logs.sub": "Send server events to the channels you choose, each with its own color.",
     "stat.botStatus": "Bot status",
     "stat.latency": "Latency",
     "stat.latencySub": "WebSocket ping",
@@ -672,6 +680,94 @@ const DASH_T = {
     "am.delete": "Delete",
     "am.deleteConfirm": "Delete this AutoMod rule?",
     "am.deleted": "Rule deleted.",
+    "logs.kicker": "Event stream",
+    "logs.intro": "Turn on the events you want to track. Pick a channel and a color for each one, then save.",
+    "logs.search": "Search log events…",
+    "logs.loading": "Loading log settings…",
+    "logs.saved": "saved",
+    "logs.save": "Save",
+    "logs.saving": "Saving…",
+    "logs.unsaved": "Unsaved changes",
+    "logs.activeN": "{n} active",
+    "logs.channelN": "{n} channel(s)",
+    "logs.channel": "Channel",
+    "logs.noChannel": "No channel selected",
+    "logs.color": "Hex color",
+    "logs.pickColor": "Pick a color",
+    "logs.badColor": "Enter a hex color like #5865F2.",
+    "logs.selectServer": "Select a server first.",
+    "logs.loginNeeded": "Login with Discord to change log settings.",
+    "logs.readOnlyShort": "Read only",
+    "logs.empty": "No log events match your filter.",
+    "logs.group.members": "Members",
+    "logs.group.roles": "Roles & Server",
+    "logs.group.messages": "Messages",
+    "logs.group.channels": "Channels & Threads",
+    "logs.group.voice": "Voice",
+    "logs.member_banned.name": "Member Banned",
+    "logs.member_banned.desc": "A member is banned from the server",
+    "logs.member_timeout.name": "Member Timeout",
+    "logs.member_timeout.desc": "A member is timed out or released",
+    "logs.member_kicked.name": "Member Kicked",
+    "logs.member_kicked.desc": "A member is kicked from the server",
+    "logs.member_unbanned.name": "Member Unbanned",
+    "logs.member_unbanned.desc": "A banned member is unbanned",
+    "logs.member_joined.name": "Member Joined",
+    "logs.member_joined.desc": "A new member joins the server",
+    "logs.member_left.name": "Member Left",
+    "logs.member_left.desc": "A member leaves the server",
+    "logs.nickname_changed.name": "Nickname Changed",
+    "logs.nickname_changed.desc": "A member nickname changes",
+    "logs.role_given.name": "Role Given",
+    "logs.role_given.desc": "Roles are added to a member",
+    "logs.role_removed.name": "Role Removed",
+    "logs.role_removed.desc": "Roles are removed from a member",
+    "logs.role_created.name": "Role Created",
+    "logs.role_created.desc": "A new role is created",
+    "logs.role_updated.name": "Role Updated",
+    "logs.role_updated.desc": "A role name, color or permission changes",
+    "logs.role_deleted.name": "Role Deleted",
+    "logs.role_deleted.desc": "A role is deleted",
+    "logs.server_updated.name": "Server Updated",
+    "logs.server_updated.desc": "Server name, icon or settings change",
+    "logs.emojis_updated.name": "Emojis Updated",
+    "logs.emojis_updated.desc": "An emoji is added, renamed or deleted",
+    "logs.stickers_updated.name": "Stickers Updated",
+    "logs.stickers_updated.desc": "A sticker is added, changed or deleted",
+    "logs.server_invites.name": "Server Invites",
+    "logs.server_invites.desc": "A server invite is created or deleted",
+    "logs.message_deleted.name": "Message Deleted",
+    "logs.message_deleted.desc": "A single message is deleted",
+    "logs.messages_deleted.name": "Messages Deleted",
+    "logs.messages_deleted.desc": "Messages are deleted in bulk",
+    "logs.message_edited.name": "Message Edited",
+    "logs.message_edited.desc": "A message is edited",
+    "logs.channel_created.name": "Channel Created",
+    "logs.channel_created.desc": "A channel is created",
+    "logs.channel_updated.name": "Channel Updated",
+    "logs.channel_updated.desc": "A channel name or setting changes",
+    "logs.channel_deleted.name": "Channel Deleted",
+    "logs.channel_deleted.desc": "A channel is deleted",
+    "logs.thread_created.name": "Thread Created",
+    "logs.thread_created.desc": "A thread is created",
+    "logs.thread_updated.name": "Thread Updated",
+    "logs.thread_updated.desc": "A thread is renamed, locked or archived",
+    "logs.thread_deleted.name": "Thread Deleted",
+    "logs.thread_deleted.desc": "A thread is deleted",
+    "logs.channel_permissions.name": "Channel Permissions",
+    "logs.channel_permissions.desc": "Channel permission overwrites change",
+    "logs.voice_joined.name": "Voice Joined",
+    "logs.voice_joined.desc": "A member joins a voice channel",
+    "logs.voice_left.name": "Voice Left",
+    "logs.voice_left.desc": "A member leaves a voice channel",
+    "logs.voice_move.name": "Voice Move",
+    "logs.voice_move.desc": "A moderator moves a member to another channel",
+    "logs.voice_disconnect.name": "Voice Disconnect",
+    "logs.voice_disconnect.desc": "A moderator disconnects a member",
+    "logs.voice_switched.name": "Voice Switched",
+    "logs.voice_switched.desc": "A member switches voice channels",
+    "logs.voice_state.name": "Voice State",
+    "logs.voice_state.desc": "Mute, deafen or stream state changes",
   },
   ar: {
     "brand.sub": "لوحة التحكم",
@@ -681,6 +777,7 @@ const DASH_T = {
     "nav.automod": "الحماية التلقائية",
     "nav.generalCommands": "الأوامر العامة",
     "nav.moderation": "الإشراف",
+    "nav.logs": "سجل ديسكورد",
     "server.label": "السيرفر",
     "server.loading": "جاري تحميل السيرفرات…",
     "server.login": "سجل الدخول بديسكورد للإدارة",
@@ -709,6 +806,8 @@ const DASH_T = {
     "tab.generalCmds.sub": "فعّل وأوقف واضبط الأوامر العامة.",
     "tab.modCmds.title": "أوامر الإشراف",
     "tab.modCmds.sub": "احمِ سيرفرك بأدوات الإشراف.",
+    "tab.logs.title": "سجل ديسكورد",
+    "tab.logs.sub": "أرسل أحداث السيرفر للقنوات اللي تختارها، وكل حدث بلونه.",
     "stat.botStatus": "حالة البوت",
     "stat.latency": "زمن الاستجابة",
     "stat.latencySub": "بينج الاتصال",
@@ -816,6 +915,94 @@ const DASH_T = {
     "am.delete": "حذف",
     "am.deleteConfirm": "تحذف قاعدة AutoMod هذه؟",
     "am.deleted": "تم حذف القاعدة.",
+    "logs.kicker": "بث الأحداث",
+    "logs.intro": "فعّل الأحداث اللي تبي تتابعها. اختر قناة ولون لكل حدث، وبعدين احفظ.",
+    "logs.search": "ابحث في أحداث السجل…",
+    "logs.loading": "جاري تحميل إعدادات السجل…",
+    "logs.saved": "تم الحفظ",
+    "logs.save": "حفظ",
+    "logs.saving": "جاري الحفظ…",
+    "logs.unsaved": "تغييرات غير محفوظة",
+    "logs.activeN": "{n} مفعل",
+    "logs.channelN": "{n} قناة",
+    "logs.channel": "القناة",
+    "logs.noChannel": "بدون قناة",
+    "logs.color": "لون Hex",
+    "logs.pickColor": "اختر لون",
+    "logs.badColor": "اكتب لون Hex مثل #5865F2.",
+    "logs.selectServer": "اختر سيرفر أول.",
+    "logs.loginNeeded": "سجل الدخول بديسكورد عشان تغير إعدادات السجل.",
+    "logs.readOnlyShort": "للقراءة فقط",
+    "logs.empty": "ما في أحداث سجل تطابق البحث.",
+    "logs.group.members": "الأعضاء",
+    "logs.group.roles": "الرتب والسيرفر",
+    "logs.group.messages": "الرسائل",
+    "logs.group.channels": "القنوات والمواضيع",
+    "logs.group.voice": "الصوت",
+    "logs.member_banned.name": "عضو محظور",
+    "logs.member_banned.desc": "عضو ينحظر من السيرفر",
+    "logs.member_timeout.name": "عضو في تايم أوت",
+    "logs.member_timeout.desc": "عضو ياخذ تايم أوت أو ينفك عنه",
+    "logs.member_kicked.name": "عضو مطرود",
+    "logs.member_kicked.desc": "عضو ينطرد من السيرفر",
+    "logs.member_unbanned.name": "عضو مفكوك الحظر",
+    "logs.member_unbanned.desc": "عضو محظور ينفك حظره",
+    "logs.member_joined.name": "عضو انضم",
+    "logs.member_joined.desc": "عضو جديد يدخل السيرفر",
+    "logs.member_left.name": "عضو غادر",
+    "logs.member_left.desc": "عضو يترك السيرفر",
+    "logs.nickname_changed.name": "تغيير اللقب",
+    "logs.nickname_changed.desc": "لقب عضو يتغير",
+    "logs.role_given.name": "رتبة معطاة",
+    "logs.role_removed.name": "رتبة مسحوبة",
+    "logs.role_given.desc": "رتب تنضاف لعضو",
+    "logs.role_removed.desc": "رتب تنشال من عضو",
+    "logs.role_created.name": "رتبة جديدة",
+    "logs.role_created.desc": "رتبة جديدة تنشأ",
+    "logs.role_updated.name": "رتبة متعدلة",
+    "logs.role_updated.desc": "اسم رتبة أو لونها أو صلاحياتها تتغير",
+    "logs.role_deleted.name": "رتبة محذوفة",
+    "logs.role_deleted.desc": "رتبة تنحذف",
+    "logs.server_updated.name": "السيرفر متعدل",
+    "logs.server_updated.desc": "اسم السيرفر أو أيقونته أو إعداداته تتغير",
+    "logs.emojis_updated.name": "الإيموجي متعدل",
+    "logs.emojis_updated.desc": "إيموجي ينضاف أو يتغير اسمه أو ينحذف",
+    "logs.stickers_updated.name": "الملصقات متعدلة",
+    "logs.stickers_updated.desc": "ملصق ينضاف أو يتغير أو ينحذف",
+    "logs.server_invites.name": "دعوات السيرفر",
+    "logs.server_invites.desc": "دعوة سيرفر تنشأ أو تنحذف",
+    "logs.message_deleted.name": "رسالة محذوفة",
+    "logs.message_deleted.desc": "رسالة واحدة تنحذف",
+    "logs.messages_deleted.name": "رسائل محذوفة",
+    "logs.messages_deleted.desc": "رسائل تنحذف دفعة واحدة",
+    "logs.message_edited.name": "رسالة معدلة",
+    "logs.message_edited.desc": "رسالة تتعدل",
+    "logs.channel_created.name": "قناة جديدة",
+    "logs.channel_created.desc": "قناة جديدة تنشأ",
+    "logs.channel_updated.name": "قناة متعدلة",
+    "logs.channel_updated.desc": "اسم قناة أو إعداداتها تتغير",
+    "logs.channel_deleted.name": "قناة محذوفة",
+    "logs.channel_deleted.desc": "قناة تنحذف",
+    "logs.thread_created.name": "موضوع جديد",
+    "logs.thread_created.desc": "موضوع جديد ينشأ",
+    "logs.thread_updated.name": "موضوع متعدل",
+    "logs.thread_updated.desc": "موضوع يتغير اسمه أو ينقفل أو ينأرشف",
+    "logs.thread_deleted.name": "موضوع محذوف",
+    "logs.thread_deleted.desc": "موضوع ينحذف",
+    "logs.channel_permissions.name": "صلاحيات القناة",
+    "logs.channel_permissions.desc": "صلاحيات القناة تتغير",
+    "logs.voice_joined.name": "دخول الصوت",
+    "logs.voice_joined.desc": "عضو يدخل قناة صوتية",
+    "logs.voice_left.name": "خروج من الصوت",
+    "logs.voice_left.desc": "عضو يطلع من قناة صوتية",
+    "logs.voice_move.name": "نقل صوتي",
+    "logs.voice_move.desc": "مشرف ينقل عضو لقناة ثانية",
+    "logs.voice_disconnect.name": "فصل صوتي",
+    "logs.voice_disconnect.desc": "مشرف يفصل عضو من الصوت",
+    "logs.voice_switched.name": "تبديل صوتي",
+    "logs.voice_switched.desc": "عضو ينتقل بين القنوات الصوتية",
+    "logs.voice_state.name": "حالة الصوت",
+    "logs.voice_state.desc": "تغيير الكتم أو الإخفاء أو البث",
   },
   de: {
     "brand.sub": "Systemsteuerung",
@@ -825,6 +1012,7 @@ const DASH_T = {
     "nav.automod": "Auto-Mod",
     "nav.generalCommands": "Allgemeine Befehle",
     "nav.moderation": "Moderation",
+    "nav.logs": "Discord-Protokolle",
     "server.label": "Server",
     "server.loading": "Server werden geladen…",
     "server.login": "Mit Discord anmelden",
@@ -853,6 +1041,8 @@ const DASH_T = {
     "tab.generalCmds.sub": "Allgemeine Befehle aktivieren, deaktivieren und einstellen.",
     "tab.modCmds.title": "Moderationsbefehle",
     "tab.modCmds.sub": "Schütze deinen Server mit Moderationswerkzeugen.",
+    "tab.logs.title": "Discord-Protokolle",
+    "tab.logs.sub": "Sende Server-Ereignisse an die Kanäle deiner Wahl, jedes mit eigener Farbe.",
     "stat.botStatus": "Bot-Status",
     "stat.latency": "Latenz",
     "stat.latencySub": "WebSocket-Ping",
@@ -960,6 +1150,94 @@ const DASH_T = {
     "am.delete": "Löschen",
     "am.deleteConfirm": "Diese AutoMod-Regel löschen?",
     "am.deleted": "Regel gelöscht.",
+    "logs.kicker": "Ereignisstrom",
+    "logs.intro": "Aktiviere die Ereignisse, die du verfolgen willst. Wähle für jedes einen Kanal und eine Farbe und speichere.",
+    "logs.search": "Protokollereignisse suchen…",
+    "logs.loading": "Protokolleinstellungen werden geladen…",
+    "logs.saved": "gespeichert",
+    "logs.save": "Speichern",
+    "logs.saving": "Speichere…",
+    "logs.unsaved": "Ungespeicherte Änderungen",
+    "logs.activeN": "{n} aktiv",
+    "logs.channelN": "{n} Kanal/Kanäle",
+    "logs.channel": "Kanal",
+    "logs.noChannel": "Kein Kanal gewählt",
+    "logs.color": "Hex-Farbe",
+    "logs.pickColor": "Farbe wählen",
+    "logs.badColor": "Gib eine Hex-Farbe wie #5865F2 ein.",
+    "logs.selectServer": "Wähle zuerst einen Server.",
+    "logs.loginNeeded": "Mit Discord anmelden, um Protokolleinstellungen zu ändern.",
+    "logs.readOnlyShort": "Nur lesen",
+    "logs.empty": "Keine Protokollereignisse passen zum Filter.",
+    "logs.group.members": "Mitglieder",
+    "logs.group.roles": "Rollen & Server",
+    "logs.group.messages": "Nachrichten",
+    "logs.group.channels": "Kanäle & Threads",
+    "logs.group.voice": "Voice",
+    "logs.member_banned.name": "Mitglied gebannt",
+    "logs.member_banned.desc": "Ein Mitglied wird vom Server gebannt",
+    "logs.member_timeout.name": "Mitglied im Timeout",
+    "logs.member_timeout.desc": "Ein Mitglied bekommt oder verliert ein Timeout",
+    "logs.member_kicked.name": "Mitglied gekickt",
+    "logs.member_kicked.desc": "Ein Mitglied wird vom Server gekickt",
+    "logs.member_unbanned.name": "Bann aufgehoben",
+    "logs.member_unbanned.desc": "Ein gebanntes Mitglied wird entbannt",
+    "logs.member_joined.name": "Mitglied beigetreten",
+    "logs.member_joined.desc": "Ein neues Mitglied tritt dem Server bei",
+    "logs.member_left.name": "Mitglied verlassen",
+    "logs.member_left.desc": "Ein Mitglied verlässt den Server",
+    "logs.nickname_changed.name": "Spitzname geändert",
+    "logs.nickname_changed.desc": "Ein Spitzname wird geändert",
+    "logs.role_given.name": "Rolle gegeben",
+    "logs.role_given.desc": "Rollen werden einem Mitglied hinzugefügt",
+    "logs.role_removed.name": "Rolle entfernt",
+    "logs.role_removed.desc": "Rollen werden einem Mitglied entfernt",
+    "logs.role_created.name": "Rolle erstellt",
+    "logs.role_created.desc": "Eine neue Rolle wird erstellt",
+    "logs.role_updated.name": "Rolle bearbeitet",
+    "logs.role_updated.desc": "Name, Farbe oder Rechte einer Rolle ändern sich",
+    "logs.role_deleted.name": "Rolle gelöscht",
+    "logs.role_deleted.desc": "Eine Rolle wird gelöscht",
+    "logs.server_updated.name": "Server bearbeitet",
+    "logs.server_updated.desc": "Name, Icon oder Einstellungen des Servers ändern sich",
+    "logs.emojis_updated.name": "Emojis bearbeitet",
+    "logs.emojis_updated.desc": "Ein Emoji wird hinzugefügt, umbenannt oder gelöscht",
+    "logs.stickers_updated.name": "Sticker bearbeitet",
+    "logs.stickers_updated.desc": "Ein Sticker wird hinzugefügt, geändert oder gelöscht",
+    "logs.server_invites.name": "Server-Einladungen",
+    "logs.server_invites.desc": "Eine Einladung wird erstellt oder gelöscht",
+    "logs.message_deleted.name": "Nachricht gelöscht",
+    "logs.message_deleted.desc": "Eine einzelne Nachricht wird gelöscht",
+    "logs.messages_deleted.name": "Nachrichten gelöscht",
+    "logs.messages_deleted.desc": "Nachrichten werden massenhaft gelöscht",
+    "logs.message_edited.name": "Nachricht bearbeitet",
+    "logs.message_edited.desc": "Eine Nachricht wird bearbeitet",
+    "logs.channel_created.name": "Kanal erstellt",
+    "logs.channel_created.desc": "Ein Kanal wird erstellt",
+    "logs.channel_updated.name": "Kanal bearbeitet",
+    "logs.channel_updated.desc": "Name oder Einstellung eines Kanals ändert sich",
+    "logs.channel_deleted.name": "Kanal gelöscht",
+    "logs.channel_deleted.desc": "Ein Kanal wird gelöscht",
+    "logs.thread_created.name": "Thread erstellt",
+    "logs.thread_created.desc": "Ein Thread wird erstellt",
+    "logs.thread_updated.name": "Thread bearbeitet",
+    "logs.thread_updated.desc": "Ein Thread wird umbenannt, gesperrt oder archiviert",
+    "logs.thread_deleted.name": "Thread gelöscht",
+    "logs.thread_deleted.desc": "Ein Thread wird gelöscht",
+    "logs.channel_permissions.name": "Kanalrechte",
+    "logs.channel_permissions.desc": "Kanalberechtigungen ändern sich",
+    "logs.voice_joined.name": "Voice beigetreten",
+    "logs.voice_joined.desc": "Ein Mitglied betritt einen Sprachkanal",
+    "logs.voice_left.name": "Voice verlassen",
+    "logs.voice_left.desc": "Ein Mitglied verlässt einen Sprachkanal",
+    "logs.voice_move.name": "Voice verschoben",
+    "logs.voice_move.desc": "Ein Moderator verschiebt ein Mitglied",
+    "logs.voice_disconnect.name": "Voice getrennt",
+    "logs.voice_disconnect.desc": "Ein Moderator trennt ein Mitglied",
+    "logs.voice_switched.name": "Voice gewechselt",
+    "logs.voice_switched.desc": "Ein Mitglied wechselt den Sprachkanal",
+    "logs.voice_state.name": "Voice-Status",
+    "logs.voice_state.desc": "Stumm, Taub oder Stream-Status ändert sich",
   },
 };
 
@@ -996,6 +1274,7 @@ function applyDashboardLanguage(lang, { persist = false } = {}) {
   renderSettings();
   renderRecent();
   renderAutomod();
+  renderLogs();
   renderMyGuilds();
   if (state.lastStatus) renderStatus(state.lastStatus);
 }
@@ -1469,6 +1748,387 @@ $("automodList").addEventListener("keydown", async (e) => {
   document.querySelector(`[data-am-add="${kind}"]`)?.focus();
 });
 
+/* ---------- Discord Logs (per-event channel + color) ---------- */
+
+const LOG_GROUPS = [
+  { key: "members", glyph: "❖", titleKey: "logs.group.members" },
+  { key: "roles", glyph: "♛", titleKey: "logs.group.roles" },
+  { key: "messages", glyph: "✉", titleKey: "logs.group.messages" },
+  { key: "channels", glyph: "⌗", titleKey: "logs.group.channels" },
+  { key: "voice", glyph: "♪", titleKey: "logs.group.voice" },
+];
+
+const LOG_EVENTS = [
+  { key: "member_banned", group: "members", glyph: "⛔", color: "#ef4444" },
+  { key: "member_timeout", group: "members", glyph: "◷", color: "#f59e0b" },
+  { key: "member_kicked", group: "members", glyph: "⇥", color: "#f97316" },
+  { key: "member_unbanned", group: "members", glyph: "✓", color: "#22c55e" },
+  { key: "member_joined", group: "members", glyph: "＋", color: "#22c55e" },
+  { key: "member_left", group: "members", glyph: "－", color: "#94a3b8" },
+  { key: "nickname_changed", group: "members", glyph: "✎", color: "#6366f1" },
+  { key: "role_given", group: "roles", glyph: "＋", color: "#6366f1" },
+  { key: "role_removed", group: "roles", glyph: "－", color: "#f43f5e" },
+  { key: "role_created", group: "roles", glyph: "✚", color: "#a855f7" },
+  { key: "role_updated", group: "roles", glyph: "✎", color: "#a855f7" },
+  { key: "role_deleted", group: "roles", glyph: "✕", color: "#f43f5e" },
+  { key: "server_updated", group: "roles", glyph: "⚙", color: "#f59e0b" },
+  { key: "emojis_updated", group: "roles", glyph: "☺", color: "#ec4899" },
+  { key: "stickers_updated", group: "roles", glyph: "◈", color: "#ec4899" },
+  { key: "server_invites", group: "roles", glyph: "✉", color: "#14b8a6" },
+  { key: "message_deleted", group: "messages", glyph: "✕", color: "#ef4444" },
+  { key: "messages_deleted", group: "messages", glyph: "⌫", color: "#ef4444" },
+  { key: "message_edited", group: "messages", glyph: "✎", color: "#eab308" },
+  { key: "channel_created", group: "channels", glyph: "＋", color: "#06b6d4" },
+  { key: "channel_updated", group: "channels", glyph: "✎", color: "#06b6d4" },
+  { key: "channel_deleted", group: "channels", glyph: "✕", color: "#f43f5e" },
+  { key: "thread_created", group: "channels", glyph: "＋", color: "#8b5cf6" },
+  { key: "thread_updated", group: "channels", glyph: "✎", color: "#8b5cf6" },
+  { key: "thread_deleted", group: "channels", glyph: "✕", color: "#f43f5e" },
+  { key: "channel_permissions", group: "channels", glyph: "⚿", color: "#f59e0b" },
+  { key: "voice_joined", group: "voice", glyph: "→", color: "#10b981" },
+  { key: "voice_left", group: "voice", glyph: "←", color: "#94a3b8" },
+  { key: "voice_move", group: "voice", glyph: "⇄", color: "#38bdf8" },
+  { key: "voice_disconnect", group: "voice", glyph: "✕", color: "#ef4444" },
+  { key: "voice_switched", group: "voice", glyph: "⇆", color: "#38bdf8" },
+  { key: "voice_state", group: "voice", glyph: "◐", color: "#64748b" },
+];
+
+function logColorValid(value) {
+  return /^#?[0-9a-fA-F]{6}$/.test(String(value ?? "").trim());
+}
+
+function normalizeLogHex(value) {
+  const raw = String(value ?? "").trim().replace(/^#/, "");
+  return `#${raw.toLowerCase()}`;
+}
+
+function logKey(draft) {
+  return `${draft.enabled ? 1 : 0}|${draft.channel_id || ""}|${draft.color || ""}`;
+}
+
+function logColorError(key) {
+  const draft = state.logDrafts[key];
+  if (!draft || !logColorValid(draft.color)) return dt("logs.badColor");
+  return "";
+}
+
+function logChannelOptions(selected) {
+  const list = (state.channels || []).filter((c) => c.type === 0 || c.type === 5);
+  let found = !selected;
+  let html = `<option value="">${escapeHtml(dt("logs.noChannel"))}</option>`;
+  html += list
+    .map((c) => {
+      const id = String(c.id);
+      if (id === selected) found = true;
+      return `<option value="${escapeHtml(id)}" ${selected === id ? "selected" : ""}>${channelPrefix(c.type)} ${escapeHtml(c.name)}</option>`;
+    })
+    .join("");
+  if (!found) html += `<option value="${escapeHtml(selected)}" selected>Channel ${escapeHtml(selected)}</option>`;
+  return html;
+}
+
+function logCard(event, draft, readOnly) {
+  const key = event.key;
+  const dis = readOnly ? "disabled" : "";
+  const valid = logColorValid(draft.color);
+  const color = valid ? normalizeLogHex(draft.color) : "#64748b";
+  const dirty = logKey(draft) !== (draft.saved ?? logKey(draft));
+  const err = logColorError(key);
+  return `<article class="log-card ${draft.enabled ? "on" : ""} ${err ? "invalid" : ""}" data-log-card="${key}" style="--log:${color}">
+    <div class="log-card-head">
+      <span class="log-glyph">${event.glyph}</span>
+      <div class="log-title">
+        <b>${escapeHtml(dt(`logs.${key}.name`))}</b>
+        <span>${escapeHtml(dt(`logs.${key}.desc`))}</span>
+      </div>
+      <label class="switch" title="${readOnly ? escapeHtml(dt("am.loginToChange")) : escapeHtml(dt("am.toggleTitle"))}">
+        <input type="checkbox" data-log-toggle="${key}" ${draft.enabled ? "checked" : ""} ${dis} />
+        <span class="slider"></span>
+      </label>
+    </div>
+    <div class="log-card-body">
+      <div class="log-field">
+        <label>${escapeHtml(dt("logs.channel"))}</label>
+        <select data-log-channel="${key}" ${dis}>${logChannelOptions(String(draft.channel_id || ""))}</select>
+      </div>
+      <div class="log-field">
+        <label>${escapeHtml(dt("logs.color"))}</label>
+        <div class="log-color-row">
+          <span class="log-preview" data-log-swatch title="${escapeHtml(color)}"><i data-log-hex-label>${valid ? color : "—"}</i></span>
+          <input class="log-hex" data-log-hex="${key}" type="text" value="${escapeHtml(draft.color || "")}" placeholder="#5865F2" maxlength="7" spellcheck="false" ${dis} aria-label="${escapeHtml(dt("logs.color"))}" />
+          <label class="log-picker" title="${escapeHtml(dt("logs.pickColor"))}">
+            <input type="color" data-log-picker="${key}" value="${color}" ${dis} aria-label="${escapeHtml(dt("logs.pickColor"))}" />
+            <span>◉</span>
+          </label>
+        </div>
+        <p class="log-color-err ${err ? "" : "hidden"}" data-log-err="${key}">${escapeHtml(err)}</p>
+      </div>
+    </div>
+    <div class="log-card-foot">
+      <span class="log-dirty ${dirty ? "" : "hidden"}" data-log-dirty="${key}">● ${escapeHtml(dt("logs.unsaved"))}</span>
+      <button class="btn primary small" type="button" data-log-save="${key}" ${readOnly || !dirty || Boolean(err) ? "disabled" : ""}>${escapeHtml(dt("logs.save"))}</button>
+    </div>
+  </article>`;
+}
+
+function renderLogs() {
+  const el = $("logsGroups");
+  if (!el) return;
+  const drafts = state.logDrafts || {};
+  const readOnly = !state.me?.authenticated;
+
+  let active = 0;
+  const usedChannels = new Set();
+  for (const key of Object.keys(drafts)) {
+    if (!drafts[key].enabled) continue;
+    active += 1;
+    if (drafts[key].channel_id) usedChannels.add(drafts[key].channel_id);
+  }
+  $("countLogs").textContent = String(active);
+  $("logsEnabledCount").textContent = dt("logs.activeN", { n: active });
+  $("logsChannelCount").textContent = dt("logs.channelN", { n: usedChannels.size });
+  const roBadge = $("logsReadOnly");
+  if (roBadge) {
+    roBadge.textContent = readOnly ? dt("logs.readOnlyShort") : "";
+    roBadge.classList.toggle("hidden", !readOnly);
+  }
+
+  if (!state.guildId) {
+    el.innerHTML = `<div class="empty-state">${escapeHtml(readOnly ? dt("logs.loginNeeded") : dt("logs.selectServer"))}</div>`;
+    return;
+  }
+  if (!Object.keys(drafts).length) {
+    el.innerHTML = `<div class="empty-state">${escapeHtml(dt("logs.empty"))}</div>`;
+    return;
+  }
+
+  const q = (state.logSearch || "").trim().toLowerCase();
+  const filter = state.logFilter || "all";
+  const matches = (event) => {
+    const draft = drafts[event.key];
+    if (!draft) return false;
+    const hay = `${dt(`logs.${event.key}.name`)} ${dt(`logs.${event.key}.desc`)} ${event.key}`.toLowerCase();
+    if (q && !hay.includes(q)) return false;
+    if (filter === "enabled" && !draft.enabled) return false;
+    if (filter === "disabled" && draft.enabled) return false;
+    return true;
+  };
+
+  const html = LOG_GROUPS.map((group) => {
+    const all = LOG_EVENTS.filter((e) => e.group === group.key);
+    const events = all.filter(matches);
+    if (!events.length) return "";
+    const on = all.filter((e) => drafts[e.key]?.enabled).length;
+    return `<section class="logs-group">
+      <div class="logs-group-head">
+        <span class="logs-group-glyph">${group.glyph}</span>
+        <h3>${escapeHtml(dt(group.titleKey))}</h3>
+        <span class="logs-group-count">${on} / ${all.length}</span>
+      </div>
+      <div class="logs-grid">${events.map((e) => logCard(e, drafts[e.key], readOnly)).join("")}</div>
+    </section>`;
+  }).join("");
+
+  el.innerHTML = html || `<div class="empty-state">${escapeHtml(dt("logs.empty"))}</div>`;
+}
+
+function syncLogCard(key) {
+  const card = document.querySelector(`[data-log-card="${key}"]`);
+  const draft = state.logDrafts[key];
+  if (!card || !draft) return;
+  const valid = logColorValid(draft.color);
+  const color = valid ? normalizeLogHex(draft.color) : "#64748b";
+  const err = valid ? "" : dt("logs.badColor");
+  card.classList.toggle("on", Boolean(draft.enabled));
+  card.classList.toggle("invalid", Boolean(err));
+  card.style.setProperty("--log", color);
+  const swatch = card.querySelector("[data-log-swatch]");
+  if (swatch) {
+    swatch.style.background = color;
+    swatch.title = valid ? color : "";
+  }
+  const hexLabel = card.querySelector("[data-log-hex-label]");
+  if (hexLabel) hexLabel.textContent = valid ? color : "—";
+  const errEl = card.querySelector("[data-log-err]");
+  if (errEl) {
+    errEl.textContent = err;
+    errEl.classList.toggle("hidden", !err);
+  }
+  const hexInput = card.querySelector("[data-log-hex]");
+  if (hexInput && hexInput.value !== draft.color) hexInput.value = draft.color;
+  const picker = card.querySelector("[data-log-picker]");
+  if (picker && valid) picker.value = color;
+  const dirty = logKey(draft) !== (draft.saved ?? logKey(draft));
+  const dirtyEl = card.querySelector("[data-log-dirty]");
+  if (dirtyEl) dirtyEl.classList.toggle("hidden", !dirty);
+  const btn = card.querySelector("[data-log-save]");
+  if (btn) {
+    btn.disabled = !state.me?.authenticated || !state.guildId || !dirty || Boolean(err);
+    btn.textContent = dt("logs.save");
+  }
+}
+
+async function saveLogCard(key) {
+  const draft = state.logDrafts[key];
+  if (!draft) return;
+  if (!state.me?.authenticated) {
+    notify(dt("msg.loginNeeded"), true);
+    return;
+  }
+  if (!state.guildId) {
+    notify(dt("msg.pickServer"), true);
+    return;
+  }
+  if (!logColorValid(draft.color)) {
+    syncLogCard(key);
+    notify(dt("logs.badColor"), true);
+    return;
+  }
+  const color = normalizeLogHex(draft.color);
+  const btn = document.querySelector(`[data-log-card="${key}"] [data-log-save]`);
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = dt("logs.saving");
+  }
+  let ok = false;
+  try {
+    const saved = await apiFetch(
+      `/api/guilds/${encodeURIComponent(String(state.guildId))}/logs/${encodeURIComponent(key)}`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ enabled: Boolean(draft.enabled), channel_id: String(draft.channel_id || ""), color }),
+      },
+    );
+    draft.enabled = Boolean(saved.enabled);
+    draft.channel_id = String(saved.channel_id || "");
+    draft.color = saved.color || color;
+    draft.saved = logKey(draft);
+    ok = true;
+    const name = dt(`logs.${key}.name`);
+    pushRecent(`${name} — ${draft.enabled ? dt("am.enabled") : dt("am.disabled")}`);
+    notify(`${name}: ${dt("logs.saved")}`);
+  } catch (err) {
+    notify(err.message, true);
+  }
+  if (ok) renderLogs();
+  else syncLogCard(key);
+}
+
+async function loadLogs() {
+  if (!state.guildId) {
+    state.logDrafts = {};
+    renderLogs();
+    return;
+  }
+  const el = $("logsGroups");
+  if (el) el.innerHTML = `<div class="empty-state small">${escapeHtml(dt("logs.loading"))}</div>`;
+  try {
+    const data = await apiFetch(`/api/guilds/${encodeURIComponent(String(state.guildId))}/logs`);
+    const events = data.events || {};
+    const drafts = {};
+    for (const event of LOG_EVENTS) {
+      const raw = events[event.key] || {};
+      const draft = {
+        enabled: Boolean(raw.enabled),
+        channel_id: String(raw.channel_id || ""),
+        color: typeof raw.color === "string" && raw.color ? raw.color : event.color,
+      };
+      draft.saved = logKey(draft);
+      drafts[event.key] = draft;
+    }
+    state.logDrafts = drafts;
+  } catch (err) {
+    state.logDrafts = {};
+    notify(`Logs: ${err.message}`, true);
+  }
+  renderLogs();
+}
+
+$("logsSearch").addEventListener("input", (e) => {
+  state.logSearch = e.target.value;
+  renderLogs();
+});
+
+$("logsFilterBar").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-log-filter]");
+  if (!btn) return;
+  state.logFilter = btn.dataset.logFilter;
+  $("logsFilterBar").querySelectorAll(".filter-btn").forEach((b) => b.classList.toggle("active", b === btn));
+  renderLogs();
+});
+
+$("logsGroups").addEventListener("click", (e) => {
+  const saveBtn = e.target.closest("[data-log-save]");
+  if (saveBtn) {
+    saveLogCard(saveBtn.dataset.logSave);
+    return;
+  }
+  const swatch = e.target.closest("[data-log-swatch]");
+  if (swatch) {
+    const card = swatch.closest("[data-log-card]");
+    card?.querySelector("[data-log-hex]")?.focus();
+  }
+});
+
+$("logsGroups").addEventListener("input", (e) => {
+  const t = e.target;
+  if (!t?.dataset) return;
+  if (t.dataset.logHex) {
+    const key = t.dataset.logHex;
+    const draft = state.logDrafts[key];
+    if (!draft) return;
+    draft.color = String(t.value || "").trim();
+    syncLogCard(key);
+    return;
+  }
+  if (t.dataset.logPicker) {
+    const key = t.dataset.logPicker;
+    const draft = state.logDrafts[key];
+    if (!draft) return;
+    draft.color = String(t.value || "").toLowerCase();
+    const card = t.closest("[data-log-card]");
+    const hexInput = card?.querySelector("[data-log-hex]");
+    if (hexInput) hexInput.value = draft.color;
+    syncLogCard(key);
+  }
+});
+
+$("logsGroups").addEventListener("change", (e) => {
+  const t = e.target;
+  if (!t?.dataset) return;
+  if (t.dataset.logToggle) {
+    const key = t.dataset.logToggle;
+    const draft = state.logDrafts[key];
+    if (!draft) return;
+    if (!state.me?.authenticated) {
+      t.checked = !t.checked;
+      notify(dt("msg.loginNeeded"), true);
+      return;
+    }
+    draft.enabled = Boolean(t.checked);
+    syncLogCard(key);
+    return;
+  }
+  if (t.dataset.logChannel) {
+    const key = t.dataset.logChannel;
+    const draft = state.logDrafts[key];
+    if (!draft) return;
+    draft.channel_id = String(t.value || "");
+    syncLogCard(key);
+    return;
+  }
+  if (t.dataset.logPicker) {
+    const key = t.dataset.logPicker;
+    const draft = state.logDrafts[key];
+    if (!draft) return;
+    draft.color = String(t.value || "").toLowerCase();
+    const card = t.closest("[data-log-card]");
+    const hexInput = card?.querySelector("[data-log-hex]");
+    if (hexInput) hexInput.value = draft.color;
+    syncLogCard(key);
+  }
+});
+
 async function loadGuilds() {
   if (!state.me?.authenticated) {
     state.guilds = [];
@@ -1484,6 +2144,8 @@ async function loadGuilds() {
     renderSettings();
     resetAutomodDrafts();
     renderAutomod();
+    state.logDrafts = {};
+    renderLogs();
     return;
   }
   try {
@@ -1502,6 +2164,8 @@ async function loadGuilds() {
       renderSettings();
       resetAutomodDrafts();
       renderAutomod();
+      state.logDrafts = {};
+      renderLogs();
       return;
     }
     guildSelect.disabled = false;

@@ -9,6 +9,7 @@ import { getDatabase } from "../db/database.js";
 import { generalCommands } from "./commands/general.js";
 import { moderationCommands } from "./commands/moderation.js";
 import { handlePrefixMessage } from "./prefix.js";
+import { attachDiscordLogs } from "./discordLogs.js";
 
 function errorMessageFor(error, lang = "en") {
   if (!error) return t(lang, "errors.generic");
@@ -83,11 +84,13 @@ async function main() {
       GatewayIntentBits.GuildMembers,
       GatewayIntentBits.GuildMessages,
       GatewayIntentBits.MessageContent,
+      GatewayIntentBits.GuildVoiceStates,
     ],
-    partials: [Partials.Channel],
+    partials: [Partials.Channel, Partials.Message, Partials.GuildMember, Partials.User],
   });
 
   client.commands = new Map();
+  attachDiscordLogs(client);
   client.db = await getDatabase();
   const allCommands = registerCommands(client);
 
