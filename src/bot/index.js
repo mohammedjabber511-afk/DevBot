@@ -57,20 +57,18 @@ async function syncSlashCommands(client, all) {
   const body = all.map((cmd) => cmd.data.toJSON());
   const rest = new REST({ version: "10" }).setToken(config.discordToken);
 
-  if (config.guildId) {
-    await rest.put(Routes.applicationGuildCommands(client.user.id, config.guildId), { body });
-    logger.info(`Synced ${body.length} slash commands to guild ${config.guildId}.`);
-  } else {
-    await rest.put(Routes.applicationCommands(client.user.id), { body });
-    logger.info(`Synced ${body.length} global slash commands.`);
-  }
-}
+  // Register the commands once, globally. Per-guild copies make Discord show every command twice.
+  await rest.put(Routes.applicationCommands(client.user.id), { body });
+  logger.info(`Synced ${body.length} global slash commands.`);
 
-async function syncGuildCommands(client, guildId, all) {
-  const body = all.map((cmd) => cmd.data.toJSON());
-  const rest = new REST({ version: "10" }).setToken(config.discordToken);
-  await rest.put(Routes.applicationGuildCommands(client.user.id, guildId), { body });
-  return body.length;
+  // Remove old per-guild command sets (for example from GUILD_ID or older versions).
+  for (const guild of client.guilds.cache.values()) {
+    try {
+      await rest.put(Routes.applicationGuildCommands(client.user.id, guild.id), { body: [] });
+    } catch (err) {
+      logger.warn(`Could not clear guild commands for ${guild.id}:`, err.message);
+    }
+  }
 }
 
 async function main() {
@@ -174,17 +172,6 @@ async function main() {
       await handlePrefixMessage(message, client);
     } catch (err) {
       logger.error("Prefix command handler failed:", err);
-    }
-  });
-
-  // When the bot joins a new guild (for example from the dashboard invite link),
-  // push the slash commands to that guild right away so they appear in Discord.
-  client.on(Events.GuildCreate, async (guild) => {
-    try {
-      const count = await syncGuildCommands(client, guild.id, allCommands);
-      logger.info(`Synced ${count} slash commands to guild ${guild.id} (${guild.name}).`);
-    } catch (err) {
-      logger.error(`Slash command sync failed for guild ${guild.id}:`, err.message);
     }
   });
 

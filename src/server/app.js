@@ -99,12 +99,13 @@ function validateAutomodRule(body) {
   let trigger_metadata;
   if (triggerType === 1) {
     const keywords = cleanTextList(meta.keyword_filter, 1000, 60);
-    if (!keywords.length) return { error: "Add at least one keyword." };
-    trigger_metadata = { keyword_filter: keywords };
+    const regex = cleanTextList(meta.regex_patterns, 10, 260);
+    if (!keywords.length && !regex.length) return { error: "Add at least one keyword or regex pattern." };
+    trigger_metadata = {};
+    if (keywords.length) trigger_metadata.keyword_filter = keywords;
+    if (regex.length) trigger_metadata.regex_patterns = regex;
     const allow = cleanTextList(meta.allow_list, 100, 60);
     if (allow.length) trigger_metadata.allow_list = allow;
-    const regex = cleanTextList(meta.regex_patterns, 100, 260);
-    if (regex.length) trigger_metadata.regex_patterns = regex;
   } else if (triggerType === 4) {
     const presets = Array.isArray(meta.presets)
       ? [...new Set(meta.presets.map(Number).filter((n) => AUTOMOD_PRESETS.includes(n)))]
@@ -338,14 +339,16 @@ export function createApp() {
         import("../bot/commands/moderation.js"),
       ]);
       const body = [...generalCommands, ...moderationCommands].map((cmd) => cmd.data.toJSON());
+      // Register the commands once, globally. Per-guild copies make Discord show every command twice.
+      await discordPut(`/applications/${encodeURIComponent(info.id)}/commands`, body);
       const botGuilds = await discordGet("/users/@me/guilds");
-      let synced = 0;
+      let cleared = 0;
       for (const guild of Array.isArray(botGuilds) ? botGuilds : []) {
-        await discordPut(`/applications/${encodeURIComponent(info.id)}/guilds/${encodeURIComponent(guild.id)}/commands`, body);
-        synced += 1;
+        await discordPut(`/applications/${encodeURIComponent(info.id)}/guilds/${encodeURIComponent(guild.id)}/commands`, []);
+        cleared += 1;
       }
-      logger.info(`Resynced ${body.length} slash commands to ${synced} guild(s).`);
-      return res.json({ ok: true, guilds: synced, commands: body.length });
+      logger.info(`Synced ${body.length} global slash commands and cleared ${cleared} guild command set(s).`);
+      return res.json({ ok: true, guilds: cleared, commands: body.length });
     }),
   );
 
@@ -413,12 +416,16 @@ export function createApp() {
         return res.status(400).json({ detail: "Invalid server or rule ID." });
       }
       const keys = Object.keys(req.body || {});
-      if (!keys.length || keys.some((k) => k !== "enabled")) {
-        return res.status(400).json({ detail: "Only the enabled switch can be changed here." });
+      if (!keys.length) return res.status(400).json({ detail: "Invalid payload." });
+      let patch;
+      if (keys.length === 1 && keys[0] === "enabled") {
+        patch = { enabled: Boolean(req.body.enabled) };
+      } else {
+        const { value, error } = validateAutomodRule(req.body);
+        if (error) return res.status(400).json({ detail: error });
+        patch = value;
       }
-      const updated = await discordPatch(`/guilds/${guildId}/auto-moderation/rules/${ruleId}`, {
-        enabled: Boolean(req.body.enabled),
-      });
+      const updated = await discordPatch(`/guilds/${guildId}/auto-moderation/rules/${ruleId}`, patch);
       return res.json(updated);
     }),
   );

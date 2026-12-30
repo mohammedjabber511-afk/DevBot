@@ -409,6 +409,48 @@ try {
       body: JSON.stringify({ name: "Changed" }),
     });
     assert.equal(badPatch.status, 400);
+    // Regex-only keyword rules are valid; the request passes validation and then fails on the missing Discord token.
+    const regexOnly = await fetch(url, {
+      method: "POST",
+      headers: keyHeaders,
+      body: JSON.stringify({
+        name: "Links",
+        trigger_type: 1,
+        trigger_metadata: { regex_patterns: ["(?:https?://|www\\.)\\S+"] },
+        actions: [{ type: 1 }],
+      }),
+    });
+    assert.equal(regexOnly.status, 500);
+    // Full PATCH payloads go through the same validation as create.
+    const badFullPatch = await fetch(`${url}/99`, {
+      method: "PATCH",
+      headers: keyHeaders,
+      body: JSON.stringify({ name: "Links", trigger_type: 1, trigger_metadata: {}, actions: [{ type: 1 }] }),
+    });
+    assert.equal(badFullPatch.status, 400);
+  });
+
+  await test("AutoMod cards, dashboard language, and single slash command registration", async () => {
+    const fs = await import("node:fs");
+    const appJs = await fs.promises.readFile("src/public/app.js", "utf8");
+    const html = await fs.promises.readFile("src/public/index.html", "utf8");
+    const botIndex = await fs.promises.readFile("src/bot/index.js", "utf8");
+    const serverApp = await fs.promises.readFile("src/server/app.js", "utf8");
+    for (const key of ["am.badwords.name", "am.spam.name", "am.links.name", "am.mentions.name", "am.caps.name", "am.invites.name"]) {
+      assert.ok(appJs.includes(`"${key}"`), `missing feature ${key}`);
+    }
+    assert.ok(appJs.includes("function automodFeatureCard"));
+    assert.ok(appJs.includes("applyDashboardLanguage"));
+    assert.ok(appJs.includes("ar: {") && appJs.includes("de: {"));
+    assert.ok(html.includes('data-i18n="general.language"'));
+    assert.ok(html.includes('id="automodList"'));
+    assert.ok(!html.includes("data-automod-when"));
+    // Slash commands must be registered once (global); per-guild copies cause duplicates in Discord.
+    assert.ok(botIndex.includes("Routes.applicationCommands(client.user.id)"));
+    assert.ok(!botIndex.includes("syncGuildCommands"));
+    assert.ok(!botIndex.includes("Events.GuildCreate"));
+    assert.ok(serverApp.includes("/commands`, body);"));
+    assert.ok(serverApp.includes("/commands`, []);"));
   });
 
   await test("dashboard index and static assets are served", async () => {

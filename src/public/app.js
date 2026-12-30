@@ -17,6 +17,11 @@ const state = {
   statusTimer: null,
   settings: { auto_role_id: "", language: "en" },
   automod: [],
+  automodDraft: {},
+  automodOpen: new Set(),
+  dashLang: localStorage.getItem("devbot_dash_lang") || "en",
+  tab: "overview",
+  lastStatus: null,
   view: null,
 };
 
@@ -25,11 +30,11 @@ const $ = (id) => document.getElementById(id);
 const guildSelect = $("guildSelect");
 
 const TAB_META = {
-  overview: { title: "Overview", subtitle: "Monitor your bot and manage every command." },
-  general: { title: "General", subtitle: "Auto role and bot language for the selected server." },
-  automod: { title: "Auto Mod", subtitle: "Discord AutoMod rules for the selected server." },
-  "general-cmds": { title: "General Commands", subtitle: "Enable, disable, and configure general commands." },
-  "mod-cmds": { title: "Moderation Commands", subtitle: "Protect your server with moderation tools." },
+  overview: { titleKey: "tab.overview.title", subKey: "tab.overview.sub" },
+  general: { titleKey: "tab.general.title", subKey: "tab.general.sub" },
+  automod: { titleKey: "tab.automod.title", subKey: "tab.automod.sub" },
+  "general-cmds": { titleKey: "tab.generalCmds.title", subKey: "tab.generalCmds.sub" },
+  "mod-cmds": { titleKey: "tab.modCmds.title", subKey: "tab.modCmds.sub" },
 };
 
 /* ---------- Utilities ---------- */
@@ -83,7 +88,7 @@ function pushRecent(text) {
 function renderRecent() {
   const el = $("recentList");
   if (!state.recent.length) {
-    el.innerHTML = `<div class="empty-state small">No changes yet in this session.</div>`;
+    el.innerHTML = `<div class="empty-state small">${escapeHtml(dt("recent.empty"))}</div>`;
     return;
   }
   el.innerHTML = state.recent
@@ -94,11 +99,12 @@ function renderRecent() {
 /* ---------- Navigation ---------- */
 
 function setTab(tab) {
+  state.tab = tab;
   document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === `tab-${tab}`));
   const meta = TAB_META[tab] || TAB_META.overview;
-  $("pageTitle").textContent = meta.title;
-  $("pageSubtitle").textContent = meta.subtitle;
+  $("pageTitle").textContent = dt(meta.titleKey);
+  $("pageSubtitle").textContent = dt(meta.subKey);
   closeSidebar();
 }
 
@@ -336,7 +342,7 @@ async function loadGuildSettings() {
   } catch {
     state.settings = { auto_role_id: "", language: "en" };
   }
-  renderSettings();
+  applyDashboardLanguage(state.settings.language, { persist: true });
 }
 
 function renderSettings() {
@@ -346,7 +352,7 @@ function renderSettings() {
   const roles = state.roles || [];
   const hasCurrent = current && roles.some((r) => String(r.id) === String(current));
   select.innerHTML =
-    `<option value="">No auto role</option>` +
+    `<option value="">${escapeHtml(dt("general.noAutoRole"))}</option>` +
     roles
       .map((r) => `<option value="${escapeHtml(String(r.id))}">@${escapeHtml(r.name)}</option>`)
       .join("") +
@@ -380,8 +386,9 @@ $("saveAutoRoleBtn").addEventListener("click", async () => {
     });
     state.settings.auto_role_id = saved.auto_role_id || "";
     renderSettings();
-    pushRecent(autoRoleId ? "Auto role saved" : "Auto role removed");
-    notify(autoRoleId ? "Auto role saved." : "Auto role removed.");
+    const msg = autoRoleId ? dt("general.savedRole") : dt("general.removedRole");
+    pushRecent(msg);
+    notify(msg);
   } catch (err) {
     notify(err.message, true);
   } finally {
@@ -406,9 +413,10 @@ document.querySelectorAll("#languageGrid .lang-option").forEach((btn) => {
         body: JSON.stringify({ language }),
       });
       state.settings.language = saved.language || language;
+      applyDashboardLanguage(state.settings.language, { persist: true });
       renderSettings();
-      pushRecent(`Bot language set to ${btn.querySelector("b")?.textContent || language}`);
-      notify(`Bot language set to ${btn.querySelector("b")?.textContent || language}.`);
+      pushRecent(`Language: ${btn.querySelector("b")?.textContent || language}`);
+      notify(`${btn.querySelector("b")?.textContent || language}`);
     } catch (err) {
       notify(err.message, true);
     }
@@ -461,20 +469,20 @@ function renderMyGuilds() {
   const el = $("myGuildsList");
   const me = state.me;
   if (!me) {
-    el.innerHTML = `<div class="empty-state small">Could not load your Discord account.</div>`;
+    el.innerHTML = `<div class="empty-state small">${escapeHtml(dt("guilds.loadError"))}</div>`;
     return;
   }
   if (!me.authenticated) {
     const addBtn = me.inviteBase
-      ? `<a class="btn primary small" href="${escapeHtml(me.inviteBase)}" target="_blank" rel="noopener">Add DevBot</a>`
+      ? `<a class="btn primary small" href="${escapeHtml(me.inviteBase)}" target="_blank" rel="noopener">${escapeHtml(dt("guilds.addBot"))}</a>`
       : "";
-    el.innerHTML = `<div class="guild-item"><span class="guild-icon fallback">?</span><b>Login with Discord to see your servers</b>${addBtn}</div>
-      <div class="empty-state small">You can add DevBot to a server with Discord OAuth2 without login. Login to change settings.</div>`;
+    el.innerHTML = `<div class="guild-item"><span class="guild-icon fallback">?</span><b>${escapeHtml(dt("guilds.loginPrompt"))}</b>${addBtn}</div>
+      <div class="empty-state small">${escapeHtml(dt("guilds.loginHint"))}</div>`;
     return;
   }
   const manageable = me.guilds.filter((g) => g.manageable);
   if (!manageable.length) {
-    el.innerHTML = `<div class="empty-state small">You do not have Administrator or Manage Server permission in any server.</div>`;
+    el.innerHTML = `<div class="empty-state small">${escapeHtml(dt("guilds.noManage"))}</div>`;
     return;
   }
   el.innerHTML = manageable
@@ -483,9 +491,9 @@ function renderMyGuilds() {
         ? `<img class="guild-icon" src="https://cdn.discordapp.com/icons/${escapeHtml(g.id)}/${escapeHtml(g.icon)}.png?size=64" alt="" />`
         : `<span class="guild-icon fallback">${escapeHtml(String(g.name || "?").slice(0, 1).toUpperCase())}</span>`;
       let action;
-      if (g.botPresent) action = `<span class="badge ok">Bot is in</span>`;
-      else if (g.inviteUrl) action = `<a class="btn primary small" href="${escapeHtml(g.inviteUrl)}" target="_blank" rel="noopener">Add DevBot</a>`;
-      else action = `<span class="badge">Need Manage Server</span>`;
+      if (g.botPresent) action = `<span class="badge ok">${escapeHtml(dt("guilds.botIn"))}</span>`;
+      else if (g.inviteUrl) action = `<a class="btn primary small" href="${escapeHtml(g.inviteUrl)}" target="_blank" rel="noopener">${escapeHtml(dt("guilds.addBot"))}</a>`;
+      else action = `<span class="badge">${escapeHtml(dt("guilds.needPerm"))}</span>`;
       return `<div class="guild-item">${icon}<b>${escapeHtml(g.name)}</b>${action}</div>`;
     })
     .join("");
@@ -514,289 +522,949 @@ function handleAuthRedirect() {
   window.history.replaceState({}, "", window.location.pathname);
 }
 
-/* ---------- Auto Mod (Discord built-in rules) ---------- */
+/* ---------- Dashboard language (en / ar / de) ---------- */
 
-const AUTOMOD_TYPE_LABELS = { 1: "Keyword", 3: "Spam", 4: "Keyword preset", 5: "Mention spam" };
-const AUTOMOD_PRESET_LABELS = { 1: "Profanity", 2: "Sexual content", 3: "Slurs" };
+const DASH_LANGS = ["en", "ar", "de"];
 
-function describeAutomodRule(rule) {
-  const meta = rule.trigger_metadata || {};
-  const parts = [];
-  if (rule.trigger_type === 1) {
-    const keywords = meta.keyword_filter || [];
-    if (keywords.length) {
-      parts.push(`${keywords.length} keyword${keywords.length === 1 ? "" : "s"}: ${keywords.slice(0, 5).join(", ")}${keywords.length > 5 ? "…" : ""}`);
-    }
-    if ((meta.regex_patterns || []).length) parts.push(`${meta.regex_patterns.length} regex`);
-    if ((meta.allow_list || []).length) parts.push(`${meta.allow_list.length} allowed`);
-  } else if (rule.trigger_type === 4) {
-    const presets = (meta.presets || []).map((p) => AUTOMOD_PRESET_LABELS[p] || String(p));
-    if (presets.length) parts.push(presets.join(", "));
-    if ((meta.allow_list || []).length) parts.push(`${meta.allow_list.length} allowed`);
-  } else if (rule.trigger_type === 5) {
-    parts.push(`Limit ${meta.mention_total_limit ?? "?"} mentions`);
-    if (meta.mention_raid_protection) parts.push("Raid protection");
-  } else if (rule.trigger_type === 3) {
-    parts.push("Fast repeated messages");
+const DASH_T = {
+  en: {
+    "brand.sub": "Control Panel",
+    "nav.workspace": "Workspace",
+    "nav.overview": "Overview",
+    "nav.general": "General",
+    "nav.automod": "Auto Mod",
+    "nav.generalCommands": "General Commands",
+    "nav.moderation": "Moderation",
+    "server.label": "Server",
+    "server.loading": "Loading servers…",
+    "server.login": "Login with Discord to manage",
+    "server.none": "No servers found",
+    "server.error": "Could not load servers",
+    "account.login": "Login with Discord",
+    "account.loginHint": "See your servers and add DevBot to them.",
+    "account.logout": "Logout",
+    "account.owner": "Bot owner",
+    "account.editor": "Editor",
+    "guest.backHome": "← Back to home",
+    "status.connecting": "Connecting…",
+    "status.online": "Bot is online",
+    "status.offline": "Bot is offline",
+    "live.online": "Bot online",
+    "live.offline": "Bot offline",
+    "live.unreachable": "Panel unreachable",
+    "btn.refresh": "Refresh",
+    "tab.overview.title": "Overview",
+    "tab.overview.sub": "Monitor your bot and manage every command.",
+    "tab.general.title": "General",
+    "tab.general.sub": "Auto role and bot language for the selected server.",
+    "tab.automod.title": "Auto Mod",
+    "tab.automod.sub": "Protect the selected server with Discord AutoMod.",
+    "tab.generalCmds.title": "General Commands",
+    "tab.generalCmds.sub": "Enable, disable, and configure general commands.",
+    "tab.modCmds.title": "Moderation Commands",
+    "tab.modCmds.sub": "Protect your server with moderation tools.",
+    "stat.botStatus": "Bot status",
+    "stat.latency": "Latency",
+    "stat.latencySub": "WebSocket ping",
+    "stat.servers": "Servers",
+    "stat.serversSub": "Reached by the bot",
+    "stat.commands": "Commands",
+    "stat.commandsSub": "Enabled / total",
+    "stat.disabledSub": "{n} disabled",
+    "stat.notLoaded": "Not loaded",
+    "stat.notConnected": "Not connected",
+    "stat.online": "Online",
+    "stat.offline": "Offline",
+    "overview.quick": "Quick actions",
+    "quick.general": "General settings",
+    "quick.generalSub": "Auto role and bot language for this server.",
+    "quick.generalCmds": "General commands",
+    "quick.generalCmdsSub": "Ping, user info, banners and server info.",
+    "quick.modCmds": "Moderation commands",
+    "quick.modCmdsSub": "Ban, kick, timeout, warnings, channels and voice.",
+    "overview.recent": "Recently changed",
+    "recent.empty": "No changes yet in this session.",
+    "guilds.title": "Your Discord servers",
+    "guilds.sync": "Sync slash commands",
+    "guilds.loading": "Loading…",
+    "guilds.loadError": "Could not load your Discord account.",
+    "guilds.loginPrompt": "Login with Discord to see your servers",
+    "guilds.loginHint": "You can add DevBot to a server with Discord OAuth2 without login. Login to change settings.",
+    "guilds.noManage": "You do not have Administrator or Manage Server permission in any server.",
+    "guilds.botIn": "Bot is in",
+    "guilds.addBot": "Add DevBot",
+    "guilds.needPerm": "Need Manage Server",
+    "general.autoRole": "Auto role",
+    "general.newMembers": "New members",
+    "general.autoRoleDesc": "Give this role to every member who joins the selected server.",
+    "general.role": "Role",
+    "general.noAutoRole": "No auto role",
+    "general.autoRoleHint": "The bot needs the Manage Roles permission. Put the bot role above the selected role.",
+    "general.saveAutoRole": "Save auto role",
+    "general.language": "Bot language",
+    "general.languages3": "3 languages",
+    "general.languageDesc": "Choose the language for the bot and the dashboard in the selected server.",
+    "general.langHint": "The change applies right away to bot replies and to this dashboard.",
+    "general.savedRole": "Auto role saved.",
+    "general.removedRole": "Auto role removed.",
+    "lang.enSub": "English",
+    "lang.arSub": "Arabic",
+    "lang.deSub": "German",
+    "cmds.searchGeneral": "Search commands…",
+    "cmds.searchMod": "Search moderation commands…",
+    "cmds.noMatch": "No commands match your filter.",
+    "cmds.noCommands": "No commands loaded.",
+    "cmds.loginLoad": "Login with Discord to load commands.",
+    "filter.all": "All",
+    "filter.enabled": "Enabled",
+    "filter.disabled": "Disabled",
+    "filter.admin": "Admin only",
+    "msg.loginNeeded": "Login with Discord to change settings.",
+    "msg.pickServer": "Select a server first.",
+    "am.intro": "Discord AutoMod protects this server even when the bot is offline. Turn a filter on, then open it to change its settings.",
+    "am.loading": "Loading…",
+    "am.activeN": "{n} active",
+    "am.selectServer": "Select a server first.",
+    "am.loginNeeded": "Login with Discord to manage AutoMod rules.",
+    "am.loginToChange": "Login with Discord to change settings.",
+    "am.toggleTitle": "Enable / disable filter",
+    "am.expand": "Open settings",
+    "am.badwords.name": "Bad Words Detection",
+    "am.badwords.desc": "Detect and handle messages containing specific bad words or phrases",
+    "am.spam.name": "Spam Detection",
+    "am.spam.desc": "Identify and handle spam messages based on frequency and content",
+    "am.links.name": "Link Filtering",
+    "am.links.desc": "Filter and manage messages containing links, with options for allowed domains",
+    "am.mentions.name": "Mention Spam",
+    "am.mentions.desc": "Detect and handle messages that excessively mention other users",
+    "am.caps.name": "Mass Caps Detection",
+    "am.caps.desc": "Identify and manage messages that contain an excessive amount of capital letters",
+    "am.invites.name": "Discord Invites Filtering",
+    "am.invites.desc": "Identify and manage messages that contain Discord server invite links",
+    "am.keywords": "Blocked keywords",
+    "am.addKeyword": "Add a word, then press Enter",
+    "am.allowed": "Allowed words",
+    "am.links.allow": "Allowed domains",
+    "am.addDomain": "Add a domain, then press Enter",
+    "am.exemptChannels": "Exempt channels",
+    "am.exemptRoles": "Exempt roles",
+    "am.selectChannels": "Select channels (Ctrl for more)",
+    "am.selectRoles": "Select roles (Ctrl for more)",
+    "am.actions": "Actions",
+    "am.block": "Block Message",
+    "am.alert": "Send Alert to Channel",
+    "am.logChannel": "Log channel",
+    "am.noAlert": "No alert channel",
+    "am.timeout": "Timeout Member",
+    "am.timeoutDuration": "Timeout duration",
+    "am.minutes": "minutes (0 = off)",
+    "am.limit": "Mention limit",
+    "am.raid": "Block mention raids",
+    "am.spamNote": "Discord detects fast repeated messages automatically. No extra settings are needed.",
+    "am.saved": "saved",
+    "am.enabled": "enabled",
+    "am.disabled": "disabled",
+    "am.err.keywords": "Add at least one keyword first.",
+    "am.err.mention": "Mention limit must be from 1 to 75.",
+    "am.other": "Other rules in this server",
+    "am.delete": "Delete",
+    "am.deleteConfirm": "Delete this AutoMod rule?",
+    "am.deleted": "Rule deleted.",
+  },
+  ar: {
+    "brand.sub": "لوحة التحكم",
+    "nav.workspace": "مساحة العمل",
+    "nav.overview": "نظرة عامة",
+    "nav.general": "عام",
+    "nav.automod": "الحماية التلقائية",
+    "nav.generalCommands": "الأوامر العامة",
+    "nav.moderation": "الإشراف",
+    "server.label": "السيرفر",
+    "server.loading": "جاري تحميل السيرفرات…",
+    "server.login": "سجل الدخول بديسكورد للإدارة",
+    "server.none": "ما في سيرفرات",
+    "server.error": "تعذر تحميل السيرفرات",
+    "account.login": "تسجيل الدخول بديسكورد",
+    "account.loginHint": "شوف سيرفراتك وضيف DevBot لها.",
+    "account.logout": "خروج",
+    "account.owner": "مالك البوت",
+    "account.editor": "محرر",
+    "guest.backHome": "→ الرجوع للرئيسية",
+    "status.connecting": "جاري الاتصال…",
+    "status.online": "البوت متصل",
+    "status.offline": "البوت غير متصل",
+    "live.online": "البوت متصل",
+    "live.offline": "البوت غير متصل",
+    "live.unreachable": "تعذر الوصول للوحة",
+    "btn.refresh": "تحديث",
+    "tab.overview.title": "نظرة عامة",
+    "tab.overview.sub": "راقب البوت وأدر كل الأوامر.",
+    "tab.general.title": "عام",
+    "tab.general.sub": "الرتبة التلقائية ولغة البوت للسيرفر المحدد.",
+    "tab.automod.title": "الحماية التلقائية",
+    "tab.automod.sub": "احمِ السيرفر المحدد بقواعد AutoMod في ديسكورد.",
+    "tab.generalCmds.title": "الأوامر العامة",
+    "tab.generalCmds.sub": "فعّل وأوقف واضبط الأوامر العامة.",
+    "tab.modCmds.title": "أوامر الإشراف",
+    "tab.modCmds.sub": "احمِ سيرفرك بأدوات الإشراف.",
+    "stat.botStatus": "حالة البوت",
+    "stat.latency": "زمن الاستجابة",
+    "stat.latencySub": "بينج الاتصال",
+    "stat.servers": "السيرفرات",
+    "stat.serversSub": "السيرفرات التي وصل لها البوت",
+    "stat.commands": "الأوامر",
+    "stat.commandsSub": "المفعل / الكل",
+    "stat.disabledSub": "{n} موقوف",
+    "stat.notLoaded": "لم يتم التحميل",
+    "stat.notConnected": "غير متصل",
+    "stat.online": "متصل",
+    "stat.offline": "غير متصل",
+    "overview.quick": "إجراءات سريعة",
+    "quick.general": "الإعدادات العامة",
+    "quick.generalSub": "الرتبة التلقائية ولغة البوت لهذا السيرفر.",
+    "quick.generalCmds": "الأوامر العامة",
+    "quick.generalCmdsSub": "بينج، معلومات عضو، بانرات ومعلومات السيرفر.",
+    "quick.modCmds": "أوامر الإشراف",
+    "quick.modCmdsSub": "حظر، طرد، تايم أوت، تحذيرات، قنوات وصوت.",
+    "overview.recent": "آخر التغييرات",
+    "recent.empty": "ما في تغييرات في هذه الجلسة.",
+    "guilds.title": "سيرفراتك في ديسكورد",
+    "guilds.sync": "مزامنة أوامر السلاش",
+    "guilds.loading": "جاري التحميل…",
+    "guilds.loadError": "تعذر تحميل حساب ديسكورد.",
+    "guilds.loginPrompt": "سجل الدخول بديسكورد عشان تشوف سيرفراتك",
+    "guilds.loginHint": "تقدر تضيف DevBot لسيرفر عبر ديسكورد بدون تسجيل دخول. سجل الدخول عشان تغير الإعدادات.",
+    "guilds.noManage": "ما عندك صلاحية Administrator أو Manage Server في أي سيرفر.",
+    "guilds.botIn": "البوت موجود",
+    "guilds.addBot": "إضافة DevBot",
+    "guilds.needPerm": "تحتاج صلاحية Manage Server",
+    "general.autoRole": "الرتبة التلقائية",
+    "general.newMembers": "الأعضاء الجدد",
+    "general.autoRoleDesc": "أعطِ هذه الرتبة لكل عضو يدخل السيرفر المحدد.",
+    "general.role": "الرتبة",
+    "general.noAutoRole": "بدون رتبة تلقائية",
+    "general.autoRoleHint": "البوت يحتاج صلاحية Manage Roles. اجعل رتبة البوت أعلى من الرتبة المختارة.",
+    "general.saveAutoRole": "حفظ الرتبة التلقائية",
+    "general.language": "لغة البوت",
+    "general.languages3": "3 لغات",
+    "general.languageDesc": "اختر لغة البوت ولغة لوحة التحكم في السيرفر المحدد.",
+    "general.langHint": "التغيير يطبق فورًا على ردود البوت وعلى لوحة التحكم.",
+    "general.savedRole": "تم حفظ الرتبة التلقائية.",
+    "general.removedRole": "تم حذف الرتبة التلقائية.",
+    "lang.enSub": "إنجليزي",
+    "lang.arSub": "عربي",
+    "lang.deSub": "ألماني",
+    "cmds.searchGeneral": "ابحث في الأوامر…",
+    "cmds.searchMod": "ابحث في أوامر الإشراف…",
+    "cmds.noMatch": "ما في أوامر تطابق البحث.",
+    "cmds.noCommands": "ما في أوامر محملة.",
+    "cmds.loginLoad": "سجل الدخول بديسكورد لتحميل الأوامر.",
+    "filter.all": "الكل",
+    "filter.enabled": "مفعل",
+    "filter.disabled": "موقوف",
+    "filter.admin": "للأدمن فقط",
+    "msg.loginNeeded": "سجل الدخول بديسكورد عشان تغير الإعدادات.",
+    "msg.pickServer": "اختر سيرفر أول.",
+    "am.intro": "حماية AutoMod من ديسكورد تحمي هذا السيرفر حتى لو البوت متوقف. فعّل الفلتر، وبعدين افتحه عشان تغير إعداداته.",
+    "am.loading": "جاري التحميل…",
+    "am.activeN": "{n} مفعل",
+    "am.selectServer": "اختر سيرفر أول.",
+    "am.loginNeeded": "سجل الدخول بديسكورد عشان تدير قواعد AutoMod.",
+    "am.loginToChange": "سجل الدخول بديسكورد عشان تغير الإعدادات.",
+    "am.toggleTitle": "تفعيل / إيقاف الفلتر",
+    "am.expand": "فتح الإعدادات",
+    "am.badwords.name": "كشف الكلمات الممنوعة",
+    "am.badwords.desc": "اكتشف وعالج الرسائل اللي فيها كلمات أو عبارات ممنوعة",
+    "am.spam.name": "كشف السبام",
+    "am.spam.desc": "اكتشف وعالج رسائل السبام حسب السرعة والمحتوى",
+    "am.links.name": "فلترة الروابط",
+    "am.links.desc": "فلترة الرسائل اللي فيها روابط، مع خيار السماح لنطاقات محددة",
+    "am.mentions.name": "سبام المنشن",
+    "am.mentions.desc": "اكتشف وعالج الرسائل اللي تذكر أعضاء كثير",
+    "am.caps.name": "كشف الحروف الكبيرة",
+    "am.caps.desc": "اكتشف وعالج الرسائل اللي فيها حروف كبيرة زيادة",
+    "am.invites.name": "فلترة دعوات ديسكورد",
+    "am.invites.desc": "اكتشف وعالج الرسائل اللي فيها روابط دعوة سيرفرات ديسكورد",
+    "am.keywords": "الكلمات الممنوعة",
+    "am.addKeyword": "اكتب كلمة واضغط Enter",
+    "am.allowed": "الكلمات المسموحة",
+    "am.links.allow": "النطاقات المسموحة",
+    "am.addDomain": "اكتب نطاق واضغط Enter",
+    "am.exemptChannels": "القنوات المستثناة",
+    "am.exemptRoles": "الرتب المستثناة",
+    "am.selectChannels": "اختر القنوات (Ctrl لأكثر من واحد)",
+    "am.selectRoles": "اختر الرتب (Ctrl لأكثر من واحد)",
+    "am.actions": "الإجراءات",
+    "am.block": "حظر الرسالة",
+    "am.alert": "إرسال تنبيه لقناة",
+    "am.logChannel": "قناة السجل",
+    "am.noAlert": "بدون قناة تنبيه",
+    "am.timeout": "تايم أوت للعضو",
+    "am.timeoutDuration": "مدة التايم أوت",
+    "am.minutes": "دقائق (0 = إيقاف)",
+    "am.limit": "حد المنشنات",
+    "am.raid": "حظر هجمات المنشن",
+    "am.spamNote": "ديسكورد يكتشف الرسائل المتكررة بسرعة تلقائيًا. ما يحتاج إعدادات إضافية.",
+    "am.saved": "تم الحفظ",
+    "am.enabled": "مفعل",
+    "am.disabled": "موقوف",
+    "am.err.keywords": "أضف كلمة واحدة على الأقل أول.",
+    "am.err.mention": "حد المنشنات لازم يكون من 1 إلى 75.",
+    "am.other": "قواعد ثانية في هذا السيرفر",
+    "am.delete": "حذف",
+    "am.deleteConfirm": "تحذف قاعدة AutoMod هذه؟",
+    "am.deleted": "تم حذف القاعدة.",
+  },
+  de: {
+    "brand.sub": "Systemsteuerung",
+    "nav.workspace": "Arbeitsbereich",
+    "nav.overview": "Übersicht",
+    "nav.general": "Allgemein",
+    "nav.automod": "Auto-Mod",
+    "nav.generalCommands": "Allgemeine Befehle",
+    "nav.moderation": "Moderation",
+    "server.label": "Server",
+    "server.loading": "Server werden geladen…",
+    "server.login": "Mit Discord anmelden",
+    "server.none": "Keine Server gefunden",
+    "server.error": "Server konnten nicht geladen werden",
+    "account.login": "Mit Discord anmelden",
+    "account.loginHint": "Sieh deine Server und füge DevBot hinzu.",
+    "account.logout": "Abmelden",
+    "account.owner": "Bot-Besitzer",
+    "account.editor": "Bearbeiter",
+    "guest.backHome": "← Zur Startseite",
+    "status.connecting": "Verbinde…",
+    "status.online": "Bot ist online",
+    "status.offline": "Bot ist offline",
+    "live.online": "Bot online",
+    "live.offline": "Bot offline",
+    "live.unreachable": "Panel nicht erreichbar",
+    "btn.refresh": "Aktualisieren",
+    "tab.overview.title": "Übersicht",
+    "tab.overview.sub": "Überwache deinen Bot und verwalte alle Befehle.",
+    "tab.general.title": "Allgemein",
+    "tab.general.sub": "Auto-Rolle und Bot-Sprache für den gewählten Server.",
+    "tab.automod.title": "Auto-Mod",
+    "tab.automod.sub": "Schütze den gewählten Server mit Discord AutoMod.",
+    "tab.generalCmds.title": "Allgemeine Befehle",
+    "tab.generalCmds.sub": "Allgemeine Befehle aktivieren, deaktivieren und einstellen.",
+    "tab.modCmds.title": "Moderationsbefehle",
+    "tab.modCmds.sub": "Schütze deinen Server mit Moderationswerkzeugen.",
+    "stat.botStatus": "Bot-Status",
+    "stat.latency": "Latenz",
+    "stat.latencySub": "WebSocket-Ping",
+    "stat.servers": "Server",
+    "stat.serversSub": "Vom Bot erreicht",
+    "stat.commands": "Befehle",
+    "stat.commandsSub": "Aktiv / Gesamt",
+    "stat.disabledSub": "{n} deaktiviert",
+    "stat.notLoaded": "Nicht geladen",
+    "stat.notConnected": "Nicht verbunden",
+    "stat.online": "Online",
+    "stat.offline": "Offline",
+    "overview.quick": "Schnellaktionen",
+    "quick.general": "Allgemeine Einstellungen",
+    "quick.generalSub": "Auto-Rolle und Bot-Sprache für diesen Server.",
+    "quick.generalCmds": "Allgemeine Befehle",
+    "quick.generalCmdsSub": "Ping, Nutzerinfo, Banner und Serverinfo.",
+    "quick.modCmds": "Moderationsbefehle",
+    "quick.modCmdsSub": "Bann, Kick, Timeout, Verwarnungen, Kanäle und Voice.",
+    "overview.recent": "Zuletzt geändert",
+    "recent.empty": "Noch keine Änderungen in dieser Sitzung.",
+    "guilds.title": "Deine Discord-Server",
+    "guilds.sync": "Slash-Befehle synchronisieren",
+    "guilds.loading": "Wird geladen…",
+    "guilds.loadError": "Dein Discord-Konto konnte nicht geladen werden.",
+    "guilds.loginPrompt": "Mit Discord anmelden, um deine Server zu sehen",
+    "guilds.loginHint": "Du kannst DevBot ohne Anmeldung per Discord OAuth2 hinzufügen. Melde dich an, um Einstellungen zu ändern.",
+    "guilds.noManage": "Du hast in keinem Server Administrator- oder Server-verwalten-Rechte.",
+    "guilds.botIn": "Bot ist drin",
+    "guilds.addBot": "DevBot hinzufügen",
+    "guilds.needPerm": "Server verwalten nötig",
+    "general.autoRole": "Auto-Rolle",
+    "general.newMembers": "Neue Mitglieder",
+    "general.autoRoleDesc": "Gib diese Rolle jedem Mitglied, das dem Server beitritt.",
+    "general.role": "Rolle",
+    "general.noAutoRole": "Keine Auto-Rolle",
+    "general.autoRoleHint": "Der Bot braucht das Recht Rolle verwalten. Setze die Bot-Rolle über die gewählte Rolle.",
+    "general.saveAutoRole": "Auto-Rolle speichern",
+    "general.language": "Bot-Sprache",
+    "general.languages3": "3 Sprachen",
+    "general.languageDesc": "Wähle die Sprache für Bot und Dashboard im gewählten Server.",
+    "general.langHint": "Die Änderung gilt sofort für Bot-Antworten und dieses Dashboard.",
+    "general.savedRole": "Auto-Rolle gespeichert.",
+    "general.removedRole": "Auto-Rolle entfernt.",
+    "lang.enSub": "Englisch",
+    "lang.arSub": "Arabisch",
+    "lang.deSub": "Deutsch",
+    "cmds.searchGeneral": "Befehle suchen…",
+    "cmds.searchMod": "Moderationsbefehle suchen…",
+    "cmds.noMatch": "Keine Befehle passen zum Filter.",
+    "cmds.noCommands": "Keine Befehle geladen.",
+    "cmds.loginLoad": "Mit Discord anmelden, um Befehle zu laden.",
+    "filter.all": "Alle",
+    "filter.enabled": "Aktiv",
+    "filter.disabled": "Deaktiviert",
+    "filter.admin": "Nur Admin",
+    "msg.loginNeeded": "Melde dich mit Discord an, um Einstellungen zu ändern.",
+    "msg.pickServer": "Wähle zuerst einen Server.",
+    "am.intro": "Discord AutoMod schützt diesen Server auch, wenn der Bot offline ist. Aktiviere einen Filter und öffne ihn, um Einstellungen zu ändern.",
+    "am.loading": "Wird geladen…",
+    "am.activeN": "{n} aktiv",
+    "am.selectServer": "Wähle zuerst einen Server.",
+    "am.loginNeeded": "Mit Discord anmelden, um AutoMod-Regeln zu verwalten.",
+    "am.loginToChange": "Mit Discord anmelden, um Einstellungen zu ändern.",
+    "am.toggleTitle": "Filter ein-/ausschalten",
+    "am.expand": "Einstellungen öffnen",
+    "am.badwords.name": "Schimpfwort-Erkennung",
+    "am.badwords.desc": "Erkennt und behandelt Nachrichten mit bestimmten Schimpfwörtern oder Phrasen",
+    "am.spam.name": "Spam-Erkennung",
+    "am.spam.desc": "Erkennt und behandelt Spam-Nachrichten nach Häufigkeit und Inhalt",
+    "am.links.name": "Link-Filter",
+    "am.links.desc": "Filtert Nachrichten mit Links, mit Option für erlaubte Domains",
+    "am.mentions.name": "Mention-Spam",
+    "am.mentions.desc": "Erkennt Nachrichten, die andere Nutzer übermäßig erwähnen",
+    "am.caps.name": "Großschreibung-Erkennung",
+    "am.caps.desc": "Erkennt Nachrichten mit übermäßig vielen Großbuchstaben",
+    "am.invites.name": "Discord-Einladungs-Filter",
+    "am.invites.desc": "Erkennt Nachrichten mit Einladungslinks zu Discord-Servern",
+    "am.keywords": "Blockierte Wörter",
+    "am.addKeyword": "Wort eingeben, dann Enter",
+    "am.allowed": "Erlaubte Wörter",
+    "am.links.allow": "Erlaubte Domains",
+    "am.addDomain": "Domain eingeben, dann Enter",
+    "am.exemptChannels": "Ausgenommene Kanäle",
+    "am.exemptRoles": "Ausgenommene Rollen",
+    "am.selectChannels": "Kanäle wählen (Strg für mehrere)",
+    "am.selectRoles": "Rollen wählen (Strg für mehrere)",
+    "am.actions": "Aktionen",
+    "am.block": "Nachricht blockieren",
+    "am.alert": "Benachrichtigung an Kanal senden",
+    "am.logChannel": "Log-Kanal",
+    "am.noAlert": "Kein Alarm-Kanal",
+    "am.timeout": "Mitglied stummschalten (Timeout)",
+    "am.timeoutDuration": "Timeout-Dauer",
+    "am.minutes": "Minuten (0 = aus)",
+    "am.limit": "Mention-Limit",
+    "am.raid": "Mention-Raids blockieren",
+    "am.spamNote": "Discord erkennt schnelle Wiederholungen automatisch. Keine weiteren Einstellungen nötig.",
+    "am.saved": "gespeichert",
+    "am.enabled": "aktiviert",
+    "am.disabled": "deaktiviert",
+    "am.err.keywords": "Füge zuerst mindestens ein Wort hinzu.",
+    "am.err.mention": "Mention-Limit muss zwischen 1 und 75 liegen.",
+    "am.other": "Andere Regeln in diesem Server",
+    "am.delete": "Löschen",
+    "am.deleteConfirm": "Diese AutoMod-Regel löschen?",
+    "am.deleted": "Regel gelöscht.",
+  },
+};
+
+function dt(key, params) {
+  const dict = DASH_T[state.dashLang] || DASH_T.en;
+  let text = dict[key] ?? DASH_T.en[key] ?? key;
+  if (params) {
+    for (const [k, v] of Object.entries(params)) text = text.replaceAll(`{${k}}`, String(v));
   }
-  const actions = (rule.actions || []).map((a) => {
-    if (a.type === 1) return "Block message";
-    if (a.type === 2) return `Alert <#${a.metadata?.channel_id}>`;
-    if (a.type === 3) return `Timeout ${Math.round((a.metadata?.duration_seconds || 0) / 60)} min`;
-    return "Action";
-  });
-  const exempt = [];
-  if ((rule.exempt_roles || []).length) exempt.push(`${rule.exempt_roles.length} exempt role${rule.exempt_roles.length === 1 ? "" : "s"}`);
-  if ((rule.exempt_channels || []).length) exempt.push(`${rule.exempt_channels.length} exempt channel${rule.exempt_channels.length === 1 ? "" : "s"}`);
-  return [parts.join(" · "), actions.join(" · "), exempt.join(" · ")].filter(Boolean).join(" — ");
+  return text;
 }
 
-function fillAutomodForm() {
-  const roles = state.roles || [];
-  const channels = state.channels || [];
-  const alert = $("automodAlertChannel");
-  const prevAlert = alert.value;
-  alert.innerHTML =
-    `<option value="">No alert channel</option>` +
-    channels
-      .filter((c) => c.type === 0 || c.type === 5)
-      .map((c) => `<option value="${escapeHtml(String(c.id))}">${channelPrefix(c.type)} ${escapeHtml(c.name)}</option>`)
+function applyDashboardLanguage(lang, { persist = false } = {}) {
+  const next = DASH_LANGS.includes(lang) ? lang : "en";
+  state.dashLang = next;
+  if (persist) localStorage.setItem("devbot_dash_lang", next);
+  const root = $("app");
+  if (root) {
+    root.lang = next;
+    root.dir = next === "ar" ? "rtl" : "ltr";
+  }
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    const val = dt(el.dataset.i18n);
+    if (val !== el.dataset.i18n) el.textContent = val;
+  });
+  document.querySelectorAll("[data-i18n-ph]").forEach((el) => {
+    const val = dt(el.dataset.i18nPh);
+    if (val !== el.dataset.i18nPh) el.placeholder = val;
+  });
+  const meta = TAB_META[state.tab] || TAB_META.overview;
+  $("pageTitle").textContent = dt(meta.titleKey);
+  $("pageSubtitle").textContent = dt(meta.subKey);
+  renderCommands();
+  renderSettings();
+  renderRecent();
+  renderAutomod();
+  renderMyGuilds();
+  if (state.lastStatus) renderStatus(state.lastStatus);
+}
+
+/* ---------- Auto Mod (Discord built-in rules as feature cards) ---------- */
+
+const AUTOMOD_PREFIX = "DevBot · ";
+const AUTOMOD_LINK_REGEX = "(?:https?://|www\\.)\\S+";
+const AUTOMOD_CAPS_REGEX = "\\b[A-Z]{2,}(?:[\\s,!?.:;'-]+[A-Z]{2,}){4,}\\b";
+const AUTOMOD_INVITE_REGEX = "(?:discord\\.(?:gg|me)/|discord(?:app)?\\.com/invite/)[A-Za-z0-9-]+";
+
+const AUTOMOD_FEATURES = [
+  { key: "badwords", nameKey: "am.badwords.name", descKey: "am.badwords.desc", glyph: "⊘", triggerType: 1, keywords: true, allow: true },
+  { key: "spam", nameKey: "am.spam.name", descKey: "am.spam.desc", glyph: "⚡", triggerType: 3 },
+  { key: "links", nameKey: "am.links.name", descKey: "am.links.desc", glyph: "🔗", triggerType: 1, allow: true, allowKey: "am.links.allow", regex: AUTOMOD_LINK_REGEX },
+  { key: "mentions", nameKey: "am.mentions.name", descKey: "am.mentions.desc", glyph: "@", triggerType: 5, mention: true },
+  { key: "caps", nameKey: "am.caps.name", descKey: "am.caps.desc", glyph: "Aa", triggerType: 1, regex: AUTOMOD_CAPS_REGEX },
+  { key: "invites", nameKey: "am.invites.name", descKey: "am.invites.desc", glyph: "✉", triggerType: 1, regex: AUTOMOD_INVITE_REGEX },
+];
+
+function defaultAutomodDraft() {
+  return {
+    enabled: false,
+    keywords: [],
+    allow: [],
+    limit: 5,
+    raid: false,
+    exemptRoles: [],
+    exemptChannels: [],
+    alertChannel: "",
+    timeoutMin: 0,
+  };
+}
+
+// Rules are stored in Discord with the English feature name, so the current dashboard language never changes which rule is matched.
+function automodRuleName(feature) {
+  return AUTOMOD_PREFIX + (DASH_T.en[feature.nameKey] || feature.key);
+}
+
+function automodRuleFor(key) {
+  const feature = AUTOMOD_FEATURES.find((f) => f.key === key);
+  if (!feature) return null;
+  return (state.automod || []).find((r) => r.name === automodRuleName(feature)) || null;
+}
+
+function automodDraftFromRule(rule) {
+  const meta = rule?.trigger_metadata || {};
+  const actions = rule?.actions || [];
+  const alert = actions.find((a) => a.type === 2);
+  const timeout = actions.find((a) => a.type === 3);
+  return {
+    enabled: Boolean(rule?.enabled),
+    keywords: [...(meta.keyword_filter || [])],
+    allow: [...(meta.allow_list || [])],
+    limit: meta.mention_total_limit ?? 5,
+    raid: Boolean(meta.mention_raid_protection),
+    exemptRoles: (rule?.exempt_roles || []).map(String),
+    exemptChannels: (rule?.exempt_channels || []).map(String),
+    alertChannel: alert?.metadata?.channel_id ? String(alert.metadata.channel_id) : "",
+    timeoutMin: timeout?.metadata?.duration_seconds ? Math.round(timeout.metadata.duration_seconds / 60) : 0,
+  };
+}
+
+function automodPayload(feature, draft) {
+  const meta = {};
+  if (feature.triggerType === 1) {
+    const keywords = (draft.keywords || []).map(String).filter(Boolean).slice(0, 1000);
+    const regexes = feature.regex ? [feature.regex] : [];
+    if (!keywords.length && !regexes.length) throw new Error(dt("am.err.keywords"));
+    if (keywords.length) meta.keyword_filter = keywords;
+    if (regexes.length) meta.regex_patterns = regexes;
+    if (draft.allow.length) meta.allow_list = (draft.allow || []).map(String).slice(0, 100);
+  } else if (feature.triggerType === 5) {
+    const limit = Number(draft.limit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 75) throw new Error(dt("am.err.mention"));
+    meta.mention_total_limit = limit;
+    meta.mention_raid_protection = Boolean(draft.raid);
+  }
+
+  const actions = [{ type: 1 }];
+  if (draft.alertChannel && /^\d{1,25}$/.test(String(draft.alertChannel))) {
+    actions.push({ type: 2, metadata: { channel_id: String(draft.alertChannel) } });
+  }
+  const mins = Number(draft.timeoutMin) || 0;
+  if (mins > 0) {
+    actions.push({ type: 3, metadata: { duration_seconds: Math.round(Math.min(mins, 40320) * 60) } });
+  }
+
+  return {
+    name: automodRuleName(feature),
+    event_type: 1,
+    trigger_type: feature.triggerType,
+    trigger_metadata: meta,
+    actions,
+    enabled: Boolean(draft.enabled),
+    exempt_roles: (draft.exemptRoles || []).map(String).filter((id) => /^\d{1,25}$/.test(id)),
+    exempt_channels: (draft.exemptChannels || []).map(String).filter((id) => /^\d{1,25}$/.test(id)),
+  };
+}
+
+async function saveAutomodFeature(feature, draft) {
+  const rule = automodRuleFor(feature.key);
+  if (!rule && !draft.enabled) return;
+  if (!state.guildId || !state.me?.authenticated) throw new Error(dt("am.loginToChange"));
+  const payload = automodPayload(feature, draft);
+  const base = `/api/discord/guilds/${encodeURIComponent(String(state.guildId))}/automod`;
+  if (rule) {
+    const updated = await apiFetch(`${base}/${encodeURIComponent(String(rule.id))}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+    const idx = state.automod.findIndex((r) => String(r.id) === String(rule.id));
+    if (idx >= 0) state.automod[idx] = updated || { ...rule, ...payload };
+  } else {
+    const created = await apiFetch(base, { method: "POST", body: JSON.stringify(payload) });
+    if (created) state.automod.push(created);
+  }
+}
+
+async function commitAutomod(key) {
+  if (!state.me?.authenticated) {
+    renderAutomod();
+    return;
+  }
+  const feature = AUTOMOD_FEATURES.find((f) => f.key === key);
+  const draft = state.automodDraft[key];
+  if (!feature || !draft) return;
+  try {
+    await saveAutomodFeature(feature, draft);
+    notify(`${dt(feature.nameKey)}: ${dt("am.saved")}`);
+  } catch (err) {
+    notify(err.message, true);
+  }
+  renderAutomod();
+}
+
+async function onAutomodToggle(input) {
+  const key = input.dataset.amToggle;
+  const feature = AUTOMOD_FEATURES.find((f) => f.key === key);
+  const draft = state.automodDraft[key];
+  if (!feature || !draft) return;
+  const want = input.checked;
+  if (!state.me?.authenticated) {
+    input.checked = !want;
+    notify(dt("msg.loginNeeded"), true);
+    return;
+  }
+  if (!state.guildId) {
+    input.checked = !want;
+    notify(dt("msg.pickServer"), true);
+    return;
+  }
+  draft.enabled = want;
+  if (!want && !automodRuleFor(key)) {
+    renderAutomod();
+    return;
+  }
+  input.disabled = true;
+  try {
+    await saveAutomodFeature(feature, draft);
+    const stateText = want ? dt("am.enabled") : dt("am.disabled");
+    pushRecent(`${dt(feature.nameKey)} ${stateText}`);
+    notify(`${dt(feature.nameKey)}: ${stateText}.`);
+  } catch (err) {
+    draft.enabled = !want;
+    notify(err.message, true);
+  }
+  renderAutomod();
+}
+
+function automodTagsHtml(kind, list, placeholder, disabled) {
+  const chips = (list || [])
+    .map(
+      (value, idx) =>
+        `<span class="am-tag">${escapeHtml(value)}<button type="button" data-am-remove="${kind}:${idx}" ${disabled} aria-label="Remove">×</button></span>`,
+    )
+    .join("");
+  return `<div class="am-tags">${chips}<input type="text" data-am-add="${kind}" placeholder="${escapeHtml(placeholder)}" ${disabled} autocomplete="off" /></div>`;
+}
+
+function automodFeatureCard(feature) {
+  const draft = state.automodDraft[feature.key] || (state.automodDraft[feature.key] = defaultAutomodDraft());
+  const open = state.automodOpen.has(feature.key);
+  const readOnly = !state.me?.authenticated;
+  const dis = readOnly ? "disabled" : "";
+  const lockTitle = readOnly ? dt("am.loginToChange") : "";
+  const key = feature.key;
+
+  const alertChannels = (state.channels || []).filter((c) => c.type === 0 || c.type === 5);
+  const channelOptions = (list, selected) =>
+    list
+      .map((c) => {
+        const id = String(c.id);
+        return `<option value="${escapeHtml(id)}" ${selected.includes(id) ? "selected" : ""}>${channelPrefix(c.type)} ${escapeHtml(c.name)}</option>`;
+      })
       .join("");
-  alert.value = prevAlert;
-
-  const exRoles = $("automodExemptRoles");
-  const selectedRoles = new Set(Array.from(exRoles.selectedOptions).map((o) => o.value));
-  exRoles.innerHTML = roles
-    .map((r) => `<option value="${escapeHtml(String(r.id))}">@${escapeHtml(r.name)}</option>`)
+  const roleOptions = (state.roles || [])
+    .map((r) => {
+      const id = String(r.id);
+      return `<option value="${escapeHtml(id)}" ${draft.exemptRoles.includes(id) ? "selected" : ""}>@${escapeHtml(r.name)}</option>`;
+    })
     .join("");
-  Array.from(exRoles.options).forEach((o) => {
-    o.selected = selectedRoles.has(o.value);
-  });
 
-  const exChannels = $("automodExemptChannels");
-  const selectedChannels = new Set(Array.from(exChannels.selectedOptions).map((o) => o.value));
-  exChannels.innerHTML = channels
-    .map((c) => `<option value="${escapeHtml(String(c.id))}">${channelPrefix(c.type)} ${escapeHtml(c.name)}</option>`)
-    .join("");
-  Array.from(exChannels.options).forEach((o) => {
-    o.selected = selectedChannels.has(o.value);
-  });
-}
+  const fields = [];
+  if (feature.keywords) {
+    fields.push(`<div><div class="am-label">${escapeHtml(dt("am.keywords"))}</div>${automodTagsHtml("keywords", draft.keywords, dt("am.addKeyword"), dis)}</div>`);
+  }
+  if (feature.allow) {
+    const label = feature.allowKey ? dt(feature.allowKey) : dt("am.allowed");
+    const ph = feature.key === "links" ? dt("am.addDomain") : dt("am.addKeyword");
+    fields.push(`<div><div class="am-label">${escapeHtml(label)}</div>${automodTagsHtml("allow", draft.allow, ph, dis)}</div>`);
+  }
+  if (feature.mention) {
+    fields.push(`<div class="am-grid2">
+      <div class="field"><label>${escapeHtml(dt("am.limit"))}</label><input type="number" min="1" max="75" data-am-limit="${key}" value="${Number(draft.limit) || 5}" ${dis} /></div>
+      <label class="checkbox-row"><input type="checkbox" data-am-raid="${key}" ${draft.raid ? "checked" : ""} ${dis} /><span>${escapeHtml(dt("am.raid"))}</span></label>
+    </div>`);
+  }
+  if (feature.key === "spam") {
+    fields.push(`<p class="am-note">${escapeHtml(dt("am.spamNote"))}</p>`);
+  }
 
-function updateAutomodFields() {
-  const type = $("automodType").value;
-  document.querySelectorAll("[data-automod-when]").forEach((el) => {
-    el.classList.toggle("hidden", !el.dataset.automodWhen.split(",").includes(type));
-  });
+  const actionsHtml = `
+    <div class="am-grid2">
+      <div>
+        <div class="am-label">${escapeHtml(dt("am.exemptChannels"))}</div>
+        <select multiple class="am-multi" data-am-exempt-channels="${key}" ${dis} title="${escapeHtml(dt("am.selectChannels"))}">
+          ${channelOptions(state.channels || [], draft.exemptChannels)}
+        </select>
+      </div>
+      <div>
+        <div class="am-label">${escapeHtml(dt("am.exemptRoles"))}</div>
+        <select multiple class="am-multi" data-am-exempt-roles="${key}" ${dis} title="${escapeHtml(dt("am.selectRoles"))}">
+          ${roleOptions}
+        </select>
+      </div>
+    </div>
+    <div>
+      <div class="am-label">${escapeHtml(dt("am.actions"))}</div>
+      <div class="am-actions">
+        <div class="am-action active">
+          <div class="am-act-main"><span class="am-act-ico">✕</span><span>${escapeHtml(dt("am.block"))}</span></div>
+          <input type="checkbox" checked disabled aria-label="${escapeHtml(dt("am.block"))}" />
+        </div>
+        <div class="am-action ${draft.alertChannel ? "active" : ""}">
+          <div class="am-act-main"><span class="am-act-ico">#</span><span>${escapeHtml(dt("am.alert"))}</span></div>
+          <select data-am-alert="${key}" ${dis} aria-label="${escapeHtml(dt("am.logChannel"))}">
+            <option value="">${escapeHtml(dt("am.noAlert"))}</option>
+            ${channelOptions(alertChannels, draft.alertChannel ? [String(draft.alertChannel)] : [])}
+          </select>
+        </div>
+        <div class="am-action ${Number(draft.timeoutMin) > 0 ? "active" : ""}">
+          <div class="am-act-main"><span class="am-act-ico">◷</span><span>${escapeHtml(dt("am.timeout"))}</span></div>
+          <input type="number" min="0" max="40320" data-am-timeout="${key}" value="${Number(draft.timeoutMin) || 0}" ${dis} aria-label="${escapeHtml(dt("am.timeoutDuration"))}" />
+          <span class="am-note">${escapeHtml(dt("am.minutes"))}</span>
+        </div>
+      </div>
+    </div>`;
+
+  return `<div class="am-card ${draft.enabled ? "on" : ""} ${open ? "open" : ""}" data-am-key="${key}">
+    <div class="am-head" data-am-expand="${key}">
+      <span class="am-icon">${feature.glyph}</span>
+      <div class="am-text">
+        <b>${escapeHtml(dt(feature.nameKey))}</b>
+        <span>${escapeHtml(dt(feature.descKey))}</span>
+      </div>
+      <label class="switch" title="${escapeHtml(lockTitle || dt("am.toggleTitle"))}">
+        <input type="checkbox" data-am-toggle="${key}" ${draft.enabled ? "checked" : ""} ${dis} />
+        <span class="slider"></span>
+      </label>
+      <button class="am-chev" type="button" aria-label="${escapeHtml(dt("am.expand"))}">⌄</button>
+    </div>
+    <div class="am-body ${open ? "" : "hidden"}">
+      ${fields.join("")}
+      ${actionsHtml}
+    </div>
+  </div>`;
 }
 
 function renderAutomod() {
   const el = $("automodList");
-  const rules = state.automod || [];
+  if (!el) return;
   const readOnly = !state.me?.authenticated;
-  const locked = readOnly || !state.guildId;
-  $("countAutomod").textContent = String(rules.length);
-  $("automodCount").textContent = `${rules.length} rule${rules.length === 1 ? "" : "s"}`;
-  $("automodToggleForm").disabled = locked;
-  const form = $("automodForm");
-  form.querySelectorAll("input, select, textarea, button").forEach((f) => {
-    f.disabled = locked;
+  let active = 0;
+  AUTOMOD_FEATURES.forEach((f) => {
+    if (state.automodDraft[f.key]?.enabled) active += 1;
   });
-  if (locked) form.classList.add("hidden");
+  $("countAutomod").textContent = String(active);
+  $("automodCount").textContent = dt("am.activeN", { n: active });
 
   if (!state.guildId) {
-    el.innerHTML = `<div class="empty-state small">${readOnly ? "Login with Discord to manage AutoMod rules." : "Select a server first."}</div>`;
+    el.innerHTML = `<div class="empty-state small">${escapeHtml(readOnly ? dt("am.loginNeeded") : dt("am.selectServer"))}</div>`;
     return;
   }
-  if (!rules.length) {
-    el.innerHTML = `<div class="empty-state small">No AutoMod rules yet. Create one below.</div>`;
-    return;
-  }
-  el.innerHTML = rules
-    .map((rule) => {
+
+  const cards = AUTOMOD_FEATURES.map(automodFeatureCard);
+  const others = (state.automod || []).filter((r) => !AUTOMOD_FEATURES.some((f) => r.name === automodRuleName(f)));
+  if (others.length) {
+    const dis = readOnly ? "disabled" : "";
+    cards.push(`<div class="am-other-title">${escapeHtml(dt("am.other"))}</div>`);
+    for (const rule of others) {
       const id = escapeHtml(String(rule.id));
-      const typeLabel = AUTOMOD_TYPE_LABELS[rule.trigger_type] || "Rule";
-      return `<div class="automod-card ${rule.enabled ? "" : "disabled"}">
-        <div class="automod-main">
-          <b>${escapeHtml(rule.name || "AutoMod rule")}</b>
-          <small>${escapeHtml(describeAutomodRule(rule))}</small>
-        </div>
-        <div class="automod-badges">
-          <span class="badge brand">${escapeHtml(typeLabel)}</span>
-          <span class="badge ${rule.enabled ? "ok" : ""}">${rule.enabled ? "Enabled" : "Disabled"}</span>
-        </div>
-        <div class="automod-controls">
-          <label class="switch" title="${readOnly ? "Login with Discord to change settings" : "Enable / disable rule"}">
-            <input type="checkbox" data-automod-toggle="${id}" ${rule.enabled ? "checked" : ""} ${readOnly ? "disabled" : ""} />
+      const typeLabel = { 1: "Keyword", 3: "Spam", 4: "Keyword preset", 5: "Mention spam" }[rule.trigger_type] || "Rule";
+      cards.push(`<div class="am-card ${rule.enabled ? "on" : ""}">
+        <div class="am-head" style="cursor:default">
+          <span class="am-icon">•</span>
+          <div class="am-text"><b>${escapeHtml(rule.name || "AutoMod rule")}</b><span>${escapeHtml(typeLabel)}</span></div>
+          <label class="switch" title="${escapeHtml(dt("am.toggleTitle"))}">
+            <input type="checkbox" data-am-other-toggle="${id}" ${rule.enabled ? "checked" : ""} ${dis} />
             <span class="slider"></span>
           </label>
-          <button class="icon-btn danger" type="button" data-automod-delete="${id}" title="${readOnly ? "Login with Discord to change settings" : "Delete rule"}" ${readOnly ? "disabled" : ""}>🗑</button>
+          <button class="am-chev" type="button" data-am-other-delete="${id}" title="${escapeHtml(dt("am.delete"))}" ${dis}>🗑</button>
         </div>
-      </div>`;
-    })
-    .join("");
+      </div>`);
+    }
+  }
+  el.innerHTML = cards.join("");
+}
+
+function resetAutomodDrafts() {
+  state.automodDraft = {};
+  AUTOMOD_FEATURES.forEach((f) => {
+    state.automodDraft[f.key] = defaultAutomodDraft();
+  });
 }
 
 async function loadAutomod() {
   if (!state.guildId) {
     state.automod = [];
-    fillAutomodForm();
+    resetAutomodDrafts();
     renderAutomod();
     return;
   }
-  $("automodList").innerHTML = `<div class="empty-state small">Loading…</div>`;
+  $("automodList").innerHTML = `<div class="empty-state small">${escapeHtml(dt("am.loading"))}</div>`;
   try {
     state.automod = await apiFetch(`/api/discord/guilds/${encodeURIComponent(String(state.guildId))}/automod`);
   } catch (err) {
     state.automod = [];
-    notify(`AutoMod fetch failed: ${err.message}`, true);
+    notify(`AutoMod: ${err.message}`, true);
   }
-  fillAutomodForm();
+  AUTOMOD_FEATURES.forEach((f) => {
+    state.automodDraft[f.key] = automodDraftFromRule(automodRuleFor(f.key));
+  });
   renderAutomod();
 }
 
-$("automodToggleForm").addEventListener("click", () => {
-  if (!state.me?.authenticated) {
-    notify("Login with Discord to change settings.", true);
+$("automodList").addEventListener("click", async (e) => {
+  const remove = e.target.closest("[data-am-remove]");
+  if (remove) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!state.me?.authenticated) return;
+    const card = remove.closest("[data-am-key]");
+    const key = card?.dataset.amKey;
+    if (!key) return;
+    const [kind, idxRaw] = String(remove.dataset.amRemove).split(":");
+    const draft = state.automodDraft[key];
+    const listKey = kind === "allow" ? "allow" : "keywords";
+    draft[listKey].splice(Number(idxRaw), 1);
+    await commitAutomod(key);
     return;
   }
-  if (!state.guildId) {
-    notify("Select a server first.", true);
-    return;
-  }
-  $("automodForm").classList.toggle("hidden");
-  updateAutomodFields();
-});
 
-$("automodType").addEventListener("change", updateAutomodFields);
-
-$("automodForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  if (!state.me?.authenticated) {
-    notify("Login with Discord to change settings.", true);
-    return;
-  }
-  if (!state.guildId) {
-    notify("Select a server first.", true);
-    return;
-  }
-  const type = Number($("automodType").value);
-  const name = $("automodName").value.trim();
-  if (!name) {
-    notify("Enter a rule name.", true);
-    return;
-  }
-  const splitList = (value) =>
-    String(value || "")
-      .split(/[\n,]+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-  const trigger_metadata = {};
-  if (type === 1) {
-    trigger_metadata.keyword_filter = splitList($("automodKeywords").value);
-    trigger_metadata.regex_patterns = splitList($("automodRegex").value);
-    trigger_metadata.allow_list = splitList($("automodAllow").value);
-    if (!trigger_metadata.keyword_filter.length) {
-      notify("Add at least one keyword.", true);
+  const otherDelete = e.target.closest("[data-am-other-delete]");
+  if (otherDelete) {
+    if (!state.me?.authenticated) {
+      notify(dt("msg.loginNeeded"), true);
       return;
     }
-  } else if (type === 4) {
-    trigger_metadata.presets = [1, 2, 3].filter((n) => $(`automodPreset${n}`).checked);
-    trigger_metadata.allow_list = splitList($("automodAllow").value);
-    if (!trigger_metadata.presets.length) {
-      notify("Pick at least one preset.", true);
-      return;
+    if (!window.confirm(dt("am.deleteConfirm"))) return;
+    const ruleId = otherDelete.dataset.amOtherDelete;
+    try {
+      await apiFetch(
+        `/api/discord/guilds/${encodeURIComponent(String(state.guildId))}/automod/${encodeURIComponent(ruleId)}`,
+        { method: "DELETE" },
+      );
+      state.automod = state.automod.filter((r) => String(r.id) !== String(ruleId));
+      renderAutomod();
+      notify(dt("am.deleted"));
+    } catch (err) {
+      notify(err.message, true);
     }
-  } else if (type === 5) {
-    trigger_metadata.mention_total_limit = Number($("automodMentionLimit").value || 5);
-    trigger_metadata.mention_raid_protection = $("automodRaid").checked;
+    return;
   }
 
-  const actions = [{ type: 1 }];
-  const alertChannel = $("automodAlertChannel").value;
-  if (alertChannel) actions.push({ type: 2, metadata: { channel_id: alertChannel } });
-  const timeoutMinutes = Number($("automodTimeout").value || 0);
-  if (Number.isFinite(timeoutMinutes) && timeoutMinutes > 0) {
-    actions.push({ type: 3, metadata: { duration_seconds: Math.round(timeoutMinutes * 60) } });
-  }
-  const exempt_roles = Array.from($("automodExemptRoles").selectedOptions).map((o) => o.value);
-  const exempt_channels = Array.from($("automodExemptChannels").selectedOptions).map((o) => o.value);
-
-  const btn = $("automodCreateBtn");
-  btn.disabled = true;
-  try {
-    await apiFetch(`/api/discord/guilds/${encodeURIComponent(String(state.guildId))}/automod`, {
-      method: "POST",
-      body: JSON.stringify({
-        name,
-        trigger_type: type,
-        trigger_metadata,
-        actions,
-        exempt_roles,
-        exempt_channels,
-        enabled: true,
-      }),
-    });
-    notify(`AutoMod rule "${name}" created.`);
-    pushRecent(`AutoMod rule created: ${name}`);
-    $("automodForm").reset();
-    $("automodType").value = String(type);
-    updateAutomodFields();
-    renderAutomod();
-    await loadAutomod();
-  } catch (err) {
-    notify(err.message, true);
-  } finally {
-    btn.disabled = false;
-    renderAutomod();
-  }
+  if (e.target.closest(".switch")) return;
+  const head = e.target.closest(".am-head");
+  if (!head || !head.dataset.amExpand) return;
+  const key = head.dataset.amExpand;
+  if (state.automodOpen.has(key)) state.automodOpen.delete(key);
+  else state.automodOpen.add(key);
+  renderAutomod();
 });
 
 $("automodList").addEventListener("change", async (e) => {
-  const ruleId = e.target?.dataset?.automodToggle;
-  if (!ruleId) return;
-  if (!state.me?.authenticated) {
-    e.target.checked = !e.target.checked;
-    notify("Login with Discord to change settings.", true);
+  const t = e.target;
+  if (!t || !t.dataset) return;
+
+  if (t.dataset.amToggle) {
+    await onAutomodToggle(t);
     return;
   }
-  const enabled = e.target.checked;
-  try {
-    const updated = await apiFetch(
-      `/api/discord/guilds/${encodeURIComponent(String(state.guildId))}/automod/${encodeURIComponent(ruleId)}`,
-      { method: "PATCH", body: JSON.stringify({ enabled }) },
-    );
-    const rule = state.automod.find((r) => String(r.id) === String(ruleId));
-    if (rule) rule.enabled = updated?.enabled ?? enabled;
-    renderAutomod();
-    pushRecent(`AutoMod rule ${enabled ? "enabled" : "disabled"}`);
-    notify(`Rule ${enabled ? "enabled" : "disabled"}.`);
-  } catch (err) {
-    e.target.checked = !enabled;
-    notify(err.message, true);
+
+  if (t.dataset.amOtherToggle) {
+    if (!state.me?.authenticated) {
+      t.checked = !t.checked;
+      notify(dt("msg.loginNeeded"), true);
+      return;
+    }
+    const ruleId = t.dataset.amOtherToggle;
+    const enabled = t.checked;
+    try {
+      const updated = await apiFetch(
+        `/api/discord/guilds/${encodeURIComponent(String(state.guildId))}/automod/${encodeURIComponent(ruleId)}`,
+        { method: "PATCH", body: JSON.stringify({ enabled }) },
+      );
+      const rule = state.automod.find((r) => String(r.id) === String(ruleId));
+      if (rule) rule.enabled = updated?.enabled ?? enabled;
+      renderAutomod();
+    } catch (err) {
+      t.checked = !enabled;
+      notify(err.message, true);
+    }
+    return;
   }
+
+  const card = t.closest("[data-am-key]");
+  if (!card) return;
+  const key = card.dataset.amKey;
+  const draft = state.automodDraft[key];
+  if (!draft) return;
+
+  if ("amLimit" in t.dataset) draft.limit = Number(t.value) || 5;
+  if ("amRaid" in t.dataset) draft.raid = t.checked;
+  if ("amAlert" in t.dataset) draft.alertChannel = t.value;
+  if ("amTimeout" in t.dataset) draft.timeoutMin = Math.max(0, Math.min(40320, Number(t.value) || 0));
+  if ("amExemptChannels" in t.dataset) draft.exemptChannels = Array.from(t.selectedOptions).map((o) => o.value);
+  if ("amExemptRoles" in t.dataset) draft.exemptRoles = Array.from(t.selectedOptions).map((o) => o.value);
+  await commitAutomod(key);
 });
 
-$("automodList").addEventListener("click", async (e) => {
-  const ruleId = e.target?.dataset?.automodDelete;
-  if (!ruleId) return;
+$("automodList").addEventListener("keydown", async (e) => {
+  const t = e.target;
+  if (!t?.dataset?.amAdd) return;
+  if (e.key !== "Enter" && e.key !== ",") return;
+  e.preventDefault();
   if (!state.me?.authenticated) {
-    notify("Login with Discord to change settings.", true);
+    notify(dt("msg.loginNeeded"), true);
     return;
   }
-  if (!window.confirm("Delete this AutoMod rule?")) return;
-  try {
-    await apiFetch(
-      `/api/discord/guilds/${encodeURIComponent(String(state.guildId))}/automod/${encodeURIComponent(ruleId)}`,
-      { method: "DELETE" },
-    );
-    state.automod = state.automod.filter((r) => String(r.id) !== String(ruleId));
-    renderAutomod();
-    pushRecent("AutoMod rule deleted");
-    notify("AutoMod rule deleted.");
-  } catch (err) {
-    notify(err.message, true);
+  const card = t.closest("[data-am-key]");
+  const key = card?.dataset.amKey;
+  const draft = state.automodDraft[key];
+  if (!draft) return;
+  const kind = t.dataset.amAdd === "allow" ? "allow" : "keywords";
+  const values = String(t.value || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  t.value = "";
+  let changed = false;
+  for (const value of values) {
+    const val = value.slice(0, 60);
+    if (!draft[kind].includes(val) && draft[kind].length < 1000) {
+      draft[kind].push(val);
+      changed = true;
+    }
   }
+  if (!changed) return;
+  await commitAutomod(key);
+  document.querySelector(`[data-am-add="${kind}"]`)?.focus();
 });
 
 async function loadGuilds() {
@@ -804,15 +1472,15 @@ async function loadGuilds() {
     state.guilds = [];
     state.guildId = "";
     localStorage.removeItem("devbot_guild_id");
-    guildSelect.innerHTML = `<option value="">Login with Discord to manage</option>`;
+    guildSelect.innerHTML = `<option value="">${escapeHtml(dt("server.login"))}</option>`;
     guildSelect.disabled = true;
     state.roles = [];
     state.channels = [];
-    state.settings = { auto_role_id: "", language: "en" };
+    state.settings = { auto_role_id: "", language: state.dashLang };
     state.automod = [];
     Object.values(state.pickers).forEach((p) => p.render());
     renderSettings();
-    fillAutomodForm();
+    resetAutomodDrafts();
     renderAutomod();
     return;
   }
@@ -823,13 +1491,15 @@ async function loadGuilds() {
     if (!state.guilds.length) {
       state.guildId = "";
       localStorage.removeItem("devbot_guild_id");
-      guildSelect.innerHTML = `<option value="">No servers found</option>`;
+      guildSelect.innerHTML = `<option value="">${escapeHtml(dt("server.none"))}</option>`;
       guildSelect.disabled = true;
       state.roles = [];
       state.channels = [];
-      state.settings = { auto_role_id: "", language: "en" };
+      state.settings = { auto_role_id: "", language: state.dashLang };
       Object.values(state.pickers).forEach((p) => p.render());
       renderSettings();
+      resetAutomodDrafts();
+      renderAutomod();
       return;
     }
     guildSelect.disabled = false;
@@ -843,7 +1513,7 @@ async function loadGuilds() {
     await loadGuildRolesAndChannels();
   } catch (err) {
     state.guilds = [];
-    guildSelect.innerHTML = `<option value="">Could not load servers</option>`;
+    guildSelect.innerHTML = `<option value="">${escapeHtml(dt("server.error"))}</option>`;
     guildSelect.disabled = true;
     state.roles = [];
     state.channels = [];
@@ -941,7 +1611,7 @@ function renderCommands() {
   const allMod = state.commands.filter((c) => c.category === "moderation").length;
 
   const emptyText =
-    state.commands.length === 0 ? state.commandsHint || "No commands loaded." : "No commands match your filter.";
+    state.commands.length === 0 ? state.commandsHint || dt("cmds.noCommands") : dt("cmds.noMatch");
   $("generalGrid").innerHTML = general.length ? general.map(makeCard).join("") : `<div class="empty-state">${escapeHtml(emptyText)}</div>`;
   $("modGrid").innerHTML = mod.length ? mod.map(makeCard).join("") : `<div class="empty-state">${escapeHtml(emptyText)}</div>`;
   $("countGeneral").textContent = String(allGeneral);
@@ -949,7 +1619,9 @@ function renderCommands() {
 
   const enabled = state.commands.filter((c) => c.enabled).length;
   $("statCommands").textContent = state.commands.length ? `${enabled} / ${state.commands.length}` : "—";
-  $("statCommandsSub").textContent = state.commands.length ? `${state.commands.length - enabled} disabled` : "Not loaded";
+  $("statCommandsSub").textContent = state.commands.length
+    ? dt("stat.disabledSub", { n: state.commands.length - enabled })
+    : dt("stat.notLoaded");
 }
 
 document.addEventListener("change", async (e) => {
@@ -982,7 +1654,7 @@ async function loadCommands() {
     renderCommands();
   } catch (err) {
     state.commands = [];
-    state.commandsHint = "Login with Discord to load commands.";
+    state.commandsHint = dt("cmds.loginLoad");
     renderCommands();
     if (state.me?.authenticated) notify(err.message, true);
   }
@@ -1135,6 +1807,7 @@ $("resetModalBtn").addEventListener("click", async () => {
 /* ---------- Status ---------- */
 
 function renderStatus(status) {
+  state.lastStatus = status;
   const bot = status.bot || {};
   const panel = status.panel || {};
   const online = Boolean(bot.online);
@@ -1143,14 +1816,14 @@ function renderStatus(status) {
   $("liveDot").className = `status-dot ${dotClass}`;
   $("sidebarDot").className = `status-dot ${dotClass}`;
   $("liveText").textContent = online
-    ? `Bot online · ${bot.username || ""}`
+    ? `${dt("live.online")} · ${bot.username || ""}`
     : bot.error
-      ? `Bot offline · ${bot.error}`
-      : "Bot offline";
-  $("sidebarStatusText").textContent = online ? "Bot is online" : "Bot is offline";
+      ? `${dt("live.offline")} · ${bot.error}`
+      : dt("live.offline");
+  $("sidebarStatusText").textContent = online ? dt("status.online") : dt("status.offline");
 
-  $("statBotStatus").textContent = online ? "Online" : "Offline";
-  $("statBotName").textContent = bot.username || "Not connected";
+  $("statBotStatus").textContent = online ? dt("stat.online") : dt("stat.offline");
+  $("statBotName").textContent = bot.username || dt("stat.notConnected");
   $("statLatency").textContent = online && Number.isFinite(bot.latencyMs) ? `${bot.latencyMs} ms` : "—";
   $("statGuilds").textContent = online ? String(bot.guilds ?? 0) : "—";
 
@@ -1171,7 +1844,7 @@ async function loadStatus() {
   } catch {
     state.botOnline = false;
     $("liveDot").className = "status-dot offline";
-    $("liveText").textContent = "Panel unreachable";
+    $("liveText").textContent = dt("live.unreachable");
   }
   // Check faster while the bot is offline so the page recovers on its own.
   clearTimeout(state.statusTimer);
@@ -1188,6 +1861,7 @@ $("refreshBtn").addEventListener("click", async () => {
 /* ---------- Boot ---------- */
 
 (async () => {
+  applyDashboardLanguage(state.dashLang);
   renderRecent();
   handleAuthRedirect();
   await loadMe();

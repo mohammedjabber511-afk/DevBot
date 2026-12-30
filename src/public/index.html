@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#070a12" />
   <title>DevBot — Discord Control Panel</title>
-  <link rel="stylesheet" href="/static/styles.css?v=8" />
+  <link rel="stylesheet" href="/static/styles.css?v=9" />
 </head>
 <body>
   <!-- Guest landing page: the first thing a visitor sees. -->
@@ -183,34 +183,34 @@
         <div class="brand-logo">D</div>
         <div>
           <h2>DevBot</h2>
-          <span>Control Panel</span>
+          <span data-i18n="brand.sub">Control Panel</span>
         </div>
         <button id="closeSidebarBtn" class="icon-btn mobile-only" type="button" aria-label="Close menu">✕</button>
       </div>
 
       <div class="server-box">
-        <label for="guildSelect">Server</label>
-        <select id="guildSelect"><option value="">Loading servers…</option></select>
+        <label for="guildSelect" data-i18n="server.label">Server</label>
+        <select id="guildSelect"><option value="" data-i18n="server.loading">Loading servers…</option></select>
       </div>
 
       <nav class="nav-group">
-        <div class="nav-label">Workspace</div>
+        <div class="nav-label" data-i18n="nav.workspace">Workspace</div>
         <button class="nav-btn active" data-tab="overview">
-          <span class="nav-ico">◎</span> Overview
+          <span class="nav-ico">◎</span> <span data-i18n="nav.overview">Overview</span>
         </button>
         <button class="nav-btn" data-tab="general">
-          <span class="nav-ico">⚙</span> General
+          <span class="nav-ico">⚙</span> <span data-i18n="nav.general">General</span>
         </button>
         <button class="nav-btn" data-tab="automod">
-          <span class="nav-ico">🛑</span> Auto Mod
+          <span class="nav-ico">🛑</span> <span data-i18n="nav.automod">Auto Mod</span>
           <span class="nav-count" id="countAutomod">0</span>
         </button>
         <button class="nav-btn" data-tab="general-cmds">
-          <span class="nav-ico">✦</span> General Commands
+          <span class="nav-ico">✦</span> <span data-i18n="nav.generalCommands">General Commands</span>
           <span class="nav-count" id="countGeneral">0</span>
         </button>
         <button class="nav-btn" data-tab="mod-cmds">
-          <span class="nav-ico">🛡</span> Moderation
+          <span class="nav-ico">🛡</span> <span data-i18n="nav.moderation">Moderation</span>
           <span class="nav-count" id="countMod">0</span>
         </button>
       </nav>
@@ -218,8 +218,8 @@
       <div class="sidebar-footer">
         <div class="account-box">
           <div id="accountGuest">
-            <a class="btn discord-btn" href="/auth/login">Login with Discord</a>
-            <p class="hint">See your servers and add DevBot to them.</p>
+            <a class="btn discord-btn" href="/auth/login" data-i18n="account.login">Login with Discord</a>
+            <p class="hint" data-i18n="account.loginHint">See your servers and add DevBot to them.</p>
           </div>
           <div id="accountUser" class="account-user hidden">
             <img id="accountAvatar" class="account-avatar" alt="" />
@@ -227,13 +227,13 @@
               <b id="accountName">—</b>
               <small id="accountRole">—</small>
             </div>
-            <button id="logoutBtn" class="btn ghost small" type="button">Logout</button>
+            <button id="logoutBtn" class="btn ghost small" type="button" data-i18n="account.logout">Logout</button>
           </div>
         </div>
-        <button id="guestHomeBtn" class="btn secondary small hidden" type="button">← Back to home</button>
+        <button id="guestHomeBtn" class="btn secondary small hidden" type="button" data-i18n="guest.backHome">← Back to home</button>
         <div class="sidebar-status">
           <span class="status-dot" id="sidebarDot"></span>
-          <span id="sidebarStatusText">Connecting…</span>
+          <span id="sidebarStatusText" data-i18n="status.connecting">Connecting…</span>
         </div>
       </div>
     </aside>
@@ -252,29 +252,29 @@
             <span class="status-dot" id="liveDot"></span>
             <span id="liveText">Bot offline</span>
           </div>
-          <button id="refreshBtn" class="btn secondary small" type="button">Refresh</button>
+          <button id="refreshBtn" class="btn secondary small" type="button" data-i18n="btn.refresh">Refresh</button>
         </div>
       </header>
 
       <section id="tab-overview" class="tab active">
         <div class="stats-grid">
           <div class="stat-card">
-            <span class="stat-label">Bot status</span>
+            <span class="stat-label" data-i18n="stat.botStatus">Bot status</span>
             <div class="stat-value" id="statBotStatus">—</div>
             <span class="stat-sub" id="statBotName">Not connected</span>
           </div>
           <div class="stat-card">
-            <span class="stat-label">Latency</span>
+            <span class="stat-label" data-i18n="stat.latency">Latency</span>
             <div class="stat-value" id="statLatency">—</div>
-            <span class="stat-sub">WebSocket ping</span>
+            <span class="stat-sub" data-i18n="stat.latencySub">WebSocket ping</span>
           </div>
           <div class="stat-card">
-            <span class="stat-label">Servers</span>
+            <span class="stat-label" data-i18n="stat.servers">Servers</span>
             <div class="stat-value" id="statGuilds">—</div>
-            <span class="stat-sub">Reached by the bot</span>
+            <span class="stat-sub" data-i18n="stat.serversSub">Reached by the bot</span>
           </div>
           <div class="stat-card">
-            <span class="stat-label">Commands</span>
+            <span class="stat-label" data-i18n="stat.commands">Commands</span>
             <div class="stat-value" id="statCommands">—</div>
             <span class="stat-sub" id="statCommandsSub">Enabled / total</span>
           </div>
@@ -283,22 +283,22 @@
         <div class="overview-grid">
           <div class="panel-card">
             <div class="panel-head">
-              <h3>Quick actions</h3>
+              <h3 data-i18n="overview.quick">Quick actions</h3>
             </div>
             <div class="quick-list">
               <button class="quick-item" data-open-tab="general">
                 <span class="quick-ico">⚙</span>
-                <span><b>General settings</b><small>Auto role and bot language for this server.</small></span>
+                <span><b data-i18n="quick.general">General settings</b><small data-i18n="quick.generalSub">Auto role and bot language for this server.</small></span>
                 <span class="arrow">→</span>
               </button>
               <button class="quick-item" data-open-tab="general-cmds">
                 <span class="quick-ico">✦</span>
-                <span><b>General commands</b><small>Ping, user info, banners and server info.</small></span>
+                <span><b data-i18n="quick.generalCmds">General commands</b><small data-i18n="quick.generalCmdsSub">Ping, user info, banners and server info.</small></span>
                 <span class="arrow">→</span>
               </button>
               <button class="quick-item" data-open-tab="mod-cmds">
                 <span class="quick-ico">🛡</span>
-                <span><b>Moderation commands</b><small>Ban, kick, timeout, warnings, channels and voice.</small></span>
+                <span><b data-i18n="quick.modCmds">Moderation commands</b><small data-i18n="quick.modCmdsSub">Ban, kick, timeout, warnings, channels and voice.</small></span>
                 <span class="arrow">→</span>
               </button>
             </div>
@@ -306,20 +306,20 @@
 
           <div class="panel-card">
             <div class="panel-head">
-              <h3>Recently changed</h3>
+              <h3 data-i18n="overview.recent">Recently changed</h3>
             </div>
             <div id="recentList" class="recent-list">
-              <div class="empty-state small">No changes yet in this session.</div>
+              <div class="empty-state small" data-i18n="recent.empty">No changes yet in this session.</div>
             </div>
           </div>
 
           <div class="panel-card full">
             <div class="panel-head">
-              <h3>Your Discord servers</h3>
-              <button id="syncCommandsBtn" class="btn secondary small" type="button">Sync slash commands</button>
+              <h3 data-i18n="guilds.title">Your Discord servers</h3>
+              <button id="syncCommandsBtn" class="btn secondary small" type="button" data-i18n="guilds.sync">Sync slash commands</button>
             </div>
             <div id="myGuildsList" class="guild-list">
-              <div class="empty-state small">Loading…</div>
+              <div class="empty-state small" data-i18n="guilds.loading">Loading…</div>
             </div>
           </div>
         </div>
@@ -329,136 +329,51 @@
         <div class="settings-grid">
           <div class="panel-card">
             <div class="panel-head">
-              <h3>Auto role</h3>
-              <span class="badge brand">New members</span>
+              <h3 data-i18n="general.autoRole">Auto role</h3>
+              <span class="badge brand" data-i18n="general.newMembers">New members</span>
             </div>
-            <p class="panel-desc">Give this role to every member who joins the selected server.</p>
+            <p class="panel-desc" data-i18n="general.autoRoleDesc">Give this role to every member who joins the selected server.</p>
             <div class="field">
-              <label for="autoRoleSelect">Role</label>
+              <label for="autoRoleSelect" data-i18n="general.role">Role</label>
               <select id="autoRoleSelect">
-                <option value="">No auto role</option>
+                <option value="" data-i18n="general.noAutoRole">No auto role</option>
               </select>
             </div>
-            <p class="hint">The bot needs the Manage Roles permission. Put the bot role above the selected role.</p>
+            <p class="hint" data-i18n="general.autoRoleHint">The bot needs the Manage Roles permission. Put the bot role above the selected role.</p>
             <div class="settings-actions">
-              <button id="saveAutoRoleBtn" class="btn primary small" type="button">Save auto role</button>
+              <button id="saveAutoRoleBtn" class="btn primary small" type="button" data-i18n="general.saveAutoRole">Save auto role</button>
             </div>
           </div>
 
           <div class="panel-card">
             <div class="panel-head">
-              <h3>Bot language</h3>
-              <span class="badge ok">3 languages</span>
+              <h3 data-i18n="general.language">Bot language</h3>
+              <span class="badge ok" data-i18n="general.languages3">3 languages</span>
             </div>
-            <p class="panel-desc">Choose the language the bot uses in the selected server.</p>
+            <p class="panel-desc" data-i18n="general.languageDesc">Choose the language for the bot and the dashboard in the selected server.</p>
             <div class="language-grid" id="languageGrid">
               <button class="lang-option" data-lang="en" type="button">
-                <b>English</b><small>English</small>
+                <b>English</b><small data-i18n="lang.enSub">English</small>
               </button>
               <button class="lang-option" data-lang="ar" type="button">
-                <b>العربية</b><small>Arabic</small>
+                <b>العربية</b><small data-i18n="lang.arSub">Arabic</small>
               </button>
               <button class="lang-option" data-lang="de" type="button">
-                <b>Deutsch</b><small>German</small>
+                <b>Deutsch</b><small data-i18n="lang.deSub">German</small>
               </button>
             </div>
-            <p class="hint">The change applies right away to new bot replies and messages.</p>
+            <p class="hint" data-i18n="general.langHint">The change applies right away to bot replies and to this dashboard.</p>
           </div>
         </div>
       </section>
 
       <section id="tab-automod" class="tab">
-        <div class="panel-card automod-block">
-          <div class="panel-head">
-            <h3>Discord AutoMod rules</h3>
-            <span class="badge brand" id="automodCount">0 rules</span>
-          </div>
-          <p class="panel-desc">Discord runs these rules on your server. Use them to block bad words, spam, invite links and mention spam before members see them.</p>
-          <div id="automodList" class="automod-list">
-            <div class="empty-state small">Loading…</div>
-          </div>
+        <div class="am-top">
+          <p class="panel-desc" data-i18n="am.intro">Discord AutoMod protects this server even when the bot is offline. Turn a filter on, then open it to change its settings.</p>
+          <span class="badge brand" id="automodCount">0 active</span>
         </div>
-
-        <div class="panel-card automod-block">
-          <div class="panel-head">
-            <h3>New AutoMod rule</h3>
-            <button id="automodToggleForm" class="btn secondary small" type="button">+ New rule</button>
-          </div>
-          <form id="automodForm" class="stack hidden">
-            <div class="picker-grid">
-              <div class="field">
-                <label for="automodName">Rule name</label>
-                <input id="automodName" type="text" maxlength="100" placeholder="Block bad words" autocomplete="off" />
-              </div>
-              <div class="field">
-                <label for="automodType">Filter</label>
-                <select id="automodType">
-                  <option value="1">Keyword</option>
-                  <option value="4">Keyword preset</option>
-                  <option value="5">Mention spam</option>
-                  <option value="3">Spam</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="field" data-automod-when="1">
-              <label for="automodKeywords">Keywords <span class="opt">(one per line or comma separated)</span></label>
-              <textarea id="automodKeywords" rows="3" placeholder="badword, scam, free nitro"></textarea>
-            </div>
-            <div class="field" data-automod-when="1">
-              <label for="automodRegex">Regex patterns <span class="opt">(optional, one per line)</span></label>
-              <textarea id="automodRegex" rows="2" placeholder="https?://\\S+"></textarea>
-            </div>
-            <div class="field" data-automod-when="1,4">
-              <label for="automodAllow">Allowed words <span class="opt">(optional, these never trigger)</span></label>
-              <textarea id="automodAllow" rows="2" placeholder="server name, friend"></textarea>
-            </div>
-            <div class="field" data-automod-when="4">
-              <label>Preset filters</label>
-              <div class="checks-row">
-                <label class="checkbox-row"><input type="checkbox" id="automodPreset1" checked /><span>Profanity</span></label>
-                <label class="checkbox-row"><input type="checkbox" id="automodPreset2" /><span>Sexual content</span></label>
-                <label class="checkbox-row"><input type="checkbox" id="automodPreset3" /><span>Slurs</span></label>
-              </div>
-            </div>
-            <div class="field" data-automod-when="5">
-              <div class="picker-grid">
-                <div class="field">
-                  <label for="automodMentionLimit">Mention limit</label>
-                  <input id="automodMentionLimit" type="number" min="1" max="75" value="5" />
-                </div>
-                <label class="checkbox-row"><input type="checkbox" id="automodRaid" /><span>Block mention raids</span></label>
-              </div>
-            </div>
-            <div class="field" data-automod-when="3">
-              <p class="hint">Discord blocks messages that look like spam, such as many fast messages from one member.</p>
-            </div>
-
-            <div class="picker-grid">
-              <div class="field">
-                <label for="automodAlertChannel">Alert channel <span class="opt">(optional)</span></label>
-                <select id="automodAlertChannel"><option value="">No alert channel</option></select>
-              </div>
-              <div class="field">
-                <label for="automodTimeout">Timeout member <span class="opt">(minutes, 0 = off)</span></label>
-                <input id="automodTimeout" type="number" min="0" max="40320" value="0" />
-              </div>
-            </div>
-            <div class="picker-grid">
-              <div class="field">
-                <label for="automodExemptRoles">Exempt roles <span class="opt">(Ctrl to pick more)</span></label>
-                <select id="automodExemptRoles" multiple size="4"></select>
-              </div>
-              <div class="field">
-                <label for="automodExemptChannels">Exempt channels <span class="opt">(Ctrl to pick more)</span></label>
-                <select id="automodExemptChannels" multiple size="4"></select>
-              </div>
-            </div>
-            <p class="hint">Block message is always on. Timeout needs the Moderate Members permission from Discord.</p>
-            <div class="settings-actions">
-              <button class="btn primary" id="automodCreateBtn" type="submit">Create rule</button>
-            </div>
-          </form>
+        <div id="automodList" class="am-list">
+          <div class="empty-state small" data-i18n="am.loading">Loading…</div>
         </div>
       </section>
 
@@ -466,13 +381,13 @@
         <div class="toolbar">
           <div class="search-box">
             <span>⌕</span>
-            <input id="searchInput" type="search" placeholder="Search commands…" autocomplete="off" />
+            <input id="searchInput" type="search" placeholder="Search commands…" data-i18n-ph="cmds.searchGeneral" autocomplete="off" />
           </div>
           <div class="filters" id="filterBar">
-            <button class="filter-btn active" data-filter="all" type="button">All</button>
-            <button class="filter-btn" data-filter="enabled" type="button">Enabled</button>
-            <button class="filter-btn" data-filter="disabled" type="button">Disabled</button>
-            <button class="filter-btn" data-filter="admin" type="button">Admin only</button>
+            <button class="filter-btn active" data-filter="all" type="button" data-i18n="filter.all">All</button>
+            <button class="filter-btn" data-filter="enabled" type="button" data-i18n="filter.enabled">Enabled</button>
+            <button class="filter-btn" data-filter="disabled" type="button" data-i18n="filter.disabled">Disabled</button>
+            <button class="filter-btn" data-filter="admin" type="button" data-i18n="filter.admin">Admin only</button>
           </div>
         </div>
         <div id="generalGrid" class="cmd-grid"></div>
@@ -482,13 +397,13 @@
         <div class="toolbar">
           <div class="search-box">
             <span>⌕</span>
-            <input id="searchInputMod" type="search" placeholder="Search moderation commands…" autocomplete="off" />
+            <input id="searchInputMod" type="search" placeholder="Search moderation commands…" data-i18n-ph="cmds.searchMod" autocomplete="off" />
           </div>
           <div class="filters" id="filterBarMod">
-            <button class="filter-btn active" data-filter="all" type="button">All</button>
-            <button class="filter-btn" data-filter="enabled" type="button">Enabled</button>
-            <button class="filter-btn" data-filter="disabled" type="button">Disabled</button>
-            <button class="filter-btn" data-filter="admin" type="button">Admin only</button>
+            <button class="filter-btn active" data-filter="all" type="button" data-i18n="filter.all">All</button>
+            <button class="filter-btn" data-filter="enabled" type="button" data-i18n="filter.enabled">Enabled</button>
+            <button class="filter-btn" data-filter="disabled" type="button" data-i18n="filter.disabled">Disabled</button>
+            <button class="filter-btn" data-filter="admin" type="button" data-i18n="filter.admin">Admin only</button>
           </div>
         </div>
         <div id="modGrid" class="cmd-grid"></div>
@@ -577,6 +492,6 @@
 
   <div id="toast" class="toast hidden" role="status"></div>
 
-  <script src="/static/app.js?v=8"></script>
+  <script src="/static/app.js?v=9"></script>
 </body>
 </html>
