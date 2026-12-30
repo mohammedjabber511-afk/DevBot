@@ -171,11 +171,11 @@ async function sendLog(guild, type, { title, description, fields: rows, timestam
 
 /* ---------- Audit log lookup ---------- */
 
-async function auditEntry(guild, types, targetId, { maxAgeMs = 20_000, match } = {}) {
+async function auditEntry(guild, types, targetId, { maxAgeMs = 20_000, match, limit = 8 } = {}) {
   const list = Array.isArray(types) ? types : [types];
   for (const type of list) {
     try {
-      const logs = await guild.fetchAuditLogs({ type, limit: 8 });
+      const logs = await guild.fetchAuditLogs({ type, limit });
       const now = Date.now();
       for (const entry of logs.entries.values()) {
         if (targetId !== null && targetId !== undefined && String(entry.targetId) !== String(targetId)) continue;
@@ -351,6 +351,19 @@ function serverChangeLines(oldGuild, newGuild) {
 /* ---------- Event handlers ---------- */
 
 export function attachDiscordLogs(client) {
+  // One audit log entry describes one delete action. Keep track of entries
+  // already used so two delete events never take the same entry.
+  const claimedAudit = new Map();
+  const claimAudit = (id) => {
+    if (!id) return;
+    const now = Date.now();
+    for (const [key, at] of claimedAudit) {
+      if (now - at > 60_000) claimedAudit.delete(key);
+    }
+    claimedAudit.set(id, now);
+  };
+  const isClaimed = (id) => Boolean(id) && claimedAudit.has(id);
+
   const on = (event, handler) => {
     client.on(event, async (...args) => {
       try {
@@ -538,9 +551,37 @@ export function attachDiscordLogs(client) {
   on(Events.MessageDelete, async (message) => {
     if (!message.guild) return;
     const ts = new Date();
-    const entry = await auditEntry(message.guild, AuditLogEvent.MessageDelete, message.id, {
-      match: (e) => !e.extra?.channel || e.extra.channel.id === message.channelId,
+    // Discord audit log: a MESSAGE_DELETE entry points at the message AUTHOR,
+    // not at the message ID. The channel is stored in extra.channel.
+    const knownAuthorId = message.author?.id || null;
+    const entry = await auditEntry(message.guild, AuditLogEvent.MessageDelete, null, {
+      maxAgeMs: 20_000,
+      limit: 20,
+      match: (e) => {
+        if (isClaimed(e.id)) return false;
+        if (!e.extra?.channel || e.extra.channel.id !== message.channelId) return false;
+        if (knownAuthorId) return String(e.targetId) === String(knownAuthorId);
+        return Boolean(e.targetId);
+      },
     });
+    if (entry) claimAudit(entry.id);
+
+    // The author comes from the cached message, or from the audit log entry.
+    let author = knownAuthorId ? message.author : null;
+    if (!author && entry?.targetId) {
+      author = { id: String(entry.targetId) };
+      const users = message.client?.users;
+      try {
+        if (typeof users?.fetch === "function") {
+          author = (await users.fetch(author.id).catch(() => null)) || author;
+        } else if (typeof users?.cache?.get === "function") {
+          author = users.cache.get(author.id) || author;
+        }
+      } catch {
+        // keep the ID only
+      }
+    }
+
     const attachments = [...(message.attachments?.values?.() || [])];
     const attachmentText = attachments.length
       ? attachments
@@ -550,16 +591,16 @@ export function attachDiscordLogs(client) {
       : "None";
     const contentText = message.content
       ? cut(message.content, 1020)
-      : "No text content (the message may have been an image or embed, or it was not in the bot cache).";
+      : "No text content (the message was not in the bot cache, or it had no text).";
+    const authorUnknown = knownAuthorId
+      ? "Unknown user"
+      : "Unknown user (the message was not in the bot cache, and no matching audit log entry was found).";
     await sendLog(message.guild, "message_deleted", {
       title: "🗑️ Message Deleted",
-      description: `A message${message.author ? ` by <@${message.author.id}>` : ""} was deleted in <#${message.channelId}>.`,
+      description: `A message${author ? ` by <@${author.id}>` : ""} was deleted in <#${message.channelId}>.`,
       timestamp: ts,
       fields: [
-        {
-          name: "👤 Message Author",
-          value: userBlock(message.author, { unknown: "Unknown user (the message was not in the bot cache)." }),
-        },
+        { name: "👤 Message Author", value: userBlock(author, { unknown: authorUnknown }) },
         actorField(entry, "🛡️ Deleted By"),
         { name: "💬 Message Content", value: contentText },
         { name: "📎 Attachments", value: attachmentText },

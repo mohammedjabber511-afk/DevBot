@@ -727,13 +727,14 @@ try {
       channels: { cache: new Map([[channel.id, channel]]), fetch: async () => channel },
       fetchAuditLogs: async () => ({ entries: auditEntries }),
     };
-    const audit = (entry) =>
-      new Map([[`e-${entry.targetId}`, { createdTimestamp: Date.now(), ...entry }]]);
+    const audit = (entry, id = `e-${entry.targetId}`) =>
+      new Map([[id, { id, createdTimestamp: Date.now(), ...entry }]]);
 
     updateLogConfig(testGuildId, "message_deleted", { enabled: true, channel_id: channel.id, color: "#5865F2" });
     const msgChannel = { id: "333333333333333333", name: "general", guild };
+    // Discord MESSAGE_DELETE audit entries point at the message author, not at the message ID.
     auditEntries = audit({
-      targetId: "msg-1",
+      targetId: "111",
       executor: { id: "999", tag: "mod#1", username: "mod" },
       reason: "Spam",
       extra: { channel: { id: msgChannel.id } },
@@ -762,14 +763,54 @@ try {
     assert.match(byName["🕒 Time"], /<t:\d+:F>/);
     assert.equal(sent[0].allowedMentions.parse.length, 0);
 
+    // Uncached message: the author comes from the audit log entry.
+    auditEntries = audit(
+      {
+        targetId: "777",
+        executor: { id: "999", tag: "mod#1", username: "mod" },
+        extra: { channel: { id: msgChannel.id } },
+      },
+      "e-uncached",
+    );
+    await handlers.get(Events.MessageDelete)({
+      guild,
+      id: "msg-2",
+      channelId: msgChannel.id,
+      channel: msgChannel,
+      author: null,
+      content: "",
+      attachments: new Map(),
+      client: { users: { fetch: async () => ({ id: "777", tag: "sara#3", username: "sara" }) } },
+    });
+    assert.equal(sent.length, 2);
+    const uncached = Object.fromEntries(sent[1].embeds[0].toJSON().fields.map((f) => [f.name, f.value]));
+    assert.match(uncached["👤 Message Author"], /<@777>[\s\S]*sara#3[\s\S]*`777`/);
+    assert.match(uncached["🛡️ Deleted By"], /<@999>[\s\S]*mod#1[\s\S]*`999`/);
+    assert.match(uncached["🆔 Message ID"], /`msg-2`/);
+
+    // Deleted message in another channel: the entry above must not be reused.
+    await handlers.get(Events.MessageDelete)({
+      guild,
+      id: "msg-3",
+      channelId: "444444444444444444",
+      channel: { id: "444444444444444444", name: "other", guild },
+      author: null,
+      content: "",
+      attachments: new Map(),
+    });
+    assert.equal(sent.length, 3);
+    const noEntry = Object.fromEntries(sent[2].embeds[0].toJSON().fields.map((f) => [f.name, f.value]));
+    assert.match(noEntry["👤 Message Author"], /Unknown user/);
+    assert.match(noEntry["🛡️ Deleted By"], /Not available/);
+
     updateLogConfig(testGuildId, "member_banned", { enabled: true, channel_id: channel.id, color: "#ef4444" });
     auditEntries = new Map();
     await handlers.get(Events.GuildBanAdd)({
       guild,
       user: { id: "555", tag: "bad#1", username: "bad" },
     });
-    assert.equal(sent.length, 2);
-    const banEmbed = sent[1].embeds[0].toJSON();
+    assert.equal(sent.length, 4);
+    const banEmbed = sent[3].embeds[0].toJSON();
     const banFields = Object.fromEntries(banEmbed.fields.map((f) => [f.name, f.value]));
     assert.match(banFields["🎯 Target Member"], /<@555>[\s\S]*bad#1[\s\S]*`555`/);
     assert.match(banFields["🛡️ Performed by"], /Not available/);
