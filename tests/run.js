@@ -21,7 +21,20 @@ const { parseOptions } = await import("../src/bot/prefix.js");
 const { generalCommands } = await import("../src/bot/commands/general.js");
 const { moderationCommands } = await import("../src/bot/commands/moderation.js");
 const { createApp } = await import("../src/server/app.js");
-const { COMMAND_CONFIG_PATH, GUILD_SETTINGS_PATH, LOG_CONFIG_PATH, STATUS_PATH } = await import("../src/config.js");
+const { COMMAND_CONFIG_PATH, GUILD_SETTINGS_PATH, LOG_CONFIG_PATH, STATUS_PATH, TICKET_CONFIG_PATH } = await import("../src/config.js");
+const {
+  TICKET_ACTIONS,
+  loadTicketConfig,
+  saveTicketConfig,
+  mutateTicketConfig,
+  validateTicketCategoryInput,
+  validateTicketSettingsInput,
+  normalizeTicketPermissions,
+  normalizeTicketCategory,
+} = await import("../src/lib/ticketConfig.js");
+const { buildPanelPayload, panelSummary } = await import("../src/lib/ticketPanel.js");
+const { normalizeWorkingHours, workingHoursState, parseTime } = await import("../src/lib/workingHours.js");
+const { isTicketAdmin, canTicketAction, ticketWelcomePayload } = await import("../src/bot/tickets.js");
 const {
   writeBotStatus,
   readBotStatus,
@@ -46,7 +59,7 @@ const {
   actorBlock,
   NOT_AVAILABLE,
 } = await import("../src/bot/discordLogs.js");
-const { Events } = await import("discord.js");
+const { Events, PermissionFlagsBits } = await import("discord.js");
 const initSqlJs = await import("sql.js");
 
 const results = [];
@@ -286,6 +299,7 @@ console.log("\nDashboard API");
 const backupConfig = fs.existsSync(COMMAND_CONFIG_PATH) ? fs.readFileSync(COMMAND_CONFIG_PATH) : null;
 const backupGuildSettings = fs.existsSync(GUILD_SETTINGS_PATH) ? fs.readFileSync(GUILD_SETTINGS_PATH) : null;
 const backupLogConfig = fs.existsSync(LOG_CONFIG_PATH) ? fs.readFileSync(LOG_CONFIG_PATH) : null;
+const backupTicketConfig = fs.existsSync(TICKET_CONFIG_PATH) ? fs.readFileSync(TICKET_CONFIG_PATH) : null;
 const testGuildId = "987654321098765432";
 const app = createApp();
 const server = http.createServer(app);
@@ -672,8 +686,8 @@ try {
     const statusRes = await fetch(`${base}/api/status`);
     assert.equal(statusRes.headers.get("cache-control"), "no-store");
     const html = await page.text();
-    assert.match(html, /app\.js\?v=12/);
-    assert.match(html, /styles\.css\?v=12/);
+    assert.match(html, /app\.js\?v=13/);
+    assert.match(html, /styles\.css\?v=13/);
     assert.match(html, /DevBot/);
     assert.match(html, /id="landing"/);
     assert.match(html, /id="tab-general"/);
@@ -683,9 +697,15 @@ try {
     assert.match(html, /data-tab="logs"/);
     assert.match(html, /id="tab-logs"/);
     assert.match(html, /id="logsGroups"/);
+    assert.match(html, /data-tab="tickets"/);
+    assert.match(html, /id="tab-tickets"/);
+    assert.match(html, /id="ticketsBody"/);
     const js = await fetch(`${base}/static/app.js`);
     assert.equal(js.status, 200);
     const jsText = await js.text();
+    assert.match(jsText, /function renderTickets/);
+    assert.match(jsText, /async function publishTicketPanel/);
+    assert.ok(!/type="file"/.test(jsText.match(/\/\* ---------- Tickets ---------- \*\/[\s\S]*?\/\* ---------- Status/)?.[0] || ""));
     assert.match(jsText, /function renderLogs/);
     assert.match(jsText, /function saveLogCard/);
     assert.match(jsText, /type="color"/);
@@ -852,6 +872,237 @@ try {
     }
   });
 
+  await test("ticket config normalizes, saves and reloads per server", async () => {
+    const defaults = normalizeTicketPermissions(null);
+    assert.equal(defaults.admin.claim, true);
+    assert.equal(defaults.admin.copy, false);
+    assert.equal(defaults.user.close, true);
+    assert.equal(defaults.user.claim, false);
+    assert.deepEqual(Object.keys(defaults.admin), TICKET_ACTIONS);
+
+    const gid = "987654321098765411";
+    const cat = normalizeTicketCategory({ name: "Support", channel_id: "123456789012345678", admin_roles: ["11", "22", "bad"], display_type: "select", embed_color: "ABCDEF" });
+    assert.match(cat.id, /^c_[a-f0-9]+$/);
+    assert.deepEqual(cat.admin_roles, ["11", "22"]);
+    assert.equal(cat.embed_color, "#abcdef");
+    assert.equal(cat.display_type, "select");
+
+    mutateTicketConfig(gid, (cfg) => {
+      cfg.categories = [cat];
+      cfg.tickets = {};
+      cfg.settings.close_on_leave = true;
+      cfg.settings.working_hours = normalizeWorkingHours({ enabled: true, start: "9:00", end: "17:30", timezone: "Africa/Cairo" });
+      cfg.tickets["555555555555555555"] = { category_id: cat.id, owner_id: "99", claimed_by: "", opened_at: new Date().toISOString() };
+    });
+    const reloaded = loadTicketConfig(gid);
+    assert.equal(reloaded.categories.length, 1);
+    assert.equal(reloaded.categories[0].name, "Support");
+    assert.equal(reloaded.settings.close_on_leave, true);
+    assert.equal(reloaded.settings.working_hours.start, "09:00");
+    assert.equal(reloaded.settings.working_hours.end, "17:30");
+    assert.equal(reloaded.settings.working_hours.timezone, "Africa/Cairo");
+    assert.equal(reloaded.tickets["555555555555555555"].owner_id, "99");
+    assert.equal(loadTicketConfig("987654321098765412").categories.length, 0);
+    const onDisk = JSON.parse(fs.readFileSync(TICKET_CONFIG_PATH, "utf8"));
+    assert.equal(onDisk.guilds[gid].categories[0].id, cat.id);
+
+    // Invalid working hours and settings are rejected, not silently replaced.
+    assert.ok(validateTicketSettingsInput({ working_hours: { enabled: true, start: "25:99", end: "10:00", timezone: "UTC" } }).error);
+    assert.ok(validateTicketSettingsInput({ working_hours: { enabled: true, start: "09:00", end: "10:00", timezone: "Not/AZone" } }).error);
+    assert.ok(validateTicketSettingsInput({ permissions: "nope" }).error);
+    assert.ok(validateTicketCategoryInput({ name: "" }).error);
+    assert.ok(validateTicketCategoryInput({ name: "X", embed_color: "blue" }).error);
+    assert.ok(validateTicketCategoryInput({ name: "X", display_type: "video" }).error);
+    assert.equal(validateTicketCategoryInput({ name: "Billing" }).value.name, "Billing");
+  });
+
+  await test("working hours block tickets outside the selected window", () => {
+    assert.equal(parseTime("09:30"), 570);
+    assert.equal(parseTime("24:00"), null);
+    assert.equal(workingHoursState({ enabled: false }).open, true);
+    const daytime = { enabled: true, start: "09:00", end: "17:00", timezone: "UTC" };
+    assert.equal(workingHoursState(daytime, new Date("2026-01-01T10:00:00Z")).open, true);
+    const evening = workingHoursState(daytime, new Date("2026-01-01T18:00:00Z"));
+    assert.equal(evening.open, false);
+    assert.equal(evening.nextOpenAt.toISOString(), "2026-01-02T09:00:00.000Z");
+    const overnight = { enabled: true, start: "22:00", end: "06:00", timezone: "UTC" };
+    assert.equal(workingHoursState(overnight, new Date("2026-01-01T23:30:00Z")).open, true);
+    const midday = workingHoursState(overnight, new Date("2026-01-01T12:00:00Z"));
+    assert.equal(midday.open, false);
+    assert.equal(midday.nextOpenAt.toISOString(), "2026-01-01T22:00:00.000Z");
+  });
+
+  await test("ticket panel builder and welcome message use buttons or a select menu", () => {
+    const cfg = loadTicketConfig("");
+    const button = normalizeTicketCategory({ name: "General", display_type: "button", emoji: "🎫", embed_color: "#ff0000" });
+    const select = normalizeTicketCategory({ name: "Billing", display_type: "select", description: "Payments", channel_id: "123" });
+    cfg.categories = [button, select];
+    cfg.settings.panel_message = "Need help? Open a ticket.";
+    const built = buildPanelPayload(cfg, [button.id, select.id]);
+    assert.equal(built.useEmbed, true);
+    assert.equal(built.payload.components.length, 2);
+    const rowButton = built.payload.components[0].components[0];
+    assert.equal(rowButton.type, 2);
+    assert.equal(rowButton.custom_id, `ticket:open:${button.id}`);
+    assert.equal(rowButton.emoji.name, "🎫");
+    const rowSelect = built.payload.components[1].components[0];
+    assert.equal(rowSelect.type, 3);
+    assert.equal(rowSelect.custom_id, "ticket:select");
+    assert.equal(rowSelect.options[0].value, select.id);
+    assert.equal(rowSelect.options[0].description, "Payments");
+    assert.equal(built.payload.embeds[0].color, 0xff0000);
+    assert.equal(built.payload.embeds[0].description, "Need help? Open a ticket.");
+    assert.deepEqual(built.payload.allowed_mentions, { parse: [] });
+    assert.equal(panelSummary(cfg, "1").posted, false);
+
+    // With embed off the panel is a plain message.
+    cfg.settings.use_embed = false;
+    const plain = buildPanelPayload(cfg, [button.id]);
+    assert.equal(plain.useEmbed, false);
+    assert.equal(plain.payload.content, "Need help? Open a ticket.");
+    assert.equal(plain.payload.embeds, undefined);
+
+    // Ticket welcome message shows only the actions enabled for admins or users.
+    const perms = normalizeTicketPermissions({ admin: { claim: true, close: false, delete: false, add_users: false, copy: false, reminder: false }, user: { close: true, copy: true } });
+    const welcome = ticketWelcomePayload(button, perms, "42", new Date("2026-01-01T00:00:00Z"));
+    const ids = welcome.components.flatMap((row) => row.toJSON().components.map((c) => c.custom_id));
+    assert.deepEqual(ids, ["ticket:claim", "ticket:copy", "ticket:close"]);
+    assert.equal(welcome.embeds[0].toJSON().color, 0xff0000);
+  });
+
+  await test("ticket permissions are enforced for admins and users", () => {
+    const category = { admin_roles: ["role-mod"] };
+    const perms = normalizeTicketPermissions({ admin: { claim: true, delete: false }, user: { claim: false, close: true } });
+    const guild = { ownerId: "owner" };
+    const owner = { id: "owner", roles: { cache: new Map() } };
+    const admin = { id: "a1", roles: { cache: new Map() } };
+    const mod = { id: "m1", roles: { cache: new Map([["role-mod", {}]]) } };
+    const member = { id: "u1", roles: { cache: new Map() } };
+    const adminPerms = { has: (bit) => bit === PermissionFlagsBits.Administrator };
+    assert.equal(isTicketAdmin(category, owner, guild), true);
+    assert.equal(isTicketAdmin(category, admin, guild, adminPerms), true);
+    assert.equal(isTicketAdmin(category, mod, guild), true);
+    assert.equal(isTicketAdmin(category, member, guild), false);
+
+    const ticket = { owner_id: "u1", claimed_by: "" };
+    const check = (who, action, extra = {}) => canTicketAction({ ticket, category, permissions: perms, member: who, guild, action, ...extra });
+    assert.equal(check(mod, "claim"), true);
+    assert.equal(check(mod, "delete"), false);
+    assert.equal(check(member, "close"), true);
+    assert.equal(check(member, "claim"), false);
+    assert.equal(check(admin, "delete", { memberPermissions: adminPerms }), false);
+  });
+
+  await test("ticket routes save settings, categories and panel with real guards", async () => {
+    const url = `${base}/api/guilds/${testGuildId}/tickets`;
+    const headers = { "Content-Type": "application/json" };
+    const keyHeaders = { ...headers, "X-Panel-Key": key };
+
+    const list = await fetch(url);
+    assert.equal(list.status, 200);
+    const initial = await list.json();
+    assert.equal(initial.categories.length, 0);
+    assert.deepEqual(initial.actions, TICKET_ACTIONS);
+    assert.equal(initial.settings.close_on_leave, false);
+    assert.equal((await fetch(`${base}/api/guilds/bad/tickets`)).status, 400);
+
+    const noAuth = await fetch(`${url}/settings`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ close_on_leave: true }),
+    });
+    assert.equal(noAuth.status, 401);
+
+    const badHours = await fetch(`${url}/settings`, {
+      method: "PUT",
+      headers: keyHeaders,
+      body: JSON.stringify({ working_hours: { enabled: true, start: "25:00", end: "10:00", timezone: "UTC" } }),
+    });
+    assert.equal(badHours.status, 400);
+
+    const settingsSaved = await fetch(`${url}/settings`, {
+      method: "PUT",
+      headers: keyHeaders,
+      body: JSON.stringify({
+        close_on_leave: true,
+        panel_message: "Open a ticket below.",
+        working_hours: { enabled: true, start: "09:00", end: "17:00", timezone: "Africa/Cairo" },
+        permissions: { admin: { claim: true, close: true, delete: true, add_users: true, copy: false, reminder: true }, user: { close: true, copy: false } },
+      }),
+    });
+    assert.equal(settingsSaved.status, 200);
+    const savedBody = await settingsSaved.json();
+    assert.equal(savedBody.settings.close_on_leave, true);
+    assert.equal(savedBody.settings.panel_message, "Open a ticket below.");
+    assert.equal(savedBody.settings.working_hours.timezone, "Africa/Cairo");
+    assert.equal(savedBody.permissions.admin.reminder, true);
+    assert.equal(savedBody.permissions.user.close, true);
+    assert.equal(savedBody.permissions.user.claim, false);
+
+    const noAuthCat = await fetch(`${url}/categories`, { method: "POST", headers, body: JSON.stringify({ name: "Support" }) });
+    assert.equal(noAuthCat.status, 401);
+    const badCat = await fetch(`${url}/categories`, { method: "POST", headers: keyHeaders, body: JSON.stringify({ name: "" }) });
+    assert.equal(badCat.status, 400);
+    const created = await fetch(`${url}/categories`, {
+      method: "POST",
+      headers: keyHeaders,
+      body: JSON.stringify({ name: "General Support", channel_id: "123456789012345678", display_type: "button", emoji: "🎫" }),
+    });
+    assert.equal(created.status, 201);
+    const createdBody = await created.json();
+    const catId = createdBody.category.id;
+    assert.match(catId, /^c_[a-f0-9]+$/);
+    assert.equal(createdBody.categories.length, 1);
+
+    const badUpdate = await fetch(`${url}/categories/${catId}`, {
+      method: "PUT",
+      headers: keyHeaders,
+      body: JSON.stringify({ embed_color: "nope" }),
+    });
+    assert.equal(badUpdate.status, 400);
+    assert.equal((await fetch(`${url}/categories/c_missing`, { method: "PUT", headers: keyHeaders, body: JSON.stringify({ name: "X" }) })).status, 404);
+    const updated = await fetch(`${url}/categories/${catId}`, {
+      method: "PUT",
+      headers: keyHeaders,
+      body: JSON.stringify({ name: "Billing", display_type: "select", admin_roles: ["10", "20"], description: "Payments", log_channel_id: "222", embed_enabled: false, embed_color: "12ab34" }),
+    });
+    assert.equal(updated.status, 200);
+    const updatedCat = (await updated.json()).categories[0];
+    assert.equal(updatedCat.name, "Billing");
+    assert.equal(updatedCat.display_type, "select");
+    assert.deepEqual(updatedCat.admin_roles, ["10", "20"]);
+    assert.equal(updatedCat.embed_color, "#12ab34");
+    assert.equal(updatedCat.embed_enabled, false);
+
+    // Persisted on disk and isolated per server.
+    const disk = JSON.parse(fs.readFileSync(TICKET_CONFIG_PATH, "utf8"));
+    assert.equal(disk.guilds[testGuildId].categories[0].name, "Billing");
+    assert.equal(disk.guilds[testGuildId].settings.close_on_leave, true);
+    const other = await (await fetch(`${base}/api/guilds/444444444444444444/tickets`)).json();
+    assert.equal(other.categories.length, 0);
+    assert.equal(other.settings.close_on_leave, false);
+
+    // Publishing the panel validates input and needs Discord; with no bot token it fails clearly.
+    const noChannel = await fetch(`${url}/panel`, { method: "POST", headers: keyHeaders, body: JSON.stringify({ category_ids: [catId] }) });
+    assert.equal(noChannel.status, 400);
+    const noCats = await fetch(`${url}/panel`, { method: "POST", headers: keyHeaders, body: JSON.stringify({ channel_id: "55", category_ids: [] }) });
+    assert.equal(noCats.status, 400);
+    const noAuthPanel = await fetch(`${url}/panel`, { method: "POST", headers, body: JSON.stringify({ channel_id: "55", category_ids: [catId] }) });
+    assert.equal(noAuthPanel.status, 401);
+    const discordDown = await fetch(`${url}/panel`, {
+      method: "POST",
+      headers: keyHeaders,
+      body: JSON.stringify({ channel_id: "123456789012345678", category_ids: [catId], panel_message: "Open a ticket" }),
+    });
+    assert.equal(discordDown.status, 500);
+    assert.equal(JSON.parse(fs.readFileSync(TICKET_CONFIG_PATH, "utf8")).guilds[testGuildId].settings.panel.message_id, "");
+
+    const deleted = await fetch(`${url}/categories/${catId}`, { method: "DELETE", headers: keyHeaders });
+    assert.equal(deleted.status, 200);
+    assert.equal((await deleted.json()).categories.length, 0);
+    assert.equal((await fetch(`${url}/categories/${catId}`, { method: "DELETE", headers: keyHeaders })).status, 404);
+  });
+
   await test("unknown API route returns JSON 404", async () => {
     const r = await fetch(`${base}/api/nope`, { headers: { "X-Panel-Key": key } });
     assert.equal(r.status, 404);
@@ -860,6 +1111,14 @@ try {
 } finally {
   server.close();
   if (backupConfig) fs.writeFileSync(COMMAND_CONFIG_PATH, backupConfig);
+  if (fs.existsSync(TICKET_CONFIG_PATH)) {
+    const cleaned = JSON.parse(fs.readFileSync(TICKET_CONFIG_PATH, "utf8"));
+    if (cleaned.guilds) {
+      for (const id of [testGuildId, "444444444444444444", "555555555555555555", "987654321098765411"]) delete cleaned.guilds[id];
+      fs.writeFileSync(TICKET_CONFIG_PATH, JSON.stringify(cleaned, null, 2));
+    }
+  }
+  if (backupTicketConfig) fs.writeFileSync(TICKET_CONFIG_PATH, backupTicketConfig);
   if (backupLogConfig) {
     fs.writeFileSync(LOG_CONFIG_PATH, backupLogConfig);
   } else if (fs.existsSync(LOG_CONFIG_PATH)) {

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#070a12" />
   <title>DevBot — Discord Control Panel</title>
-  <link rel="stylesheet" href="/static/styles.css?v=12" />
+  <link rel="stylesheet" href="/static/styles.css?v=13" />
 </head>
 <body>
   <!-- Guest landing page: the first thing a visitor sees. -->
@@ -217,6 +217,10 @@
           <span class="nav-ico">◈</span> <span data-i18n="nav.logs">Discord Logs</span>
           <span class="nav-count" id="countLogs">0</span>
         </button>
+        <button class="nav-btn" data-tab="tickets">
+          <span class="nav-ico">🎫</span> <span data-i18n="nav.tickets">Tickets</span>
+          <span class="nav-count" id="countTickets">0</span>
+        </button>
       </nav>
 
       <div class="sidebar-footer">
@@ -425,6 +429,23 @@
         </div>
       </section>
 
+      <section id="tab-tickets" class="tab">
+        <div class="logs-hero">
+          <div class="logs-hero-copy">
+            <span class="logs-kicker" data-i18n="tickets.kicker">Support desk</span>
+            <p class="panel-desc" data-i18n="tickets.intro">Create ticket categories, choose who can manage them, publish a free panel in a channel, and let members open private ticket channels.</p>
+          </div>
+          <div class="logs-summary">
+            <span class="badge brand" id="ticketsCategoryCount">0</span>
+            <span class="badge" id="ticketsOpenCount">0</span>
+            <span class="badge" id="ticketsReadOnly"></span>
+          </div>
+        </div>
+        <div id="ticketsBody" class="ticket-stack">
+          <div class="empty-state small" data-i18n="tickets.loading">Loading ticket settings…</div>
+        </div>
+      </section>
+
       <section id="tab-mod-cmds" class="tab">
         <div class="toolbar">
           <div class="search-box">
@@ -524,6 +545,6 @@
 
   <div id="toast" class="toast hidden" role="status"></div>
 
-  <script src="/static/app.js?v=12"></script>
+  <script src="/static/app.js?v=13"></script>
 </body>
 </html>

@@ -6,6 +6,22 @@ import { loadCommandConfig, saveCommandConfig, normalizeCommandConfig } from "..
 import { getGuildSettings, updateGuildSettings, normalizeGuildSettings } from "../lib/guildSettings.js";
 import { LOG_EVENTS, isLogType, loadLogConfig, normalizeLogColor, updateLogConfig } from "../lib/logConfig.js";
 import { LANGUAGES } from "../lib/i18n.js";
+import {
+  MAX_TICKET_CATEGORIES,
+  TICKET_ACTIONS,
+  loadTicketConfig,
+  mutateTicketConfig,
+  normalizeTicketCategory,
+  validateTicketCategoryInput,
+  validateTicketSettingsInput,
+} from "../lib/ticketConfig.js";
+import {
+  MAX_PANEL_BUTTONS,
+  MAX_PANEL_SELECT_OPTIONS,
+  buildPanelPayload,
+  panelCategories,
+  panelSummary,
+} from "../lib/ticketPanel.js";
 import { DEFAULT_COMMANDS, CONFIG_KEYS } from "../lib/commandCatalog.js";
 import { readBotStatus } from "../lib/status.js";
 import { logger } from "../lib/logger.js";
@@ -434,6 +450,161 @@ export function createApp() {
     }
   });
 
+  function ticketResponse(guildId) {
+    const cfg = loadTicketConfig(guildId);
+    return { guildId, ...cfg, actions: TICKET_ACTIONS, panelSummary: panelSummary(cfg, guildId) };
+  }
+
+  app.get("/api/guilds/:guildId/tickets", requireRead, (req, res) => {
+    const guildId = String(req.params.guildId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    return res.json(ticketResponse(guildId));
+  });
+
+  app.put("/api/guilds/:guildId/tickets/settings", requireWrite, (req, res) => {
+    const guildId = String(req.params.guildId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    const { value, error } = validateTicketSettingsInput(req.body);
+    if (error) return res.status(400).json({ detail: error });
+    try {
+      mutateTicketConfig(guildId, (cfg) => {
+        if (value.permissions) cfg.permissions = value.permissions;
+        if (value.settings) Object.assign(cfg.settings, value.settings);
+      });
+      return res.json(ticketResponse(guildId));
+    } catch (err) {
+      logger.error("Saving ticket settings failed:", err);
+      return res.status(500).json({ detail: err.message || "Could not save ticket settings." });
+    }
+  });
+
+  app.post("/api/guilds/:guildId/tickets/categories", requireWrite, (req, res) => {
+    const guildId = String(req.params.guildId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    const { value, error } = validateTicketCategoryInput(req.body, { partial: false });
+    if (error) return res.status(400).json({ detail: error });
+    const current = loadTicketConfig(guildId);
+    if (current.categories.length >= MAX_TICKET_CATEGORIES) {
+      return res.status(400).json({ detail: `You can add up to ${MAX_TICKET_CATEGORIES} ticket categories.` });
+    }
+    try {
+      const category = normalizeTicketCategory(value, { keepId: false });
+      mutateTicketConfig(guildId, (cfg) => {
+        cfg.categories.push(category);
+      });
+      return res.status(201).json({ category, ...ticketResponse(guildId) });
+    } catch (err) {
+      logger.error("Saving ticket category failed:", err);
+      return res.status(500).json({ detail: err.message || "Could not save the ticket category." });
+    }
+  });
+
+  app.put("/api/guilds/:guildId/tickets/categories/:categoryId", requireWrite, (req, res) => {
+    const guildId = String(req.params.guildId);
+    const categoryId = String(req.params.categoryId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    const { value, error } = validateTicketCategoryInput(req.body, { partial: true });
+    if (error) return res.status(400).json({ detail: error });
+    const current = loadTicketConfig(guildId);
+    if (!current.categories.some((c) => c.id === categoryId)) {
+      return res.status(404).json({ detail: "Ticket category not found." });
+    }
+    try {
+      mutateTicketConfig(guildId, (cfg) => {
+        const idx = cfg.categories.findIndex((c) => c.id === categoryId);
+        cfg.categories[idx] = normalizeTicketCategory({ ...cfg.categories[idx], ...value });
+      });
+      return res.json(ticketResponse(guildId));
+    } catch (err) {
+      logger.error("Saving ticket category failed:", err);
+      return res.status(500).json({ detail: err.message || "Could not save the ticket category." });
+    }
+  });
+
+  app.delete("/api/guilds/:guildId/tickets/categories/:categoryId", requireWrite, (req, res) => {
+    const guildId = String(req.params.guildId);
+    const categoryId = String(req.params.categoryId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    const current = loadTicketConfig(guildId);
+    if (!current.categories.some((c) => c.id === categoryId)) {
+      return res.status(404).json({ detail: "Ticket category not found." });
+    }
+    try {
+      mutateTicketConfig(guildId, (cfg) => {
+        cfg.categories = cfg.categories.filter((c) => c.id !== categoryId);
+      });
+      return res.json(ticketResponse(guildId));
+    } catch (err) {
+      logger.error("Deleting ticket category failed:", err);
+      return res.status(500).json({ detail: err.message || "Could not delete the ticket category." });
+    }
+  });
+
+  app.post(
+    "/api/guilds/:guildId/tickets/panel",
+    requireWrite,
+    handleDiscord(async (req, res) => {
+      const guildId = String(req.params.guildId);
+      if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+      const body = req.body && typeof req.body === "object" ? req.body : {};
+      const channelId = String(body.channel_id ?? "").trim();
+      if (!/^\d{1,25}$/.test(channelId)) {
+        return res.status(400).json({ detail: "Select a channel for the ticket panel." });
+      }
+
+      // Validate the text fields with the same rules as the settings save.
+      const patch = {};
+      for (const key of ["panel_message", "use_embed", "panel_color"]) {
+        if (Object.prototype.hasOwnProperty.call(body, key)) patch[key] = body[key];
+      }
+      const { value, error } = validateTicketSettingsInput(patch);
+      if (error) return res.status(400).json({ detail: error });
+
+      const cfg = loadTicketConfig(guildId);
+      if (value.settings) Object.assign(cfg.settings, value.settings);
+
+      const wanted = Array.isArray(body.category_ids) ? body.category_ids.map(String) : cfg.settings.panel.category_ids;
+      const known = wanted.filter((id) => cfg.categories.some((c) => c.id === id));
+      if (!known.length) {
+        return res.status(400).json({ detail: "Pick at least one ticket category for the panel." });
+      }
+      const cats = panelCategories(cfg, known);
+      const buttonCount = cats.filter((c) => c.display_type === "button").length;
+      const selectCount = cats.filter((c) => c.display_type === "select").length;
+      if (buttonCount > MAX_PANEL_BUTTONS) {
+        return res.status(400).json({ detail: `A ticket panel shows up to ${MAX_PANEL_BUTTONS} button categories. Switch more categories to the select menu.` });
+      }
+      if (selectCount > MAX_PANEL_SELECT_OPTIONS) {
+        return res.status(400).json({ detail: `A select menu shows up to ${MAX_PANEL_SELECT_OPTIONS} categories. Pick fewer categories.` });
+      }
+
+      const { payload } = buildPanelPayload(cfg, known);
+      const previous = { ...cfg.settings.panel };
+      const posted = await discordPost(`/channels/${channelId}/messages`, payload);
+      const messageId = String(posted?.id ?? "");
+      if (!/^\d{1,25}$/.test(messageId)) {
+        return res.status(502).json({ detail: "Discord did not return the panel message. Check that the bot can send messages in that channel." });
+      }
+
+      const saved = mutateTicketConfig(guildId, (next) => {
+        if (value.settings) Object.assign(next.settings, value.settings);
+        next.settings.panel = { channel_id: channelId, message_id: messageId, category_ids: known };
+      });
+
+      // Remove the previous panel message so the server does not show two panels.
+      if (previous.message_id && previous.channel_id && previous.message_id !== messageId) {
+        try {
+          await discordDelete(`/channels/${previous.channel_id}/messages/${previous.message_id}`);
+        } catch (err) {
+          logger.warn("Could not delete the old ticket panel message:", err.message);
+        }
+      }
+
+      logger.info(`Ticket panel published in guild ${guildId} (channel ${channelId}).`);
+      return res.json({ guildId, ...saved, actions: TICKET_ACTIONS, panelSummary: panelSummary(saved, guildId) });
+    }),
+  );
+
   app.get(
     "/api/discord/guilds/:guildId/automod",
     requireRead,
@@ -607,7 +778,7 @@ export function createApp() {
       const guildId = String(req.params.guildId);
       if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid guild ID." });
       const channels = await discordGet(`/guilds/${guildId}/channels`);
-      const allowed = new Set([0, 2, 5, 15]);
+      const allowed = new Set([0, 2, 4, 5, 15]);
       const filtered = (Array.isArray(channels) ? channels : [])
         .filter((c) => allowed.has(c.type))
         .map((c) => ({ id: String(c.id), name: c.name, type: c.type ?? 0, position: c.position ?? 0 }))

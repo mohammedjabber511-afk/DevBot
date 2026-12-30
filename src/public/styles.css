@@ -702,3 +702,23 @@ select[multiple]:disabled, input:disabled, textarea:disabled { opacity: 0.5; cur
   .logs-grid { grid-template-columns: 1fr; }
   .logs-toolbar .search-box { max-width: none; }
 }
+
+/* ---------- Tickets ---------- */
+.ticket-stack { display: flex; flex-direction: column; gap: 14px; }
+.ticket-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+.ticket-check-list { display: flex; flex-direction: column; gap: 8px; background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; }
+.ticket-check .badge { margin-left: auto; }
+.ticket-hours { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 12px; }
+.ticket-hours.hidden { display: none; }
+.ticket-multi { min-height: 86px; padding: 4px; }
+.perm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.perm-col { display: flex; flex-direction: column; gap: 8px; }
+.perm-col h4 { margin: 0 0 2px; font-size: 13.5px; }
+.ticket-add-row { display: grid; grid-template-columns: 1.2fr 1fr 1fr auto; gap: 10px; align-items: end; background: var(--panel-2); border: 1px dashed var(--border); border-radius: var(--radius-sm); padding: 12px; margin-bottom: 12px; }
+.ticket-cats { display: flex; flex-direction: column; gap: 12px; }
+.ticket-cat { background: rgba(15, 22, 40, 0.75); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; }
+.ticket-cat-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+.ticket-cat-head b { font-size: 14px; }
+@media (max-width: 900px) {
+  .ticket-grid-2, .perm-grid, .ticket-add-row, .ticket-hours { grid-template-columns: 1fr; }
+}

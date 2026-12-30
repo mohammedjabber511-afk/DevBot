@@ -22,6 +22,7 @@ const state = {
   logDrafts: {},
   logSearch: "",
   logFilter: "all",
+  tickets: emptyTickets(),
   dashLang: localStorage.getItem("devbot_dash_lang") || "en",
   tab: "overview",
   lastStatus: null,
@@ -39,6 +40,7 @@ const TAB_META = {
   "general-cmds": { titleKey: "tab.generalCmds.title", subKey: "tab.generalCmds.sub" },
   "mod-cmds": { titleKey: "tab.modCmds.title", subKey: "tab.modCmds.sub" },
   logs: { titleKey: "tab.logs.title", subKey: "tab.logs.sub" },
+  tickets: { titleKey: "tab.tickets.title", subKey: "tab.tickets.sub" },
 };
 
 /* ---------- Utilities ---------- */
@@ -58,6 +60,7 @@ function channelPrefix(type) {
   if (type === 2) return "🔊";
   if (type === 15) return "💬";
   if (type === 5) return "📢";
+  if (type === 4) return "🗂";
   return "#";
 }
 
@@ -333,6 +336,7 @@ async function loadGuildRolesAndChannels() {
   await loadGuildSettings();
   await loadAutomod();
   await loadLogs();
+  await loadTickets();
 }
 
 /* ---------- General settings (auto role + language) ---------- */
@@ -543,6 +547,7 @@ const DASH_T = {
     "nav.generalCommands": "General Commands",
     "nav.moderation": "Moderation",
     "nav.logs": "Discord Logs",
+    "nav.tickets": "Tickets",
     "server.label": "Server",
     "server.loading": "Loading servers…",
     "server.login": "Login with Discord to manage",
@@ -573,6 +578,103 @@ const DASH_T = {
     "tab.modCmds.sub": "Protect your server with moderation tools.",
     "tab.logs.title": "Discord Logs",
     "tab.logs.sub": "Send server events to the channels you choose, each with its own color.",
+    "tab.tickets.title": "Tickets",
+    "tab.tickets.sub": "Support tickets: categories, permissions, panel and working hours.",
+    "tickets.kicker": "Support desk",
+    "tickets.intro": "Create ticket categories, choose who can manage them, publish a free panel in a channel, and let members open private ticket channels.",
+    "tickets.loading": "Loading ticket settings…",
+    "tickets.readOnly": "Read only",
+    "tickets.catCount": "{n} categories",
+    "tickets.openCount": "{n} open tickets",
+    "tickets.loginNeeded": "Login with Discord to change ticket settings.",
+    "tickets.pickServer": "Select a server first.",
+    "tickets.panel.title": "Ticket panel",
+    "tickets.panel.desc": "Post one free panel message in a channel. Members click a button or pick a category from the list to open a private ticket.",
+    "tickets.panel.channel": "Panel channel",
+    "tickets.panel.channelHint": "The bot posts the panel in this channel. It needs Send Messages and Embed Links there.",
+    "tickets.panel.categories": "Categories on the panel",
+    "tickets.panel.noCategories": "Add a ticket category first, then publish the panel.",
+    "tickets.panel.message": "Panel message",
+    "tickets.panel.messageHint": "Plain text, or the embed description when embeds are on.",
+    "tickets.panel.useEmbed": "Use embed",
+    "tickets.panel.useEmbedHint": "Send the panel as an embed using the color below.",
+    "tickets.panel.color": "Panel embed color",
+    "tickets.panel.publish": "Publish panel",
+    "tickets.panel.republish": "Update panel",
+    "tickets.panel.publishing": "Publishing…",
+    "tickets.panel.published": "Published",
+    "tickets.panel.notPublished": "Not published",
+    "tickets.panel.saved": "Ticket panel published.",
+    "tickets.panel.needChannel": "Select a channel for the ticket panel.",
+    "tickets.panel.needCategories": "Pick at least one category for the panel.",
+    "tickets.panel.chooseChannel": "Select a channel…",
+    "tickets.settings.title": "Ticket settings",
+    "tickets.settings.desc": "General ticket behavior for this server.",
+    "tickets.settings.closeOnLeave": "Close tickets on leave",
+    "tickets.settings.closeOnLeaveHint": "Close every open ticket of a member when they leave the server.",
+    "tickets.settings.workingHours": "Working hours",
+    "tickets.settings.workingHoursHint": "Block ticket creation outside these hours and tell members when tickets open again.",
+    "tickets.settings.start": "Opens at",
+    "tickets.settings.end": "Closes at",
+    "tickets.settings.timezone": "Time zone",
+    "tickets.settings.save": "Save settings",
+    "tickets.settings.saving": "Saving…",
+    "tickets.settings.saved": "Ticket settings saved.",
+    "tickets.perms.title": "Permissions",
+    "tickets.perms.desc": "Choose what ticket admins and ticket users can do. The bot checks these permissions on every button.",
+    "tickets.perms.admin": "Admin permissions",
+    "tickets.perms.adminHint": "Server owner, Administrator, or a category admin role.",
+    "tickets.perms.user": "User permissions",
+    "tickets.perms.userHint": "The ticket owner and members added to the ticket.",
+    "tickets.perms.save": "Save permissions",
+    "tickets.perms.saved": "Ticket permissions saved.",
+    "tickets.act.claim": "Claim",
+    "tickets.act.claimDesc": "Claim a ticket to show who is handling it.",
+    "tickets.act.close": "Close",
+    "tickets.act.closeDesc": "Save a .txt copy to the log channel, then delete the ticket channel.",
+    "tickets.act.delete": "Delete",
+    "tickets.act.deleteDesc": "Delete the ticket channel right away.",
+    "tickets.act.add_users": "Add Users",
+    "tickets.act.add_usersDesc": "Add more members to the ticket channel.",
+    "tickets.act.copy": "Copy",
+    "tickets.act.copyDesc": "Send a .txt copy of the ticket in the ticket channel.",
+    "tickets.act.reminder": "Reminder",
+    "tickets.act.reminderDesc": "Send a reminder to the ticket owner.",
+    "tickets.cats.title": "Ticket categories",
+    "tickets.cats.desc": "Each category has its own channel, log channel, admin roles, display type and embed settings.",
+    "tickets.cats.add": "Add category",
+    "tickets.cats.adding": "Adding…",
+    "tickets.cats.empty": "No ticket categories yet. Add one to get started.",
+    "tickets.cats.name": "Category name",
+    "tickets.cats.channel": "Ticket category channel",
+    "tickets.cats.channelHint": "New ticket channels are created inside this Discord category.",
+    "tickets.cats.noChannel": "No category channel",
+    "tickets.cats.chooseChannel": "Select a category…",
+    "tickets.cats.log": "Log channel",
+    "tickets.cats.logHint": "Ticket events (open, claim, add, close) go here. Optional.",
+    "tickets.cats.noLog": "No log channel",
+    "tickets.cats.display": "Panel display",
+    "tickets.cats.displayButton": "Button",
+    "tickets.cats.displaySelect": "Select menu",
+    "tickets.cats.adminRoles": "Admin roles",
+    "tickets.cats.adminRolesHint": "Members with one of these roles can manage the ticket. Hold Ctrl (Cmd on Mac) to pick more than one.",
+    "tickets.cats.description": "Select menu description",
+    "tickets.cats.descriptionHint": "Optional text under the select menu option (max 100 characters).",
+    "tickets.cats.emoji": "Emoji",
+    "tickets.cats.emojiHint": "A normal emoji, or a custom one like <:name:id>.",
+    "tickets.cats.useEmbed": "Embed in the panel",
+    "tickets.cats.useEmbedHint": "Use this category's color in the panel embed.",
+    "tickets.cats.color": "Embed color",
+    "tickets.cats.save": "Save category",
+    "tickets.cats.saving": "Saving…",
+    "tickets.cats.saved": "Category saved.",
+    "tickets.cats.delete": "Delete",
+    "tickets.cats.confirmDelete": "Delete this category? Existing ticket channels stay in Discord.",
+    "tickets.cats.deleted": "Category deleted.",
+    "tickets.cats.created": "Category added.",
+    "tickets.cats.needName": "Category name is required.",
+    "tickets.cats.newTitle": "New category",
+    "tickets.cats.newName": "Name for the new category",
     "stat.botStatus": "Bot status",
     "stat.latency": "Latency",
     "stat.latencySub": "WebSocket ping",
@@ -778,6 +880,7 @@ const DASH_T = {
     "nav.generalCommands": "الأوامر العامة",
     "nav.moderation": "الإشراف",
     "nav.logs": "سجل ديسكورد",
+    "nav.tickets": "التكتات",
     "server.label": "السيرفر",
     "server.loading": "جاري تحميل السيرفرات…",
     "server.login": "سجل الدخول بديسكورد للإدارة",
@@ -808,6 +911,103 @@ const DASH_T = {
     "tab.modCmds.sub": "احمِ سيرفرك بأدوات الإشراف.",
     "tab.logs.title": "سجل ديسكورد",
     "tab.logs.sub": "أرسل أحداث السيرفر للقنوات اللي تختارها، وكل حدث بلونه.",
+    "tab.tickets.title": "التكتات",
+    "tab.tickets.sub": "نظام تكتات: الفئات، الصلاحيات، لوحة الفتح، وساعات العمل.",
+    "tickets.kicker": "الدعم الفني",
+    "tickets.intro": "أضف فئات التكت، حدد مين يقدر يديرها، انشر لوحة مجانية في قناة، وخلّي الأعضاء يفتحوا تكتات خاصة.",
+    "tickets.loading": "جاري تحميل إعدادات التكتات…",
+    "tickets.readOnly": "قراءة فقط",
+    "tickets.catCount": "{n} فئة",
+    "tickets.openCount": "{n} تكت مفتوح",
+    "tickets.loginNeeded": "سجل الدخول بديسكورد عشان تغيّر إعدادات التكتات.",
+    "tickets.pickServer": "اختر سيرفر أولاً.",
+    "tickets.panel.title": "لوحة فتح التكت",
+    "tickets.panel.desc": "انشر رسالة لوحة واحدة مجانية في قناة. الأعضاء يضغطوا زر أو يختاروا فئة من القائمة عشان يفتحوا تكت خاص.",
+    "tickets.panel.channel": "قناة اللوحة",
+    "tickets.panel.channelHint": "البوت ينشر اللوحة في القناة دي، ولازم يكون عنده صلاحية إرسال الرسائل وتضمين الروابط فيها.",
+    "tickets.panel.categories": "الفئات الظاهرة في اللوحة",
+    "tickets.panel.noCategories": "أضف فئة تكت أولاً، بعدين انشر اللوحة.",
+    "tickets.panel.message": "رسالة اللوحة",
+    "tickets.panel.messageHint": "نص عادي، أو وصف الإيمبد لو التضمين مفعّل.",
+    "tickets.panel.useEmbed": "استخدام Embed",
+    "tickets.panel.useEmbedHint": "إرسال اللوحة كـ Embed باللون اللي تحت.",
+    "tickets.panel.color": "لون الإيمبد",
+    "tickets.panel.publish": "نشر اللوحة",
+    "tickets.panel.republish": "تحديث اللوحة",
+    "tickets.panel.publishing": "جاري النشر…",
+    "tickets.panel.published": "منشورة",
+    "tickets.panel.notPublished": "غير منشورة",
+    "tickets.panel.saved": "تم نشر لوحة التكت.",
+    "tickets.panel.needChannel": "اختر قناة للوحة التكت.",
+    "tickets.panel.needCategories": "اختر فئة واحدة على الأقل للوحة.",
+    "tickets.panel.chooseChannel": "اختر قناة…",
+    "tickets.settings.title": "إعدادات التكتات",
+    "tickets.settings.desc": "سلوك التكتات العام في السيرفر.",
+    "tickets.settings.closeOnLeave": "إغلاق التكتات عند المغادرة",
+    "tickets.settings.closeOnLeaveHint": "إغلاق كل تكتات العضو المفتوحة لما يخرج من السيرفر.",
+    "tickets.settings.workingHours": "ساعات العمل",
+    "tickets.settings.workingHoursHint": "منع فتح تكتات خارج الأوقات دي، وإبلاغ الأعضاء بموعد العودة.",
+    "tickets.settings.start": "يفتح الساعة",
+    "tickets.settings.end": "يقفل الساعة",
+    "tickets.settings.timezone": "المنطقة الزمنية",
+    "tickets.settings.save": "حفظ الإعدادات",
+    "tickets.settings.saving": "جاري الحفظ…",
+    "tickets.settings.saved": "تم حفظ إعدادات التكتات.",
+    "tickets.perms.title": "الصلاحيات",
+    "tickets.perms.desc": "حدد إيه اللي يقدر يعمله مشرفو التكت ومستخدمو التكت. البوت يفحص الصلاحيات مع كل زر.",
+    "tickets.perms.admin": "صلاحيات المشرفين",
+    "tickets.perms.adminHint": "صاحب السيرفر، أو Administrator، أو رتبة مشرف من الفئة.",
+    "tickets.perms.user": "صلاحيات المستخدمين",
+    "tickets.perms.userHint": "صاحب التكت والأعضاء المضافين له.",
+    "tickets.perms.save": "حفظ الصلاحيات",
+    "tickets.perms.saved": "تم حفظ صلاحيات التكت.",
+    "tickets.act.claim": "Claim",
+    "tickets.act.claimDesc": "استلام التكت لبيان مين اللي بيتابعه.",
+    "tickets.act.close": "Close",
+    "tickets.act.closeDesc": "حفظ نسخة txt في قناة اللوجات، بعدين حذف قناة التكت.",
+    "tickets.act.delete": "Delete",
+    "tickets.act.deleteDesc": "حذف قناة التكت فورًا.",
+    "tickets.act.add_users": "Add Users",
+    "tickets.act.add_usersDesc": "إضافة أعضاء تانيين لقناة التكت.",
+    "tickets.act.copy": "Copy",
+    "tickets.act.copyDesc": "إرسال نسخة txt من التكت داخل قناة التكت.",
+    "tickets.act.reminder": "Reminder",
+    "tickets.act.reminderDesc": "إرسال تذكير لصاحب التكت.",
+    "tickets.cats.title": "فئات التكتات",
+    "tickets.cats.desc": "كل فئة لها قناة وقناة لوجات ورتب مشرفين ونوع عرض وإعدادات إيمبد خاصة.",
+    "tickets.cats.add": "إضافة فئة",
+    "tickets.cats.adding": "جاري الإضافة…",
+    "tickets.cats.empty": "مفيش فئات تكت لسه. أضف فئة للبدء.",
+    "tickets.cats.name": "اسم الفئة",
+    "tickets.cats.channel": "كاتيجوري التكت",
+    "tickets.cats.channelHint": "قنوات التكت الجديدة تتعمل جوه الكاتيجوري دي في ديسكورد.",
+    "tickets.cats.noChannel": "بدون كاتيجوري",
+    "tickets.cats.chooseChannel": "اختر كاتيجوري…",
+    "tickets.cats.log": "قناة اللوجات",
+    "tickets.cats.logHint": "أحداث التكت (فتح، استلام، إضافة، إغلاق) تروح هنا. اختياري.",
+    "tickets.cats.noLog": "بدون قناة لوجات",
+    "tickets.cats.display": "طريقة العرض في اللوحة",
+    "tickets.cats.displayButton": "زر",
+    "tickets.cats.displaySelect": "قائمة اختيار",
+    "tickets.cats.adminRoles": "رتب المشرفين",
+    "tickets.cats.adminRolesHint": "الأعضاء اللي معاهم رتبة من دي يقدروا يديروا التكت. اضغط Ctrl (أو Cmd على ماك) لاختيار أكثر من رتبة.",
+    "tickets.cats.description": "وصف قائمة الاختيار",
+    "tickets.cats.descriptionHint": "نص اختياري تحت خيار القائمة (حتى 100 حرف).",
+    "tickets.cats.emoji": "إيموجي",
+    "tickets.cats.emojiHint": "إيموجي عادي، أو مخصص زي <:name:id>.",
+    "tickets.cats.useEmbed": "تضمين في اللوحة",
+    "tickets.cats.useEmbedHint": "استخدام لون الفئة في إيمبد اللوحة.",
+    "tickets.cats.color": "لون الإيمبد",
+    "tickets.cats.save": "حفظ الفئة",
+    "tickets.cats.saving": "جاري الحفظ…",
+    "tickets.cats.saved": "تم حفظ الفئة.",
+    "tickets.cats.delete": "حذف",
+    "tickets.cats.confirmDelete": "تحذف الفئة دي؟ قنوات التكت الموجودة هتفضل في ديسكورد.",
+    "tickets.cats.deleted": "تم حذف الفئة.",
+    "tickets.cats.created": "تمت إضافة الفئة.",
+    "tickets.cats.needName": "اسم الفئة مطلوب.",
+    "tickets.cats.newTitle": "فئة جديدة",
+    "tickets.cats.newName": "اسم الفئة الجديدة",
     "stat.botStatus": "حالة البوت",
     "stat.latency": "زمن الاستجابة",
     "stat.latencySub": "بينج الاتصال",
@@ -1013,6 +1213,7 @@ const DASH_T = {
     "nav.generalCommands": "Allgemeine Befehle",
     "nav.moderation": "Moderation",
     "nav.logs": "Discord-Protokolle",
+    "nav.tickets": "Tickets",
     "server.label": "Server",
     "server.loading": "Server werden geladen…",
     "server.login": "Mit Discord anmelden",
@@ -1043,6 +1244,103 @@ const DASH_T = {
     "tab.modCmds.sub": "Schütze deinen Server mit Moderationswerkzeugen.",
     "tab.logs.title": "Discord-Protokolle",
     "tab.logs.sub": "Sende Server-Ereignisse an die Kanäle deiner Wahl, jedes mit eigener Farbe.",
+    "tab.tickets.title": "Tickets",
+    "tab.tickets.sub": "Support-Tickets: Kategorien, Rechte, Panel und Arbeitszeiten.",
+    "tickets.kicker": "Support",
+    "tickets.intro": "Erstelle Ticket-Kategorien, wähle wer sie verwaltet, veröffentliche ein kostenloses Panel in einem Kanal und lass Mitglieder private Ticket-Kanäle öffnen.",
+    "tickets.loading": "Ticket-Einstellungen werden geladen…",
+    "tickets.readOnly": "Nur lesen",
+    "tickets.catCount": "{n} Kategorien",
+    "tickets.openCount": "{n} offene Tickets",
+    "tickets.loginNeeded": "Melde dich mit Discord an, um Ticket-Einstellungen zu ändern.",
+    "tickets.pickServer": "Wähle zuerst einen Server.",
+    "tickets.panel.title": "Ticket-Panel",
+    "tickets.panel.desc": "Poste ein kostenloses Panel in einem Kanal. Mitglieder klicken einen Button oder wählen eine Kategorie und öffnen so ein privates Ticket.",
+    "tickets.panel.channel": "Panel-Kanal",
+    "tickets.panel.channelHint": "Der Bot postet das Panel hier. Er braucht dort Nachrichten senden und Links einbetten.",
+    "tickets.panel.categories": "Kategorien im Panel",
+    "tickets.panel.noCategories": "Füge zuerst eine Ticket-Kategorie hinzu und veröffentliche dann das Panel.",
+    "tickets.panel.message": "Panel-Nachricht",
+    "tickets.panel.messageHint": "Klartext oder die Embed-Beschreibung, wenn Embeds an sind.",
+    "tickets.panel.useEmbed": "Embed verwenden",
+    "tickets.panel.useEmbedHint": "Panel als Embed mit der Farbe unten senden.",
+    "tickets.panel.color": "Embed-Farbe",
+    "tickets.panel.publish": "Panel veröffentlichen",
+    "tickets.panel.republish": "Panel aktualisieren",
+    "tickets.panel.publishing": "Wird veröffentlicht…",
+    "tickets.panel.published": "Veröffentlicht",
+    "tickets.panel.notPublished": "Nicht veröffentlicht",
+    "tickets.panel.saved": "Ticket-Panel veröffentlicht.",
+    "tickets.panel.needChannel": "Wähle einen Kanal für das Ticket-Panel.",
+    "tickets.panel.needCategories": "Wähle mindestens eine Kategorie für das Panel.",
+    "tickets.panel.chooseChannel": "Kanal wählen…",
+    "tickets.settings.title": "Ticket-Einstellungen",
+    "tickets.settings.desc": "Allgemeines Ticket-Verhalten für diesen Server.",
+    "tickets.settings.closeOnLeave": "Tickets beim Verlassen schließen",
+    "tickets.settings.closeOnLeaveHint": "Alle offenen Tickets eines Mitglieds schließen, wenn es den Server verlässt.",
+    "tickets.settings.workingHours": "Arbeitszeiten",
+    "tickets.settings.workingHoursHint": "Ticket-Erstellung außerhalb dieser Zeiten blockieren und Mitgliedern sagen, wann es wieder öffnet.",
+    "tickets.settings.start": "Öffnet um",
+    "tickets.settings.end": "Schließt um",
+    "tickets.settings.timezone": "Zeitzone",
+    "tickets.settings.save": "Einstellungen speichern",
+    "tickets.settings.saving": "Speichern…",
+    "tickets.settings.saved": "Ticket-Einstellungen gespeichert.",
+    "tickets.perms.title": "Rechte",
+    "tickets.perms.desc": "Lege fest, was Ticket-Admins und Ticket-Nutzer tun dürfen. Der Bot prüft die Rechte bei jedem Button.",
+    "tickets.perms.admin": "Admin-Rechte",
+    "tickets.perms.adminHint": "Server-Inhaber, Administrator oder eine Admin-Rolle der Kategorie.",
+    "tickets.perms.user": "Benutzer-Rechte",
+    "tickets.perms.userHint": "Der Ticket-Inhaber und hinzugefügte Mitglieder.",
+    "tickets.perms.save": "Rechte speichern",
+    "tickets.perms.saved": "Ticket-Rechte gespeichert.",
+    "tickets.act.claim": "Claim",
+    "tickets.act.claimDesc": "Ticket übernehmen und zeigen, wer es bearbeitet.",
+    "tickets.act.close": "Close",
+    "tickets.act.closeDesc": "Eine .txt-Kopie in den Log-Kanal speichern und dann den Ticket-Kanal löschen.",
+    "tickets.act.delete": "Delete",
+    "tickets.act.deleteDesc": "Den Ticket-Kanal sofort löschen.",
+    "tickets.act.add_users": "Add Users",
+    "tickets.act.add_usersDesc": "Weitere Mitglieder zum Ticket-Kanal hinzufügen.",
+    "tickets.act.copy": "Copy",
+    "tickets.act.copyDesc": "Eine .txt-Kopie des Tickets im Ticket-Kanal senden.",
+    "tickets.act.reminder": "Reminder",
+    "tickets.act.reminderDesc": "Eine Erinnerung an den Ticket-Inhaber senden.",
+    "tickets.cats.title": "Ticket-Kategorien",
+    "tickets.cats.desc": "Jede Kategorie hat einen eigenen Kanal, Log-Kanal, Admin-Rollen, Anzeigetyp und Embed-Einstellungen.",
+    "tickets.cats.add": "Kategorie hinzufügen",
+    "tickets.cats.adding": "Wird hinzugefügt…",
+    "tickets.cats.empty": "Noch keine Ticket-Kategorien. Füge eine hinzu.",
+    "tickets.cats.name": "Kategoriename",
+    "tickets.cats.channel": "Ticket-Kategoriekanal",
+    "tickets.cats.channelHint": "Neue Ticket-Kanäle entstehen in dieser Discord-Kategorie.",
+    "tickets.cats.noChannel": "Keine Kategorie",
+    "tickets.cats.chooseChannel": "Kategorie wählen…",
+    "tickets.cats.log": "Log-Kanal",
+    "tickets.cats.logHint": "Ticket-Ereignisse (öffnen, übernehmen, hinzufügen, schließen) landen hier. Optional.",
+    "tickets.cats.noLog": "Kein Log-Kanal",
+    "tickets.cats.display": "Anzeige im Panel",
+    "tickets.cats.displayButton": "Button",
+    "tickets.cats.displaySelect": "Auswahlmenü",
+    "tickets.cats.adminRoles": "Admin-Rollen",
+    "tickets.cats.adminRolesHint": "Mitglieder mit einer dieser Rollen können das Ticket verwalten. Strg (Cmd auf Mac) für mehrere Rollen.",
+    "tickets.cats.description": "Beschreibung im Auswahlmenü",
+    "tickets.cats.descriptionHint": "Optionaler Text unter der Menüoption (max. 100 Zeichen).",
+    "tickets.cats.emoji": "Emoji",
+    "tickets.cats.emojiHint": "Ein normales Emoji oder ein eigenes wie <:name:id>.",
+    "tickets.cats.useEmbed": "Im Panel einbetten",
+    "tickets.cats.useEmbedHint": "Die Farbe dieser Kategorie im Panel-Embed verwenden.",
+    "tickets.cats.color": "Embed-Farbe",
+    "tickets.cats.save": "Kategorie speichern",
+    "tickets.cats.saving": "Speichern…",
+    "tickets.cats.saved": "Kategorie gespeichert.",
+    "tickets.cats.delete": "Löschen",
+    "tickets.cats.confirmDelete": "Diese Kategorie löschen? Bestehende Ticket-Kanäle bleiben in Discord.",
+    "tickets.cats.deleted": "Kategorie gelöscht.",
+    "tickets.cats.created": "Kategorie hinzugefügt.",
+    "tickets.cats.needName": "Kategoriename ist erforderlich.",
+    "tickets.cats.newTitle": "Neue Kategorie",
+    "tickets.cats.newName": "Name der neuen Kategorie",
     "stat.botStatus": "Bot-Status",
     "stat.latency": "Latenz",
     "stat.latencySub": "WebSocket-Ping",
@@ -1275,6 +1573,7 @@ function applyDashboardLanguage(lang, { persist = false } = {}) {
   renderRecent();
   renderAutomod();
   renderLogs();
+  renderTickets();
   renderMyGuilds();
   if (state.lastStatus) renderStatus(state.lastStatus);
 }
@@ -2146,6 +2445,8 @@ async function loadGuilds() {
     renderAutomod();
     state.logDrafts = {};
     renderLogs();
+    state.tickets = emptyTickets();
+    renderTickets();
     return;
   }
   try {
@@ -2166,6 +2467,8 @@ async function loadGuilds() {
       renderAutomod();
       state.logDrafts = {};
       renderLogs();
+      state.tickets = emptyTickets();
+      renderTickets();
       return;
     }
     guildSelect.disabled = false;
@@ -2474,6 +2777,642 @@ $("resetModalBtn").addEventListener("click", async () => {
   } catch (err) {
     notify(err.message, true);
   }
+});
+
+/* ---------- Tickets ---------- */
+
+const TICKET_ACTION_KEYS = ["claim", "close", "delete", "add_users", "copy", "reminder"];
+const TICKET_TIMEZONES = [
+  "UTC", "Africa/Cairo", "Asia/Riyadh", "Asia/Dubai", "Europe/London", "Europe/Berlin",
+  "Europe/Paris", "America/New_York", "America/Los_Angeles", "Asia/Kolkata", "Asia/Tokyo", "Australia/Sydney",
+];
+
+function emptyTickets() {
+  return {
+    loaded: false,
+    permissions: { admin: {}, user: {} },
+    settings: {
+      use_embed: true,
+      panel_message: "",
+      panel_color: "#5865f2",
+      close_on_leave: false,
+      working_hours: { enabled: false, start: "09:00", end: "17:00", timezone: "UTC" },
+    },
+    panelChannelId: "",
+    panelCategoryIds: [],
+    categories: [],
+    ticketsCount: 0,
+    panelPublished: false,
+    newName: "",
+    newChannelId: "",
+    newDisplay: "button",
+  };
+}
+
+function ticketsFromServer(data) {
+  const s = data.settings || {};
+  const wh = s.working_hours || {};
+  const panel = s.panel || {};
+  return {
+    loaded: true,
+    permissions: {
+      admin: { ...(data.permissions?.admin || {}) },
+      user: { ...(data.permissions?.user || {}) },
+    },
+    settings: {
+      use_embed: s.use_embed !== false,
+      panel_message: s.panel_message || "",
+      panel_color: s.panel_color || "#5865f2",
+      close_on_leave: Boolean(s.close_on_leave),
+      working_hours: {
+        enabled: Boolean(wh.enabled),
+        start: wh.start || "09:00",
+        end: wh.end || "17:00",
+        timezone: wh.timezone || "UTC",
+      },
+    },
+    panelChannelId: panel.channel_id || "",
+    panelCategoryIds: Array.isArray(panel.category_ids) ? panel.category_ids.map(String) : [],
+    categories: (data.categories || []).map((c) => ({
+      ...c,
+      admin_roles: Array.isArray(c.admin_roles) ? c.admin_roles.map(String) : [],
+    })),
+    ticketsCount: Object.keys(data.tickets || {}).length,
+    panelPublished: Boolean(data.panelSummary?.posted),
+    newName: "",
+    newChannelId: "",
+    newDisplay: "button",
+  };
+}
+
+async function loadTickets() {
+  if (!state.guildId) {
+    state.tickets = emptyTickets();
+    renderTickets();
+    return;
+  }
+  try {
+    const data = await apiFetch(`/api/guilds/${encodeURIComponent(String(state.guildId))}/tickets`);
+    state.tickets = ticketsFromServer(data);
+  } catch (err) {
+    state.tickets = emptyTickets();
+    notify(`Tickets: ${err.message}`, true);
+  }
+  renderTickets();
+}
+
+// Apply a server response. Drafts from other cards stay until they are saved or published.
+function applyTicketData(data, { authoritative = false } = {}) {
+  const prev = state.tickets;
+  const next = ticketsFromServer(data);
+  if (!authoritative) {
+    next.settings = prev.settings;
+    next.panelChannelId = prev.panelChannelId;
+    next.panelCategoryIds = prev.panelCategoryIds.slice();
+    next.newName = prev.newName;
+    next.newChannelId = prev.newChannelId;
+    next.newDisplay = prev.newDisplay;
+  }
+  state.tickets = next;
+  renderTickets();
+}
+
+function ticketGuard() {
+  if (!state.me?.authenticated) {
+    notify(dt("tickets.loginNeeded"), true);
+    return false;
+  }
+  if (!state.guildId) {
+    notify(dt("tickets.pickServer"), true);
+    return false;
+  }
+  return true;
+}
+
+function ticketChannelOptions(list, selected, emptyLabel) {
+  const sel = String(selected || "");
+  let found = !sel;
+  let html = `<option value="">${escapeHtml(emptyLabel)}</option>`;
+  for (const c of list) {
+    const id = String(c.id);
+    if (id === sel) found = true;
+    html += `<option value="${escapeHtml(id)}" ${id === sel ? "selected" : ""}>${channelPrefix(c.type)} ${escapeHtml(c.name)}</option>`;
+  }
+  if (!found) html += `<option value="${escapeHtml(sel)}" selected>Channel ${escapeHtml(sel)}</option>`;
+  return html;
+}
+
+function ticketRoleOptions(selected) {
+  const set = new Set((selected || []).map(String));
+  return (state.roles || [])
+    .map((r) => {
+      const id = String(r.id);
+      return `<option value="${escapeHtml(id)}" ${set.has(id) ? "selected" : ""}>@${escapeHtml(r.name)}</option>`;
+    })
+    .join("");
+}
+
+function ticketTimezoneOptions(selected) {
+  const list = TICKET_TIMEZONES.includes(selected) ? TICKET_TIMEZONES : [selected, ...TICKET_TIMEZONES];
+  return list.map((tz) => `<option value="${escapeHtml(tz)}" ${tz === selected ? "selected" : ""}>${escapeHtml(tz)}</option>`).join("");
+}
+
+function ticketColorRow(kind, catId, value) {
+  const valid = logColorValid(value);
+  const color = valid ? normalizeLogHex(value) : "#64748b";
+  const idAttr = catId ? ` data-cat="${escapeHtml(catId)}"` : "";
+  return `<div class="log-color-row">
+    <span class="log-preview" style="background:${color}"><i>${valid ? color : "—"}</i></span>
+    <input class="log-hex" data-tk-input="${kind}"${idAttr} type="text" value="${escapeHtml(value || "")}" placeholder="#5865F2" maxlength="7" spellcheck="false" />
+    <label class="log-picker"><input type="color" data-tk-color="${kind}"${idAttr} value="${color}" /><span>◉</span></label>
+  </div>`;
+}
+
+function ticketCategoryCard(cat, readOnly) {
+  const dis = readOnly ? "disabled" : "";
+  const id = escapeHtml(cat.id);
+  const channels = state.channels || [];
+  const textChannels = channels.filter((c) => c.type === 0 || c.type === 5);
+  const catChannels = channels.filter((c) => c.type === 4);
+  const option = (value, label) => `<option value="${value}" ${cat.display_type === value ? "selected" : ""}>${escapeHtml(label)}</option>`;
+  return `<article class="ticket-cat" data-tk-cat="${id}">
+    <div class="ticket-cat-head">
+      <b>${escapeHtml(cat.emoji ? `${cat.emoji} ` : "")}${escapeHtml(cat.name || "—")}</b>
+      <button class="btn ghost small danger-text" type="button" data-tk-btn="delete-cat" data-cat="${id}" ${dis}>${escapeHtml(dt("tickets.cats.delete"))}</button>
+    </div>
+    <div class="ticket-grid-2">
+      <div class="field">
+        <label>${escapeHtml(dt("tickets.cats.name"))}</label>
+        <input type="text" data-tk-cat-field="name" data-cat="${id}" value="${escapeHtml(cat.name)}" maxlength="80" ${dis} />
+      </div>
+      <div class="field">
+        <label>${escapeHtml(dt("tickets.cats.display"))}</label>
+        <select data-tk-cat-field="display_type" data-cat="${id}" ${dis}>
+          ${option("button", dt("tickets.cats.displayButton"))}
+          ${option("select", dt("tickets.cats.displaySelect"))}
+        </select>
+      </div>
+      <div class="field">
+        <label>${escapeHtml(dt("tickets.cats.channel"))}</label>
+        <select data-tk-cat-field="channel_id" data-cat="${id}" ${dis}>${ticketChannelOptions(catChannels, cat.channel_id, dt("tickets.cats.noChannel"))}</select>
+        <p class="hint">${escapeHtml(dt("tickets.cats.channelHint"))}</p>
+      </div>
+      <div class="field">
+        <label>${escapeHtml(dt("tickets.cats.log"))}</label>
+        <select data-tk-cat-field="log_channel_id" data-cat="${id}" ${dis}>${ticketChannelOptions(textChannels, cat.log_channel_id, dt("tickets.cats.noLog"))}</select>
+        <p class="hint">${escapeHtml(dt("tickets.cats.logHint"))}</p>
+      </div>
+      <div class="field">
+        <label>${escapeHtml(dt("tickets.cats.adminRoles"))}</label>
+        <select multiple size="3" class="ticket-multi" data-tk-cat-field="admin_roles" data-cat="${id}" ${dis}>${ticketRoleOptions(cat.admin_roles)}</select>
+        <p class="hint">${escapeHtml(dt("tickets.cats.adminRolesHint"))}</p>
+      </div>
+      <div class="field">
+        <label>${escapeHtml(dt("tickets.cats.emoji"))}</label>
+        <input type="text" data-tk-cat-field="emoji" data-cat="${id}" value="${escapeHtml(cat.emoji || "")}" maxlength="64" placeholder="🎫" ${dis} />
+        <p class="hint">${escapeHtml(dt("tickets.cats.emojiHint"))}</p>
+      </div>
+      <div class="field">
+        <label>${escapeHtml(dt("tickets.cats.description"))}</label>
+        <input type="text" data-tk-cat-field="description" data-cat="${id}" value="${escapeHtml(cat.description || "")}" maxlength="100" ${dis} />
+        <p class="hint">${escapeHtml(dt("tickets.cats.descriptionHint"))}</p>
+      </div>
+      <div class="field">
+        <label>${escapeHtml(dt("tickets.cats.color"))}</label>
+        ${ticketColorRow("cat-color", cat.id, cat.embed_color || "#5865f2")}
+      </div>
+    </div>
+    <div class="behavior-grid" style="margin-top:10px">
+      <div class="behavior-item">
+        <div><span>${escapeHtml(dt("tickets.cats.useEmbed"))}</span><small>${escapeHtml(dt("tickets.cats.useEmbedHint"))}</small></div>
+        <label class="switch"><input type="checkbox" data-tk-cat-field="embed_enabled" data-cat="${id}" ${cat.embed_enabled ? "checked" : ""} ${dis} /><span class="slider"></span></label>
+      </div>
+    </div>
+    <div class="settings-actions">
+      <button class="btn primary small" type="button" data-tk-btn="save-cat" data-cat="${id}" ${dis}>${escapeHtml(dt("tickets.cats.save"))}</button>
+    </div>
+  </article>`;
+}
+
+function renderTickets() {
+  const el = $("ticketsBody");
+  if (!el) return;
+  const t = state.tickets;
+  const readOnly = !state.me?.authenticated;
+  const dis = readOnly ? "disabled" : "";
+  $("countTickets").textContent = String(t.ticketsCount || 0);
+  $("ticketsCategoryCount").textContent = dt("tickets.catCount", { n: t.categories.length });
+  $("ticketsOpenCount").textContent = dt("tickets.openCount", { n: t.ticketsCount || 0 });
+  const ro = $("ticketsReadOnly");
+  if (ro) {
+    ro.textContent = readOnly ? dt("tickets.readOnly") : "";
+    ro.classList.toggle("hidden", !readOnly);
+  }
+  if (!state.guildId) {
+    el.innerHTML = `<div class="empty-state">${escapeHtml(dt(readOnly ? "tickets.loginNeeded" : "tickets.pickServer"))}</div>`;
+    return;
+  }
+  if (!t.loaded) {
+    el.innerHTML = `<div class="empty-state small">${escapeHtml(dt("tickets.loading"))}</div>`;
+    return;
+  }
+
+  const channels = state.channels || [];
+  const textChannels = channels.filter((c) => c.type === 0 || c.type === 5);
+  const catChannels = channels.filter((c) => c.type === 4);
+  const wh = t.settings.working_hours;
+
+  const panelCard = `<section class="panel-card">
+    <div class="panel-head">
+      <h3>${escapeHtml(dt("tickets.panel.title"))}</h3>
+      <span class="badge ${t.panelPublished ? "ok" : ""}">${escapeHtml(dt(t.panelPublished ? "tickets.panel.published" : "tickets.panel.notPublished"))}</span>
+    </div>
+    <p class="panel-desc">${escapeHtml(dt("tickets.panel.desc"))}</p>
+    <div class="ticket-grid-2">
+      <div class="field">
+        <label>${escapeHtml(dt("tickets.panel.channel"))}</label>
+        <select data-tk-select="panel-channel" ${dis}>${ticketChannelOptions(textChannels, t.panelChannelId, dt("tickets.panel.chooseChannel"))}</select>
+        <p class="hint">${escapeHtml(dt("tickets.panel.channelHint"))}</p>
+      </div>
+      <div class="field">
+        <label>${escapeHtml(dt("tickets.panel.color"))}</label>
+        ${ticketColorRow("panel-color", "", t.settings.panel_color)}
+      </div>
+    </div>
+    <div class="field" style="margin-top:12px">
+      <label>${escapeHtml(dt("tickets.panel.categories"))}</label>
+      <div class="ticket-check-list">
+        ${t.categories.length
+          ? t.categories
+              .map(
+                (c) => `<label class="checkbox-row ticket-check"><input type="checkbox" data-tk-check="panel-cat" value="${escapeHtml(c.id)}" ${t.panelCategoryIds.includes(c.id) ? "checked" : ""} ${dis} /><span>${escapeHtml(c.emoji ? `${c.emoji} ` : "")}${escapeHtml(c.name)}</span><small class="badge">${escapeHtml(dt(c.display_type === "select" ? "tickets.cats.displaySelect" : "tickets.cats.displayButton"))}</small></label>`,
+              )
+              .join("")
+          : `<p class="hint">${escapeHtml(dt("tickets.panel.noCategories"))}</p>`}
+      </div>
+    </div>
+    <div class="field" style="margin-top:12px">
+      <label>${escapeHtml(dt("tickets.panel.message"))}</label>
+      <textarea data-tk-input="panel-message" rows="3" maxlength="2000" ${dis}>${escapeHtml(t.settings.panel_message)}</textarea>
+      <p class="hint">${escapeHtml(dt("tickets.panel.messageHint"))}</p>
+    </div>
+    <div class="behavior-grid" style="margin-top:10px">
+      <div class="behavior-item">
+        <div><span>${escapeHtml(dt("tickets.panel.useEmbed"))}</span><small>${escapeHtml(dt("tickets.panel.useEmbedHint"))}</small></div>
+        <label class="switch"><input type="checkbox" data-tk-check="use-embed" ${t.settings.use_embed ? "checked" : ""} ${dis} /><span class="slider"></span></label>
+      </div>
+    </div>
+    <div class="settings-actions">
+      <button class="btn primary small" type="button" data-tk-btn="publish" ${dis}>${escapeHtml(dt(t.panelPublished ? "tickets.panel.republish" : "tickets.panel.publish"))}</button>
+    </div>
+  </section>`;
+
+  const settingsCard = `<section class="panel-card">
+    <div class="panel-head"><h3>${escapeHtml(dt("tickets.settings.title"))}</h3></div>
+    <p class="panel-desc">${escapeHtml(dt("tickets.settings.desc"))}</p>
+    <div class="behavior-grid">
+      <div class="behavior-item">
+        <div><span>${escapeHtml(dt("tickets.settings.closeOnLeave"))}</span><small>${escapeHtml(dt("tickets.settings.closeOnLeaveHint"))}</small></div>
+        <label class="switch"><input type="checkbox" data-tk-check="close-on-leave" ${t.settings.close_on_leave ? "checked" : ""} ${dis} /><span class="slider"></span></label>
+      </div>
+      <div class="behavior-item">
+        <div><span>${escapeHtml(dt("tickets.settings.workingHours"))}</span><small>${escapeHtml(dt("tickets.settings.workingHoursHint"))}</small></div>
+        <label class="switch"><input type="checkbox" data-tk-check="wh-enabled" ${wh.enabled ? "checked" : ""} ${dis} /><span class="slider"></span></label>
+      </div>
+    </div>
+    <div class="ticket-hours ${wh.enabled ? "" : "hidden"}" data-tk-hours>
+      <div class="field">
+        <label>${escapeHtml(dt("tickets.settings.start"))}</label>
+        <input type="time" data-tk-input="wh-start" value="${escapeHtml(wh.start)}" ${dis} />
+      </div>
+      <div class="field">
+        <label>${escapeHtml(dt("tickets.settings.end"))}</label>
+        <input type="time" data-tk-input="wh-end" value="${escapeHtml(wh.end)}" ${dis} />
+      </div>
+      <div class="field">
+        <label>${escapeHtml(dt("tickets.settings.timezone"))}</label>
+        <select data-tk-select="wh-tz" ${dis}>${ticketTimezoneOptions(wh.timezone)}</select>
+      </div>
+    </div>
+    <div class="settings-actions">
+      <button class="btn primary small" type="button" data-tk-btn="save-settings" ${dis}>${escapeHtml(dt("tickets.settings.save"))}</button>
+    </div>
+  </section>`;
+
+  const permCol = (group) => `<div class="perm-col">
+      <h4>${escapeHtml(dt(`tickets.perms.${group}`))}</h4>
+      <p class="hint">${escapeHtml(dt(`tickets.perms.${group}Hint`))}</p>
+      ${TICKET_ACTION_KEYS.map(
+        (a) => `<div class="behavior-item">
+          <div><span>${escapeHtml(dt(`tickets.act.${a}`))}</span><small>${escapeHtml(dt(`tickets.act.${a}Desc`))}</small></div>
+          <label class="switch"><input type="checkbox" data-tk-check="perm" data-group="${group}" data-action="${a}" ${t.permissions[group]?.[a] ? "checked" : ""} ${dis} /><span class="slider"></span></label>
+        </div>`,
+      ).join("")}
+    </div>`;
+  const permsCard = `<section class="panel-card">
+    <div class="panel-head"><h3>${escapeHtml(dt("tickets.perms.title"))}</h3></div>
+    <p class="panel-desc">${escapeHtml(dt("tickets.perms.desc"))}</p>
+    <div class="perm-grid">${permCol("admin")}${permCol("user")}</div>
+    <div class="settings-actions">
+      <button class="btn primary small" type="button" data-tk-btn="save-perms" ${dis}>${escapeHtml(dt("tickets.perms.save"))}</button>
+    </div>
+  </section>`;
+
+  const catsCard = `<section class="panel-card">
+    <div class="panel-head"><h3>${escapeHtml(dt("tickets.cats.title"))}</h3></div>
+    <p class="panel-desc">${escapeHtml(dt("tickets.cats.desc"))}</p>
+    <div class="ticket-add-row">
+      <div class="field">
+        <label>${escapeHtml(dt("tickets.cats.newName"))}</label>
+        <input type="text" data-tk-input="new-name" value="${escapeHtml(t.newName || "")}" maxlength="80" ${dis} />
+      </div>
+      <div class="field">
+        <label>${escapeHtml(dt("tickets.cats.channel"))}</label>
+        <select data-tk-select="new-channel" ${dis}>${ticketChannelOptions(catChannels, t.newChannelId, dt("tickets.cats.noChannel"))}</select>
+      </div>
+      <div class="field">
+        <label>${escapeHtml(dt("tickets.cats.display"))}</label>
+        <select data-tk-select="new-display" ${dis}>
+          <option value="button" ${t.newDisplay !== "select" ? "selected" : ""}>${escapeHtml(dt("tickets.cats.displayButton"))}</option>
+          <option value="select" ${t.newDisplay === "select" ? "selected" : ""}>${escapeHtml(dt("tickets.cats.displaySelect"))}</option>
+        </select>
+      </div>
+      <button class="btn secondary small" type="button" data-tk-btn="add-cat" ${dis}>${escapeHtml(dt("tickets.cats.add"))}</button>
+    </div>
+    <div class="ticket-cats">
+      ${t.categories.length ? t.categories.map((c) => ticketCategoryCard(c, readOnly)).join("") : `<div class="empty-state">${escapeHtml(dt("tickets.cats.empty"))}</div>`}
+    </div>
+  </section>`;
+
+  el.innerHTML = `<div class="ticket-stack">${panelCard}${settingsCard}${permsCard}${catsCard}</div>`;
+}
+
+function ticketCat(catId) {
+  return (state.tickets.categories || []).find((c) => c.id === catId) || null;
+}
+
+async function ticketRequest(path, options = {}) {
+  if (!ticketGuard()) return null;
+  try {
+    return await apiFetch(`/api/guilds/${encodeURIComponent(String(state.guildId))}/tickets${path}`, options);
+  } catch (err) {
+    notify(err.message, true);
+    renderTickets();
+    return null;
+  }
+}
+
+async function publishTicketPanel() {
+  const t = state.tickets;
+  if (!ticketGuard()) return;
+  if (!t.panelChannelId) return notify(dt("tickets.panel.needChannel"), true);
+  if (!t.panelCategoryIds.length) return notify(dt("tickets.panel.needCategories"), true);
+  if (!logColorValid(t.settings.panel_color)) return notify(dt("logs.badColor"), true);
+  const btn = document.querySelector('[data-tk-btn="publish"]');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = dt("tickets.panel.publishing");
+  }
+  const data = await ticketRequest("/panel", {
+    method: "POST",
+    body: JSON.stringify({
+      channel_id: t.panelChannelId,
+      category_ids: t.panelCategoryIds,
+      panel_message: t.settings.panel_message,
+      use_embed: t.settings.use_embed,
+      panel_color: normalizeLogHex(t.settings.panel_color),
+    }),
+  });
+  if (!data) return;
+  applyTicketData(data, { authoritative: true });
+  pushRecent(dt("tickets.panel.saved"));
+  notify(dt("tickets.panel.saved"));
+}
+
+async function saveTicketSettings() {
+  const t = state.tickets;
+  if (!ticketGuard()) return;
+  const btn = document.querySelector('[data-tk-btn="save-settings"]');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = dt("tickets.settings.saving");
+  }
+  const data = await ticketRequest("/settings", {
+    method: "PUT",
+    body: JSON.stringify({
+      close_on_leave: t.settings.close_on_leave,
+      working_hours: t.settings.working_hours,
+    }),
+  });
+  if (!data) return;
+  applyTicketData(data);
+  pushRecent(dt("tickets.settings.saved"));
+  notify(dt("tickets.settings.saved"));
+}
+
+async function saveTicketPermissions() {
+  const t = state.tickets;
+  if (!ticketGuard()) return;
+  const btn = document.querySelector('[data-tk-btn="save-perms"]');
+  if (btn) btn.disabled = true;
+  const data = await ticketRequest("/settings", {
+    method: "PUT",
+    body: JSON.stringify({ permissions: t.permissions }),
+  });
+  if (!data) return;
+  applyTicketData(data);
+  pushRecent(dt("tickets.perms.saved"));
+  notify(dt("tickets.perms.saved"));
+}
+
+async function addTicketCategory() {
+  const t = state.tickets;
+  if (!ticketGuard()) return;
+  const name = String(t.newName || "").trim();
+  if (!name) return notify(dt("tickets.cats.needName"), true);
+  const btn = document.querySelector('[data-tk-btn="add-cat"]');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = dt("tickets.cats.adding");
+  }
+  const data = await ticketRequest("/categories", {
+    method: "POST",
+    body: JSON.stringify({ name, channel_id: t.newChannelId || "", display_type: t.newDisplay || "button" }),
+  });
+  if (!data) return;
+  const keep = { newName: "", newChannelId: t.newChannelId, newDisplay: t.newDisplay };
+  applyTicketData(data);
+  Object.assign(state.tickets, keep);
+  renderTickets();
+  pushRecent(dt("tickets.cats.created"));
+  notify(dt("tickets.cats.created"));
+}
+
+async function saveTicketCategory(catId) {
+  const cat = ticketCat(catId);
+  if (!cat) return;
+  if (!ticketGuard()) return;
+  if (!String(cat.name || "").trim()) return notify(dt("tickets.cats.needName"), true);
+  if (!logColorValid(cat.embed_color)) return notify(dt("logs.badColor"), true);
+  const btn = document.querySelector(`[data-tk-btn="save-cat"][data-cat="${catId}"]`);
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = dt("tickets.cats.saving");
+  }
+  const data = await ticketRequest(`/categories/${encodeURIComponent(catId)}`, {
+    method: "PUT",
+    body: JSON.stringify({
+      name: cat.name,
+      channel_id: cat.channel_id,
+      log_channel_id: cat.log_channel_id,
+      admin_roles: cat.admin_roles,
+      display_type: cat.display_type,
+      description: cat.description,
+      emoji: cat.emoji,
+      embed_enabled: Boolean(cat.embed_enabled),
+      embed_color: normalizeLogHex(cat.embed_color),
+    }),
+  });
+  if (!data) return;
+  applyTicketData(data);
+  pushRecent(dt("tickets.cats.saved"));
+  notify(dt("tickets.cats.saved"));
+}
+
+async function deleteTicketCategory(catId) {
+  const cat = ticketCat(catId);
+  if (!cat) return;
+  if (!ticketGuard()) return;
+  if (!window.confirm(dt("tickets.cats.confirmDelete"))) return;
+  const data = await ticketRequest(`/categories/${encodeURIComponent(catId)}`, { method: "DELETE" });
+  if (!data) return;
+  state.tickets.panelCategoryIds = state.tickets.panelCategoryIds.filter((id) => id !== catId);
+  applyTicketData(data);
+  pushRecent(dt("tickets.cats.deleted"));
+  notify(dt("tickets.cats.deleted"));
+}
+
+function syncTicketColorPreview(input) {
+  const kind = input?.dataset?.tkInput || input?.dataset?.tkColor;
+  if (!kind) return;
+  const card = input.closest("[data-tk-cat]");
+  const scope = card || $("ticketsBody");
+  const value = input.value;
+  const valid = logColorValid(value);
+  const color = valid ? normalizeLogHex(value) : "#64748b";
+  const preview = input.closest(".log-color-row")?.querySelector(".log-preview");
+  if (preview) {
+    preview.style.background = color;
+    const label = preview.querySelector("i");
+    if (label) label.textContent = valid ? color : "—";
+  }
+  const text = scope.querySelector(`[data-tk-input="${kind}"]`);
+  const picker = scope.querySelector(`[data-tk-color="${kind}"]`);
+  if (text && text !== input && text.value !== value) text.value = value;
+  if (picker && picker !== input && valid) picker.value = color;
+}
+
+$("ticketsBody").addEventListener("input", (e) => {
+  const t = e.target;
+  if (!t?.dataset) return;
+  const t_ = state.tickets;
+  if (t.dataset.tkInput === "panel-message") {
+    t_.settings.panel_message = t.value;
+  } else if (t.dataset.tkInput === "panel-color") {
+    t_.settings.panel_color = t.value.trim();
+    syncTicketColorPreview(t);
+  } else if (t.dataset.tkInput === "wh-start") {
+    t_.settings.working_hours.start = t.value;
+  } else if (t.dataset.tkInput === "wh-end") {
+    t_.settings.working_hours.end = t.value;
+  } else if (t.dataset.tkInput === "new-name") {
+    t_.newName = t.value;
+  } else if (t.dataset.tkInput === "cat-color") {
+    const cat = ticketCat(t.dataset.cat);
+    if (cat) {
+      cat.embed_color = t.value.trim();
+      syncTicketColorPreview(t);
+    }
+  } else if (t.dataset.tkColor) {
+    // Native color pickers.
+    if (t.dataset.tkColor === "panel-color") {
+      t_.settings.panel_color = String(t.value || "").toLowerCase();
+      syncTicketColorPreview(t);
+    } else if (t.dataset.tkColor === "cat-color") {
+      const cat = ticketCat(t.dataset.cat);
+      if (cat) {
+        cat.embed_color = String(t.value || "").toLowerCase();
+        syncTicketColorPreview(t);
+      }
+    }
+  }
+});
+
+$("ticketsBody").addEventListener("change", (e) => {
+  const t = e.target;
+  if (!t?.dataset) return;
+  const cfg = state.tickets;
+  if (t.dataset.tkSelect) {
+    switch (t.dataset.tkSelect) {
+      case "panel-channel": cfg.panelChannelId = String(t.value || ""); break;
+      case "wh-tz": cfg.settings.working_hours.timezone = String(t.value || "UTC"); break;
+      case "new-channel": cfg.newChannelId = String(t.value || ""); break;
+      case "new-display": cfg.newDisplay = t.value === "select" ? "select" : "button"; break;
+      default: break;
+    }
+    return;
+  }
+  if (t.dataset.tkCheck) {
+    switch (t.dataset.tkCheck) {
+      case "panel-cat": {
+        const id = String(t.value || "");
+        const set = new Set(cfg.panelCategoryIds);
+        if (t.checked) set.add(id);
+        else set.delete(id);
+        cfg.panelCategoryIds = [...set];
+        break;
+      }
+      case "use-embed": cfg.settings.use_embed = Boolean(t.checked); break;
+      case "close-on-leave": cfg.settings.close_on_leave = Boolean(t.checked); break;
+      case "wh-enabled":
+        cfg.settings.working_hours.enabled = Boolean(t.checked);
+        $("ticketsBody").querySelector("[data-tk-hours]")?.classList.toggle("hidden", !t.checked);
+        break;
+      case "perm": {
+        const group = t.dataset.group === "user" ? "user" : "admin";
+        const action = String(t.dataset.action || "");
+        if (TICKET_ACTION_KEYS.includes(action)) cfg.permissions[group][action] = Boolean(t.checked);
+        break;
+      }
+      default: break;
+    }
+    return;
+  }
+  if (t.dataset.tkCatField) {
+    const cat = ticketCat(t.dataset.cat);
+    if (!cat) return;
+    const prop = t.dataset.tkCatField;
+    if (prop === "admin_roles") {
+      cat.admin_roles = [...t.selectedOptions].map((o) => String(o.value));
+    } else if (prop === "embed_enabled") {
+      cat.embed_enabled = Boolean(t.checked);
+    } else if (["name", "channel_id", "log_channel_id", "display_type", "description", "emoji"].includes(prop)) {
+      cat[prop] = String(t.value || "");
+    }
+  }
+});
+
+$("ticketsBody").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-tk-btn]");
+  if (!btn) return;
+  const kind = btn.dataset.tkBtn;
+  const catId = btn.dataset.cat || "";
+  if (kind === "publish") publishTicketPanel();
+  else if (kind === "save-settings") saveTicketSettings();
+  else if (kind === "save-perms") saveTicketPermissions();
+  else if (kind === "add-cat") addTicketCategory();
+  else if (kind === "save-cat") saveTicketCategory(catId);
+  else if (kind === "delete-cat") deleteTicketCategory(catId);
 });
 
 /* ---------- Status ---------- */
