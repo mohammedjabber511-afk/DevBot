@@ -21,7 +21,13 @@ const { parseOptions } = await import("../src/bot/prefix.js");
 const { generalCommands } = await import("../src/bot/commands/general.js");
 const { moderationCommands } = await import("../src/bot/commands/moderation.js");
 const { createApp } = await import("../src/server/app.js");
-const { COMMAND_CONFIG_PATH, GUILD_SETTINGS_PATH, LOG_CONFIG_PATH } = await import("../src/config.js");
+const { COMMAND_CONFIG_PATH, GUILD_SETTINGS_PATH, LOG_CONFIG_PATH, STATUS_PATH } = await import("../src/config.js");
+const {
+  writeBotStatus,
+  readBotStatus,
+  resetBotStatusMemory,
+  STATUS_STALE_MS,
+} = await import("../src/lib/status.js");
 const { normalizeGuildSettings } = await import("../src/lib/guildSettings.js");
 const {
   LOG_KEYS,
@@ -764,6 +770,39 @@ try {
     assert.match(banFields["🛡️ Performed by"], /Not available/);
     assert.match(banFields["📝 Reason"], /No reason was provided/);
     assert.match(banFields["🕒 Time"], /<t:\d+:F>/);
+  });
+
+  await test("bot status is shared in memory and goes offline only when the heartbeat is old", async () => {
+    const backup = fs.existsSync(STATUS_PATH) ? fs.readFileSync(STATUS_PATH, "utf8") : null;
+    try {
+      resetBotStatusMemory();
+      fs.rmSync(STATUS_PATH, { force: true });
+      assert.equal(readBotStatus().online, false);
+
+      writeBotStatus({ online: true, username: "DevBot#7851" });
+      const live = readBotStatus();
+      assert.equal(live.online, true);
+      assert.equal(live.stale, false);
+      assert.equal(JSON.parse(fs.readFileSync(STATUS_PATH, "utf8")).online, true);
+
+      // An old file does not hide a fresh heartbeat from the running bot.
+      fs.writeFileSync(
+        STATUS_PATH,
+        JSON.stringify({ online: false, error: "old run", updatedAt: new Date(Date.now() - 300_000).toISOString() }),
+      );
+      assert.equal(readBotStatus().online, true);
+
+      // Without the bot process, an old file is stale and shows offline.
+      resetBotStatusMemory();
+      const stale = readBotStatus();
+      assert.equal(stale.online, false);
+      assert.equal(stale.stale, true);
+      assert.ok(STATUS_STALE_MS >= 45_000);
+    } finally {
+      resetBotStatusMemory();
+      if (backup === null) fs.rmSync(STATUS_PATH, { force: true });
+      else fs.writeFileSync(STATUS_PATH, backup);
+    }
   });
 
   await test("unknown API route returns JSON 404", async () => {

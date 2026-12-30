@@ -95,6 +95,11 @@ async function main() {
   const allCommands = registerCommands(client);
 
   let statusTimer = null;
+  let disconnectTimer = null;
+  const cancelDisconnectTimer = () => {
+    if (disconnectTimer) clearTimeout(disconnectTimer);
+    disconnectTimer = null;
+  };
   const updateStatus = (overrides = {}) => {
     writeBotStatus({
       online: Boolean(client.isReady()),
@@ -110,8 +115,12 @@ async function main() {
     });
   };
 
+  // Clear any error left by a previous run before the gateway connects.
+  writeBotStatus({ online: false, error: "Connecting to Discord..." });
+
   client.once(Events.ClientReady, async () => {
     logger.info(`Bot is online as ${client.user.tag}`);
+    cancelDisconnectTimer();
     updateStatus();
     try {
       await syncSlashCommands(client, allCommands);
@@ -124,18 +133,35 @@ async function main() {
   });
 
   // Keep the dashboard status accurate while the gateway reconnects.
+  // Short disconnects recover in a few seconds, so wait before showing offline.
   client.on(Events.ShardDisconnect, (event) => {
     logger.warn(`Gateway disconnected (code ${event?.code ?? "unknown"}). Reconnecting...`);
-    updateStatus({ online: false, error: "Disconnected from Discord. Reconnecting..." });
+    cancelDisconnectTimer();
+    disconnectTimer = setTimeout(() => {
+      disconnectTimer = null;
+      if (client.isReady()) return updateStatus();
+      updateStatus({ online: false, error: "Disconnected from Discord. Reconnecting..." });
+    }, 10_000);
+    disconnectTimer.unref?.();
   });
   client.on(Events.ShardResume, (replayed) => {
     logger.info(`Gateway resumed (${replayed} events replayed).`);
+    cancelDisconnectTimer();
     updateStatus();
   });
-  client.on(Events.ShardReady, () => updateStatus());
+  client.on(Events.ShardReady, () => {
+    cancelDisconnectTimer();
+    updateStatus();
+  });
   client.on(Events.Invalidated, () => {
-    logger.error("Session invalidated by Discord. Restart the app to reconnect.");
-    updateStatus({ online: false, error: "Session invalidated. Restart the app." });
+    logger.error("Session invalidated by Discord. Reconnecting...");
+    cancelDisconnectTimer();
+    disconnectTimer = setTimeout(() => {
+      disconnectTimer = null;
+      if (client.isReady()) return updateStatus();
+      updateStatus({ online: false, error: "Session invalidated. Reconnecting..." });
+    }, 10_000);
+    disconnectTimer.unref?.();
   });
 
   client.on(Events.InteractionCreate, async (interaction) => {
@@ -192,13 +218,18 @@ async function main() {
     }
   });
 
-  client.on(Events.Error, (err) => logger.error("Discord client error:", err));
+  client.on(Events.Error, (err) => {
+    logger.error("Discord client error:", err);
+    // A gateway error does not always disconnect. The heartbeat checks real state.
+    if (client.isReady()) updateStatus();
+  });
   client.on(Events.Warn, (msg) => logger.warn("Discord client warning:", msg));
 
   const shutdown = async (signal) => {
     logger.info(`Received ${signal}, shutting down...`);
     if (statusTimer) clearInterval(statusTimer);
-    writeBotStatus({ online: false });
+    cancelDisconnectTimer();
+    writeBotStatus({ online: false, error: "Bot is restarting..." });
     try {
       client.db?.close();
     } catch {
