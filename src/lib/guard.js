@@ -56,8 +56,8 @@ export function evaluateCommandAccess(cfg, subject) {
   return { allowed: true };
 }
 
-export function getCommandConfig(commandName) {
-  const all = loadCommandConfig();
+export function getCommandConfig(commandName, guildId = "") {
+  const all = loadCommandConfig(guildId);
   return all[commandName] || null;
 }
 
@@ -72,8 +72,9 @@ function collectRoleIds(member) {
   return roleIds;
 }
 
-export function checkCommandAccess(commandName, member, channelId, { isAdmin } = {}) {
-  const cfg = getCommandConfig(commandName);
+export function checkCommandAccess(commandName, member, channelId, { isAdmin, guildId } = {}) {
+  const resolvedGuildId = String(guildId || member?.guild?.id || member?.guildId || "");
+  const cfg = getCommandConfig(commandName, resolvedGuildId);
   if (!cfg) return { allowed: true, config: null };
   const admin = isAdmin === true || Boolean(member?.permissions?.has?.("Administrator"));
   const result = evaluateCommandAccess(cfg, {

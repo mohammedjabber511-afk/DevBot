@@ -1,7 +1,6 @@
 import { Client, GatewayIntentBits, Partials, REST, Routes, Events, MessageFlags } from "discord.js";
 import { config } from "../config.js";
 import { logger } from "../lib/logger.js";
-import { loadCommandConfig } from "../lib/commandConfig.js";
 import { checkCommandAccess } from "../lib/guard.js";
 import { writeBotStatus } from "../lib/status.js";
 import { t } from "../lib/i18n.js";
@@ -43,12 +42,8 @@ async function sendInteractionError(interaction, message) {
 
 function registerCommands(client) {
   const all = [...generalCommands, ...moderationCommands];
-  const cfg = loadCommandConfig();
-
   for (const cmd of all) {
-    const name = cmd.data.name;
-    cmd.aliases = cfg[name]?.aliases || [];
-    client.commands.set(name, cmd);
+    client.commands.set(cmd.data.name, cmd);
   }
   return all;
 }
@@ -151,7 +146,7 @@ async function main() {
         interaction.commandName,
         interaction.member,
         interaction.channelId,
-        { isAdmin: Boolean(interaction.memberPermissions?.has?.("Administrator")) },
+        { isAdmin: Boolean(interaction.memberPermissions?.has?.("Administrator")), guildId: interaction.guildId },
       );
       if (!access.allowed) {
         await sendInteractionError(interaction, access.reasonKey ? t(lang, access.reasonKey) : access.reason);

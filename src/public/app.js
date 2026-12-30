@@ -159,9 +159,11 @@ $("landingBrand").addEventListener("click", (e) => {
 /* ---------- Command config persistence ---------- */
 
 async function saveCommandField(name, patch) {
+  const guildId = state.guildId ? String(state.guildId) : "";
+  if (!guildId) throw new Error("Select a server first.");
   return apiFetch(`/api/commands/${encodeURIComponent(name)}`, {
     method: "PUT",
-    body: JSON.stringify(patch),
+    body: JSON.stringify({ ...patch, guildId }),
   });
 }
 
@@ -1525,6 +1527,7 @@ guildSelect.addEventListener("change", async () => {
   state.guildId = String(guildSelect.value || "");
   localStorage.setItem("devbot_guild_id", state.guildId);
   await loadGuildRolesAndChannels();
+  await loadCommands();
 });
 
 $("logoutBtn").addEventListener("click", async () => {
@@ -1649,7 +1652,8 @@ document.addEventListener("click", (e) => {
 
 async function loadCommands() {
   try {
-    state.commands = await apiFetch("/api/commands");
+    const query = state.guildId ? `?guildId=${encodeURIComponent(state.guildId)}` : "";
+    state.commands = await apiFetch(`/api/commands${query}`);
     state.commandsHint = "";
     renderCommands();
   } catch (err) {
@@ -1792,7 +1796,11 @@ $("resetModalBtn").addEventListener("click", async () => {
   const name = state.editingName;
   if (!name) return;
   try {
-    const updated = await apiFetch(`/api/commands/${encodeURIComponent(name)}/reset`, { method: "POST" });
+    if (!state.guildId) throw new Error("Select a server first.");
+    const updated = await apiFetch(`/api/commands/${encodeURIComponent(name)}/reset`, {
+      method: "POST",
+      body: JSON.stringify({ guildId: String(state.guildId) }),
+    });
     const cmd = state.commands.find((c) => c.name === name);
     Object.assign(cmd, updated);
     renderCommands();
@@ -1866,8 +1874,8 @@ $("refreshBtn").addEventListener("click", async () => {
   handleAuthRedirect();
   await loadMe();
   await loadStatus();
-  await loadCommands();
   await loadGuilds();
+  await loadCommands();
   const wantDashboard = window.location.hash === "#dashboard" || new URLSearchParams(window.location.search).get("view") === "dashboard";
   if (state.me?.authenticated || wantDashboard) showView("app");
   else showView("landing");

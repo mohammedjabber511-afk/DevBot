@@ -169,12 +169,20 @@ function validateAutomodRule(body) {
 
 function validateCommandsPayload(body) {
   if (!body || typeof body !== "object") return { error: "Invalid payload." };
+  const aliases = [];
+  const rawAliases = Array.isArray(body.aliases) ? body.aliases : [];
+  for (const raw of rawAliases) {
+    const alias = String(raw ?? "").trim().replace(/^\/+/, "").toLowerCase();
+    if (!alias) continue;
+    if (!/^[a-z0-9_-]{1,32}$/.test(alias)) {
+      return { error: `Alias "${alias}" is invalid. Use letters, numbers, - or _ (max 32 characters).` };
+    }
+    if (!aliases.includes(alias)) aliases.push(alias);
+  }
   const out = {
     enabled: Boolean(body.enabled),
     admin_only: Boolean(body.admin_only),
-    aliases: sanitizeIdList(body.aliases)
-      .map((a) => a.replace(/^\/+/, "").toLowerCase())
-      .filter((a) => /^[a-z0-9_-]{1,32}$/.test(a)),
+    aliases,
     enabled_roles: sanitizeIdList(body.enabled_roles),
     disabled_roles: sanitizeIdList(body.disabled_roles),
     enabled_channels: sanitizeIdList(body.enabled_channels),
@@ -444,8 +452,19 @@ export function createApp() {
     }),
   );
 
+  function commandGuildId(req) {
+    const raw = req.body && typeof req.body === "object" && req.body.guildId !== undefined
+      ? req.body.guildId
+      : req.query.guildId;
+    const guildId = String(raw ?? "").trim();
+    if (!/^\d{1,25}$/.test(guildId)) return { error: "Server ID is required to save command settings." };
+    return { guildId };
+  }
+
   app.get("/api/commands", requireRead, (req, res) => {
-    const cfg = loadCommandConfig();
+    const guildId = String(req.query.guildId ?? "").trim();
+    if (guildId && !/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    const cfg = loadCommandConfig(guildId);
     const category = req.query.category ? String(req.query.category) : null;
     const items = [];
     for (const [name, info] of Object.entries(cfg)) {
@@ -457,26 +476,40 @@ export function createApp() {
 
   app.put("/api/commands/:name", requireWrite, (req, res) => {
     const name = String(req.params.name || "").toLowerCase();
+    const { guildId, error: guildError } = commandGuildId(req);
+    if (guildError) return res.status(400).json({ detail: guildError });
     const { value, error } = validateCommandsPayload(req.body);
     if (error) return res.status(400).json({ detail: error });
     if (!Object.prototype.hasOwnProperty.call(DEFAULT_COMMANDS, name)) {
       return res.status(404).json({ detail: "Command not found." });
     }
-    const cfg = loadCommandConfig();
-    cfg[name] = normalizeCommandConfig(name, { ...cfg[name], ...value });
-    const saved = saveCommandConfig(cfg);
-    return res.json({ name, ...saved[name] });
+    try {
+      const cfg = loadCommandConfig(guildId);
+      cfg[name] = normalizeCommandConfig(name, { ...cfg[name], ...value });
+      const saved = saveCommandConfig(cfg, guildId);
+      return res.json({ guildId, name, ...saved[name] });
+    } catch (err) {
+      logger.error("Saving command settings failed:", err);
+      return res.status(500).json({ detail: err.message || "Could not save command settings." });
+    }
   });
 
   app.post("/api/commands/:name/reset", requireWrite, (req, res) => {
     const name = String(req.params.name || "").toLowerCase();
+    const { guildId, error: guildError } = commandGuildId(req);
+    if (guildError) return res.status(400).json({ detail: guildError });
     if (!Object.prototype.hasOwnProperty.call(DEFAULT_COMMANDS, name)) {
       return res.status(404).json({ detail: "Command not found." });
     }
-    const cfg = loadCommandConfig();
-    cfg[name] = normalizeCommandConfig(name, DEFAULT_COMMANDS[name]);
-    const saved = saveCommandConfig(cfg);
-    return res.json({ name, ...saved[name] });
+    try {
+      const cfg = loadCommandConfig(guildId);
+      cfg[name] = normalizeCommandConfig(name, DEFAULT_COMMANDS[name]);
+      const saved = saveCommandConfig(cfg, guildId);
+      return res.json({ guildId, name, ...saved[name] });
+    } catch (err) {
+      logger.error("Resetting command settings failed:", err);
+      return res.status(500).json({ detail: err.message || "Could not reset command settings." });
+    }
   });
 
   function handleDiscord(handler) {

@@ -46,20 +46,26 @@ await test("normalizes defaults and strips legacy keys", () => {
     aliases: ["/P", "P", "ping", "p"],
   });
   assert.equal(cfg.enabled, false);
-  assert.deepEqual(cfg.aliases, ["p"]);
+  assert.deepEqual(cfg.aliases, ["p", "ping"]);
   assert.equal("allowed_roles" in cfg, false);
 });
 
 await test("merges stored config with defaults without dropping commands", () => {
   const backup = fs.existsSync(COMMAND_CONFIG_PATH) ? fs.readFileSync(COMMAND_CONFIG_PATH) : null;
   try {
-    const current = loadCommandConfig();
+    const gid = "111111111111111111";
+    const current = loadCommandConfig(gid);
     assert.equal(Object.keys(current).length, Object.keys(DEFAULT_COMMANDS).length);
     current.ping.enabled = false;
-    saveCommandConfig(current);
-    const reloaded = loadCommandConfig();
+    current.ping.aliases = ["p", "ping"];
+    saveCommandConfig(current, gid);
+    const reloaded = loadCommandConfig(gid);
     assert.equal(reloaded.ping.enabled, false);
+    assert.deepEqual(reloaded.ping.aliases, ["p", "ping"]);
     assert.equal(reloaded.ban.enabled, true);
+    const other = loadCommandConfig("222222222222222222");
+    assert.equal(other.ping.enabled, true);
+    assert.deepEqual(other.ping.aliases, []);
   } finally {
     if (backup) fs.writeFileSync(COMMAND_CONFIG_PATH, backup);
     loadCommandConfig();
@@ -215,52 +221,96 @@ try {
     const write = await fetch(`${base}/api/commands/ping`, {
       method: "PUT",
       headers: { "Content-Type": "application/json", "X-Panel-Key": "wrong" },
-      body: JSON.stringify({ enabled: true }),
+      body: JSON.stringify({ enabled: true, guildId: testGuildId }),
     });
     assert.equal(write.status, 401);
   });
 
   await test("GET /api/commands returns all commands with the right key", async () => {
-    const r = await fetch(`${base}/api/commands`, { headers: { "X-Panel-Key": key } });
+    const r = await fetch(`${base}/api/commands?guildId=${testGuildId}`, { headers: { "X-Panel-Key": key } });
     assert.equal(r.status, 200);
     const body = await r.json();
     assert.equal(body.length, 20);
     assert.ok(body.find((c) => c.name === "ping"));
+    assert.equal((await fetch(`${base}/api/commands?guildId=bad`)).status, 400);
   });
 
   await test("PUT /api/commands updates and normalizes a command", async () => {
     const r = await fetch(`${base}/api/commands/ping`, {
       method: "PUT",
       headers: { "Content-Type": "application/json", "X-Panel-Key": key },
-      body: JSON.stringify({ enabled: false, aliases: ["/P", "p"], enabled_channels: ["123"], admin_only: false }),
+      body: JSON.stringify({
+        guildId: testGuildId,
+        enabled: false,
+        aliases: ["/P", "p", "ping"],
+        enabled_channels: ["123"],
+        admin_only: false,
+      }),
     });
     assert.equal(r.status, 200);
     const body = await r.json();
     assert.equal(body.enabled, false);
-    assert.deepEqual(body.aliases, ["p"]);
+    assert.equal(body.guildId, testGuildId);
+    assert.deepEqual(body.aliases, ["p", "ping"]);
     assert.deepEqual(body.enabled_channels, ["123"]);
+  });
+
+  await test("saved command settings load from disk and stay separate per server", async () => {
+    const otherGuildId = "987654321098765400";
+    const otherBefore = await (await fetch(`${base}/api/commands?guildId=${otherGuildId}`)).json();
+    assert.deepEqual(otherBefore.find((c) => c.name === "ping").aliases, []);
+
+    const savedList = await (await fetch(`${base}/api/commands?guildId=${testGuildId}`)).json();
+    const saved = savedList.find((c) => c.name === "ping");
+    assert.equal(saved.enabled, false);
+    assert.deepEqual(saved.aliases, ["p", "ping"]);
+    assert.deepEqual(saved.enabled_channels, ["123"]);
+
+    const otherAfter = await (await fetch(`${base}/api/commands?guildId=${otherGuildId}`)).json();
+    assert.deepEqual(otherAfter.find((c) => c.name === "ping").aliases, []);
+    assert.equal(otherAfter.find((c) => c.name === "ping").enabled, true);
+
+    // The same data is on disk, so it survives a server restart.
+    const onDisk = JSON.parse(fs.readFileSync(COMMAND_CONFIG_PATH, "utf8"));
+    assert.deepEqual(onDisk.guilds[testGuildId].ping.aliases, ["p", "ping"]);
+    assert.equal(onDisk.guilds[testGuildId].ping.enabled, false);
+
+    const missingGuild = await fetch(`${base}/api/commands/ping`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "X-Panel-Key": key },
+      body: JSON.stringify({ enabled: true, aliases: [] }),
+    });
+    assert.equal(missingGuild.status, 400);
   });
 
   await test("PUT rejects invalid payloads and unknown commands", async () => {
     const badId = await fetch(`${base}/api/commands/ping`, {
       method: "PUT",
       headers: { "Content-Type": "application/json", "X-Panel-Key": key },
-      body: JSON.stringify({ enabled: true, enabled_channels: ["not-an-id"] }),
+      body: JSON.stringify({ guildId: testGuildId, enabled: true, enabled_channels: ["not-an-id"] }),
     });
     assert.equal(badId.status, 400);
+    const badAlias = await fetch(`${base}/api/commands/ping`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "X-Panel-Key": key },
+      body: JSON.stringify({ guildId: testGuildId, enabled: true, aliases: ["bad alias!"] }),
+    });
+    assert.equal(badAlias.status, 400);
+    assert.match((await badAlias.json()).detail, /Alias/);
     const unknown = await fetch(`${base}/api/commands/does_not_exist`, {
       method: "PUT",
       headers: { "Content-Type": "application/json", "X-Panel-Key": key },
-      body: JSON.stringify({ enabled: true }),
+      body: JSON.stringify({ guildId: testGuildId, enabled: true }),
     });
     assert.equal(unknown.status, 404);
   });
 
   await test("POST reset restores defaults", async () => {
-    const r = await fetch(`${base}/api/commands/ping/reset`, { method: "POST", headers: { "X-Panel-Key": key } });
+    const r = await fetch(`${base}/api/commands/ping/reset?guildId=${testGuildId}`, { method: "POST", headers: { "X-Panel-Key": key } });
     assert.equal(r.status, 200);
     const body = await r.json();
     assert.equal(body.enabled, true);
+    assert.deepEqual(body.aliases, []);
   });
 
   await test("OAuth login redirects with a clear error when not configured", async () => {
@@ -311,11 +361,11 @@ try {
     const guestWrite = await fetch(`${base}/api/commands/ping`, {
       method: "PUT",
       headers: { "Content-Type": "application/json", ...guestCookie },
-      body: JSON.stringify({ enabled: true }),
+      body: JSON.stringify({ enabled: true, guildId: testGuildId }),
     });
     assert.equal(guestWrite.status, 200);
 
-    const ownerWrite = await fetch(`${base}/api/commands/ping/reset`, { method: "POST", headers: ownerCookie });
+    const ownerWrite = await fetch(`${base}/api/commands/ping/reset?guildId=${testGuildId}`, { method: "POST", headers: ownerCookie });
     assert.equal(ownerWrite.status, 200);
 
     const me = await (await fetch(`${base}/api/me`, { headers: ownerCookie })).json();

@@ -3,6 +3,7 @@ import { logger } from "../lib/logger.js";
 import { checkCommandAccess } from "../lib/guard.js";
 import { t } from "../lib/i18n.js";
 import { languageForGuild } from "../lib/guildSettings.js";
+import { loadCommandConfig } from "../lib/commandConfig.js";
 
 function parseSnowflake(token) {
   if (!token) return null;
@@ -180,11 +181,13 @@ async function sendNotice(message, text, cfg) {
   }
 }
 
-function resolvePrefixCommand(client, name) {
+function resolvePrefixCommand(client, guildId, name) {
   const direct = client.commands.get(name);
   if (direct) return direct;
+  const cfg = loadCommandConfig(guildId);
   for (const cmd of client.commands.values()) {
-    if ((cmd.aliases || []).includes(name)) return cmd;
+    const aliases = cfg[cmd.data.name]?.aliases || [];
+    if (aliases.includes(name)) return cmd;
   }
   return null;
 }
@@ -198,11 +201,11 @@ export async function handlePrefixMessage(message, client) {
   if (!withoutPrefix) return;
 
   const [first, ...rest] = withoutPrefix.split(/\s+/);
-  const command = resolvePrefixCommand(client, first.toLowerCase());
+  const command = resolvePrefixCommand(client, message.guildId, first.toLowerCase());
   if (!command || typeof command.execute !== "function") return;
 
   const lang = languageForGuild(message.guildId);
-  const access = checkCommandAccess(command.data.name, message.member, message.channelId);
+  const access = checkCommandAccess(command.data.name, message.member, message.channelId, { guildId: message.guildId });
   if (!access.allowed) {
     await sendNotice(message, access.reasonKey ? t(lang, access.reasonKey) : access.reason, access.config);
     return;

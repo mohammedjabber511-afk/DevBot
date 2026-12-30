@@ -14,6 +14,7 @@ data/mod.db-*
 data/mod.db.*
 data/status.json
 data/guild_settings.json
+data/command_config.json
 data/*.tmp
 
 # Logs
