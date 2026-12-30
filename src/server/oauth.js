@@ -8,9 +8,10 @@ export const SESSION_COOKIE = "devbot_session";
 export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const STATE_TTL_MS = 10 * 60 * 1000;
 
-// Permissions the bot needs: Kick, Ban, Manage Channels, View Channels, Send Messages,
+// Permissions the bot needs: Manage Server (AutoMod), Kick, Ban, Manage Channels, View Channels, Send Messages,
 // Manage Messages, Embed Links, Read History, Mute Members, Move Members, Manage Roles, Moderate Members.
 const BOT_PERMISSIONS = [
+  1n << 5n,
   1n << 1n,
   1n << 2n,
   1n << 4n,

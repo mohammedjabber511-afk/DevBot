@@ -8,7 +8,7 @@ import { LANGUAGES } from "../lib/i18n.js";
 import { DEFAULT_COMMANDS, CONFIG_KEYS } from "../lib/commandCatalog.js";
 import { readBotStatus } from "../lib/status.js";
 import { logger } from "../lib/logger.js";
-import { discordGet, discordPut, DiscordApiError } from "./discordApi.js";
+import { discordGet, discordPut, discordPost, discordPatch, discordDelete, DiscordApiError } from "./discordApi.js";
 import { AuthService, OAuthError, SESSION_TTL_MS } from "./oauth.js";
 
 function safeEqual(a, b) {
@@ -67,6 +67,103 @@ function sanitizeIdList(value) {
     if (s && !out.includes(s)) out.push(s);
   }
   return out;
+}
+
+function cleanTextList(value, maxItems, maxLen) {
+  if (!Array.isArray(value)) return [];
+  const out = [];
+  for (const raw of value) {
+    const s = String(raw ?? "").trim();
+    if (s && s.length <= maxLen && !out.includes(s)) out.push(s);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
+function cleanSnowflakeList(value, max = 50) {
+  return sanitizeIdList(value).filter((id) => /^\d{1,25}$/.test(id)).slice(0, max);
+}
+
+// Discord AutoMod triggers: 1 Keyword, 3 Spam, 4 Keyword Preset, 5 Mention Spam.
+const AUTOMOD_TRIGGERS = [1, 3, 4, 5];
+const AUTOMOD_PRESETS = [1, 2, 3];
+
+function validateAutomodRule(body) {
+  if (!body || typeof body !== "object") return { error: "Invalid payload." };
+  const name = String(body.name ?? "").trim();
+  if (!name || name.length > 100) return { error: "Rule name must be 1 to 100 characters." };
+  const triggerType = Number(body.trigger_type);
+  if (!AUTOMOD_TRIGGERS.includes(triggerType)) return { error: "Unsupported AutoMod filter." };
+  const meta = body.trigger_metadata && typeof body.trigger_metadata === "object" ? body.trigger_metadata : {};
+
+  let trigger_metadata;
+  if (triggerType === 1) {
+    const keywords = cleanTextList(meta.keyword_filter, 1000, 60);
+    if (!keywords.length) return { error: "Add at least one keyword." };
+    trigger_metadata = { keyword_filter: keywords };
+    const allow = cleanTextList(meta.allow_list, 100, 60);
+    if (allow.length) trigger_metadata.allow_list = allow;
+    const regex = cleanTextList(meta.regex_patterns, 100, 260);
+    if (regex.length) trigger_metadata.regex_patterns = regex;
+  } else if (triggerType === 4) {
+    const presets = Array.isArray(meta.presets)
+      ? [...new Set(meta.presets.map(Number).filter((n) => AUTOMOD_PRESETS.includes(n)))]
+      : [];
+    if (!presets.length) return { error: "Pick at least one preset." };
+    trigger_metadata = { presets };
+    const allow = cleanTextList(meta.allow_list, 100, 60);
+    if (allow.length) trigger_metadata.allow_list = allow;
+  } else if (triggerType === 5) {
+    const limit = Number(meta.mention_total_limit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 75) {
+      return { error: "Mention limit must be from 1 to 75." };
+    }
+    trigger_metadata = {
+      mention_total_limit: limit,
+      mention_raid_protection: Boolean(meta.mention_raid_protection),
+    };
+  } else {
+    trigger_metadata = {};
+  }
+
+  const rawActions = Array.isArray(body.actions) ? body.actions : [];
+  const actions = [];
+  let hasBlock = false;
+  let hasAlert = false;
+  let hasTimeout = false;
+  for (const action of rawActions) {
+    const type = Number(action?.type);
+    if (type === 1 && !hasBlock) {
+      actions.push({ type: 1 });
+      hasBlock = true;
+    } else if (type === 2 && !hasAlert) {
+      const channelId = String(action?.metadata?.channel_id ?? "");
+      if (!/^\d{1,25}$/.test(channelId)) return { error: "Alert channel is invalid." };
+      actions.push({ type: 2, metadata: { channel_id: channelId } });
+      hasAlert = true;
+    } else if (type === 3 && !hasTimeout) {
+      const seconds = Number(action?.metadata?.duration_seconds);
+      if (!Number.isInteger(seconds) || seconds < 60 || seconds > 2_419_200) {
+        return { error: "Timeout must be from 1 to 40320 minutes." };
+      }
+      actions.push({ type: 3, metadata: { duration_seconds: seconds } });
+      hasTimeout = true;
+    }
+  }
+  if (!hasBlock) return { error: "Block message action is required." };
+
+  return {
+    value: {
+      name,
+      event_type: 1,
+      trigger_type: triggerType,
+      trigger_metadata,
+      actions,
+      enabled: body.enabled === undefined ? true : Boolean(body.enabled),
+      exempt_roles: cleanSnowflakeList(body.exempt_roles),
+      exempt_channels: cleanSnowflakeList(body.exempt_channels),
+    },
+  };
 }
 
 function validateCommandsPayload(body) {
@@ -281,6 +378,64 @@ export function createApp() {
     const saved = updateGuildSettings(guildId, patch);
     return res.json({ guildId, ...normalizeGuildSettings(saved), languages: LANGUAGES });
   });
+
+  app.get(
+    "/api/discord/guilds/:guildId/automod",
+    requireRead,
+    handleDiscord(async (req, res) => {
+      const guildId = String(req.params.guildId);
+      if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+      const rules = await discordGet(`/guilds/${guildId}/auto-moderation/rules`);
+      return res.json(Array.isArray(rules) ? rules : []);
+    }),
+  );
+
+  app.post(
+    "/api/discord/guilds/:guildId/automod",
+    requireWrite,
+    handleDiscord(async (req, res) => {
+      const guildId = String(req.params.guildId);
+      if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+      const { value, error } = validateAutomodRule(req.body);
+      if (error) return res.status(400).json({ detail: error });
+      const created = await discordPost(`/guilds/${guildId}/auto-moderation/rules`, value);
+      return res.status(201).json(created);
+    }),
+  );
+
+  app.patch(
+    "/api/discord/guilds/:guildId/automod/:ruleId",
+    requireWrite,
+    handleDiscord(async (req, res) => {
+      const guildId = String(req.params.guildId);
+      const ruleId = String(req.params.ruleId);
+      if (!/^\d{1,25}$/.test(guildId) || !/^\d{1,25}$/.test(ruleId)) {
+        return res.status(400).json({ detail: "Invalid server or rule ID." });
+      }
+      const keys = Object.keys(req.body || {});
+      if (!keys.length || keys.some((k) => k !== "enabled")) {
+        return res.status(400).json({ detail: "Only the enabled switch can be changed here." });
+      }
+      const updated = await discordPatch(`/guilds/${guildId}/auto-moderation/rules/${ruleId}`, {
+        enabled: Boolean(req.body.enabled),
+      });
+      return res.json(updated);
+    }),
+  );
+
+  app.delete(
+    "/api/discord/guilds/:guildId/automod/:ruleId",
+    requireWrite,
+    handleDiscord(async (req, res) => {
+      const guildId = String(req.params.guildId);
+      const ruleId = String(req.params.ruleId);
+      if (!/^\d{1,25}$/.test(guildId) || !/^\d{1,25}$/.test(ruleId)) {
+        return res.status(400).json({ detail: "Invalid server or rule ID." });
+      }
+      await discordDelete(`/guilds/${guildId}/auto-moderation/rules/${ruleId}`);
+      return res.json({ ok: true });
+    }),
+  );
 
   app.get("/api/commands", requireRead, (req, res) => {
     const cfg = loadCommandConfig();

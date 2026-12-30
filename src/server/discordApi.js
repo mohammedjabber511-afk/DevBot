@@ -55,3 +55,15 @@ export function discordGet(path) {
 export function discordPut(path, body) {
   return discordFetch("PUT", path, body);
 }
+
+export function discordPost(path, body) {
+  return discordFetch("POST", path, body);
+}
+
+export function discordPatch(path, body) {
+  return discordFetch("PATCH", path, body);
+}
+
+export function discordDelete(path) {
+  return discordFetch("DELETE", path);
+}

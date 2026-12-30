@@ -38,6 +38,7 @@
 ### لوحة التحكم
 - **صفحة هبوط للزوار**: غير المسجل يعرض أولاً صفحة تعريفية بالميزات وزر **Add DevBot** و**Login with Discord** وزر **Preview the dashboard** لفتح اللوحة للعرض فقط.
 - **تبويب General**: لكل سيرفر إعداد **Auto Role** (رتبة تُعطى لكل عضو جديد) و**لغة البوت** (English / العربية / Deutsch) وتُحفظ في `data/guild_settings.json` وتُطبَّق على ردود البوت وأوامر Slash والبادئة.
+- **تبويب Auto Mod** (أسفل General): إنشاء وتفعيل وتعطيل وحذف قواعد Discord AutoMod المدمجة (كلمات ممنوعة، Regex، كلمات مسموحة، Presets: سبام/محتوى جنسي/شتائم، Mention Spam مع حماية الرايد، Spam)، مع إجراءات: حظر الرسالة، قناة تنبيه، وTimeout بالدقائق، واستثناء رتب وقنوات.
 - **تسجيل الدخول بحساب ديسكورد (OAuth2)**: بعد الدخول يفتح التطبيق مباشرة، وتظهر سيرفراتك التي أنت فيها، وزر **Add DevBot** لإدخال البوت لأي سيرفر تملك فيه صلاحية إدارة السيرفر، وشارة توضح السيرفرات التي البوت موجود فيها.
 - **مزامنة الأوامر**: تلقائياً عند دخول البوت لأي سيرفر جديد، وزر **Sync slash commands** لمزامنتها يدوياً لكل السيرفرات.
 - تصميم داكن حديث ومتجاوب بالكامل (هاتف، تابلت، سطح مكتب).
@@ -114,6 +115,7 @@ npm start
    ```
    مثال: `https://devbot.freesrv.com/auth/callback` (وللتجربة المحلية: `http://localhost:9683/auth/callback`).
 4. لخاصية Auto Role، فعّل `Server Members Intent` وامنح البوت `Manage Roles` واجعل رتبته أعلى من الرتبة المختارة.
+5. لخاصية Auto Mod، يحتاج البوت صلاحية `Manage Server` (موجودة في رابط Add DevBot الجديد). أعد إضافة البوت بالرابط الجديد إن أضفته سابقاً.
 5. لصلاحيات الإشراف، امنح البوت صلاحيات `Manage Roles`, `Manage Messages`, `Manage Channels`, `Ban Members`, `Kick Members`, `Moderate Members` واجعل رتبته أعلى من الرتب التي سيديرها. رابط الإضافة من اللوحة يطلب هذه الصلاحيات مع `applications.commands` تلقائياً.
 
 ---
@@ -196,6 +198,10 @@ npm start
 | `GET /api/discord/guilds/:id/roles` | أدوار السيرفر |
 | `GET /api/discord/guilds/:id/channels` | قنوات السيرفر |
 | `GET /auth/callback` | Redirect URI لتسجيل الدخول بديسكورد |
+| `GET /api/discord/guilds/:id/automod` | قراءة قواعد AutoMod في السيرفر |
+| `POST /api/discord/guilds/:id/automod` | إنشاء قاعدة AutoMod — يحتاج تسجيل دخول أو مفتاح |
+| `PATCH /api/discord/guilds/:id/automod/:ruleId` | تفعيل/تعطيل قاعدة |
+| `DELETE /api/discord/guilds/:id/automod/:ruleId` | حذف قاعدة |
 
 ---
 

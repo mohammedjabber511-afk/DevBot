@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#070a12" />
   <title>DevBot — Discord Control Panel</title>
-  <link rel="stylesheet" href="/static/styles.css?v=7" />
+  <link rel="stylesheet" href="/static/styles.css?v=8" />
 </head>
 <body>
   <!-- Guest landing page: the first thing a visitor sees. -->
@@ -201,6 +201,10 @@
         <button class="nav-btn" data-tab="general">
           <span class="nav-ico">⚙</span> General
         </button>
+        <button class="nav-btn" data-tab="automod">
+          <span class="nav-ico">🛑</span> Auto Mod
+          <span class="nav-count" id="countAutomod">0</span>
+        </button>
         <button class="nav-btn" data-tab="general-cmds">
           <span class="nav-ico">✦</span> General Commands
           <span class="nav-count" id="countGeneral">0</span>
@@ -363,6 +367,101 @@
         </div>
       </section>
 
+      <section id="tab-automod" class="tab">
+        <div class="panel-card automod-block">
+          <div class="panel-head">
+            <h3>Discord AutoMod rules</h3>
+            <span class="badge brand" id="automodCount">0 rules</span>
+          </div>
+          <p class="panel-desc">Discord runs these rules on your server. Use them to block bad words, spam, invite links and mention spam before members see them.</p>
+          <div id="automodList" class="automod-list">
+            <div class="empty-state small">Loading…</div>
+          </div>
+        </div>
+
+        <div class="panel-card automod-block">
+          <div class="panel-head">
+            <h3>New AutoMod rule</h3>
+            <button id="automodToggleForm" class="btn secondary small" type="button">+ New rule</button>
+          </div>
+          <form id="automodForm" class="stack hidden">
+            <div class="picker-grid">
+              <div class="field">
+                <label for="automodName">Rule name</label>
+                <input id="automodName" type="text" maxlength="100" placeholder="Block bad words" autocomplete="off" />
+              </div>
+              <div class="field">
+                <label for="automodType">Filter</label>
+                <select id="automodType">
+                  <option value="1">Keyword</option>
+                  <option value="4">Keyword preset</option>
+                  <option value="5">Mention spam</option>
+                  <option value="3">Spam</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field" data-automod-when="1">
+              <label for="automodKeywords">Keywords <span class="opt">(one per line or comma separated)</span></label>
+              <textarea id="automodKeywords" rows="3" placeholder="badword, scam, free nitro"></textarea>
+            </div>
+            <div class="field" data-automod-when="1">
+              <label for="automodRegex">Regex patterns <span class="opt">(optional, one per line)</span></label>
+              <textarea id="automodRegex" rows="2" placeholder="https?://\\S+"></textarea>
+            </div>
+            <div class="field" data-automod-when="1,4">
+              <label for="automodAllow">Allowed words <span class="opt">(optional, these never trigger)</span></label>
+              <textarea id="automodAllow" rows="2" placeholder="server name, friend"></textarea>
+            </div>
+            <div class="field" data-automod-when="4">
+              <label>Preset filters</label>
+              <div class="checks-row">
+                <label class="checkbox-row"><input type="checkbox" id="automodPreset1" checked /><span>Profanity</span></label>
+                <label class="checkbox-row"><input type="checkbox" id="automodPreset2" /><span>Sexual content</span></label>
+                <label class="checkbox-row"><input type="checkbox" id="automodPreset3" /><span>Slurs</span></label>
+              </div>
+            </div>
+            <div class="field" data-automod-when="5">
+              <div class="picker-grid">
+                <div class="field">
+                  <label for="automodMentionLimit">Mention limit</label>
+                  <input id="automodMentionLimit" type="number" min="1" max="75" value="5" />
+                </div>
+                <label class="checkbox-row"><input type="checkbox" id="automodRaid" /><span>Block mention raids</span></label>
+              </div>
+            </div>
+            <div class="field" data-automod-when="3">
+              <p class="hint">Discord blocks messages that look like spam, such as many fast messages from one member.</p>
+            </div>
+
+            <div class="picker-grid">
+              <div class="field">
+                <label for="automodAlertChannel">Alert channel <span class="opt">(optional)</span></label>
+                <select id="automodAlertChannel"><option value="">No alert channel</option></select>
+              </div>
+              <div class="field">
+                <label for="automodTimeout">Timeout member <span class="opt">(minutes, 0 = off)</span></label>
+                <input id="automodTimeout" type="number" min="0" max="40320" value="0" />
+              </div>
+            </div>
+            <div class="picker-grid">
+              <div class="field">
+                <label for="automodExemptRoles">Exempt roles <span class="opt">(Ctrl to pick more)</span></label>
+                <select id="automodExemptRoles" multiple size="4"></select>
+              </div>
+              <div class="field">
+                <label for="automodExemptChannels">Exempt channels <span class="opt">(Ctrl to pick more)</span></label>
+                <select id="automodExemptChannels" multiple size="4"></select>
+              </div>
+            </div>
+            <p class="hint">Block message is always on. Timeout needs the Moderate Members permission from Discord.</p>
+            <div class="settings-actions">
+              <button class="btn primary" id="automodCreateBtn" type="submit">Create rule</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
       <section id="tab-general-cmds" class="tab">
         <div class="toolbar">
           <div class="search-box">
@@ -478,6 +577,6 @@
 
   <div id="toast" class="toast hidden" role="status"></div>
 
-  <script src="/static/app.js?v=7"></script>
+  <script src="/static/app.js?v=8"></script>
 </body>
 </html>

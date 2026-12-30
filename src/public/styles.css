@@ -354,6 +354,35 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 .lang-option.active small { color: #c7d2fe; }
 .lang-option:disabled { opacity: 0.5; cursor: not-allowed; }
 
+/* ===== Auto Mod tab ===== */
+.automod-block { margin-bottom: 16px; }
+.automod-list { display: flex; flex-direction: column; gap: 10px; }
+.automod-card { display: flex; align-items: center; gap: 12px; padding: 13px 14px; border-radius: 12px; background: rgba(21, 29, 49, 0.75); border: 1px solid var(--border); flex-wrap: wrap; }
+.automod-card.disabled { opacity: 0.6; }
+.automod-main { flex: 1; min-width: 200px; }
+.automod-main b { display: block; font-size: 14px; }
+.automod-main small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; line-height: 1.45; }
+.automod-badges { display: flex; gap: 5px; flex-wrap: wrap; }
+.automod-controls { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.automod-controls .icon-btn.danger { color: #fca5a5; }
+.automod-controls .icon-btn.danger:hover { border-color: rgba(239, 68, 68, 0.5); background: rgba(239, 68, 68, 0.12); }
+.field textarea {
+  width: 100%; resize: vertical; min-height: 64px;
+  background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  padding: 10px 12px; outline: none; font: inherit; color: inherit;
+  transition: border-color 0.18s, box-shadow 0.18s;
+}
+.field textarea:focus, select[multiple]:focus, input[type="number"]:focus, input[type="text"]:focus {
+  border-color: rgba(99, 102, 241, 0.7); box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
+}
+input[type="number"], input[type="text"] {
+  width: 100%; background: var(--panel-2); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); padding: 10px 12px; outline: none; color: inherit;
+}
+select[multiple] { width: 100%; background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px; outline: none; }
+select[multiple]:disabled, input:disabled, textarea:disabled { opacity: 0.5; cursor: not-allowed; }
+.checks-row { display: flex; flex-wrap: wrap; gap: 16px; }
+
 /* ===== Guest landing page ===== */
 .landing {
   --gold: #f3c969;

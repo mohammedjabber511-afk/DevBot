@@ -16,6 +16,7 @@ const state = {
   filter: { "general-cmds": "all", "mod-cmds": "all" },
   statusTimer: null,
   settings: { auto_role_id: "", language: "en" },
+  automod: [],
   view: null,
 };
 
@@ -26,6 +27,7 @@ const guildSelect = $("guildSelect");
 const TAB_META = {
   overview: { title: "Overview", subtitle: "Monitor your bot and manage every command." },
   general: { title: "General", subtitle: "Auto role and bot language for the selected server." },
+  automod: { title: "Auto Mod", subtitle: "Discord AutoMod rules for the selected server." },
   "general-cmds": { title: "General Commands", subtitle: "Enable, disable, and configure general commands." },
   "mod-cmds": { title: "Moderation Commands", subtitle: "Protect your server with moderation tools." },
 };
@@ -317,6 +319,7 @@ async function loadGuildRolesAndChannels() {
   }
   Object.values(state.pickers).forEach((p) => p.render());
   await loadGuildSettings();
+  await loadAutomod();
 }
 
 /* ---------- General settings (auto role + language) ---------- */
@@ -511,6 +514,291 @@ function handleAuthRedirect() {
   window.history.replaceState({}, "", window.location.pathname);
 }
 
+/* ---------- Auto Mod (Discord built-in rules) ---------- */
+
+const AUTOMOD_TYPE_LABELS = { 1: "Keyword", 3: "Spam", 4: "Keyword preset", 5: "Mention spam" };
+const AUTOMOD_PRESET_LABELS = { 1: "Profanity", 2: "Sexual content", 3: "Slurs" };
+
+function describeAutomodRule(rule) {
+  const meta = rule.trigger_metadata || {};
+  const parts = [];
+  if (rule.trigger_type === 1) {
+    const keywords = meta.keyword_filter || [];
+    if (keywords.length) {
+      parts.push(`${keywords.length} keyword${keywords.length === 1 ? "" : "s"}: ${keywords.slice(0, 5).join(", ")}${keywords.length > 5 ? "…" : ""}`);
+    }
+    if ((meta.regex_patterns || []).length) parts.push(`${meta.regex_patterns.length} regex`);
+    if ((meta.allow_list || []).length) parts.push(`${meta.allow_list.length} allowed`);
+  } else if (rule.trigger_type === 4) {
+    const presets = (meta.presets || []).map((p) => AUTOMOD_PRESET_LABELS[p] || String(p));
+    if (presets.length) parts.push(presets.join(", "));
+    if ((meta.allow_list || []).length) parts.push(`${meta.allow_list.length} allowed`);
+  } else if (rule.trigger_type === 5) {
+    parts.push(`Limit ${meta.mention_total_limit ?? "?"} mentions`);
+    if (meta.mention_raid_protection) parts.push("Raid protection");
+  } else if (rule.trigger_type === 3) {
+    parts.push("Fast repeated messages");
+  }
+  const actions = (rule.actions || []).map((a) => {
+    if (a.type === 1) return "Block message";
+    if (a.type === 2) return `Alert <#${a.metadata?.channel_id}>`;
+    if (a.type === 3) return `Timeout ${Math.round((a.metadata?.duration_seconds || 0) / 60)} min`;
+    return "Action";
+  });
+  const exempt = [];
+  if ((rule.exempt_roles || []).length) exempt.push(`${rule.exempt_roles.length} exempt role${rule.exempt_roles.length === 1 ? "" : "s"}`);
+  if ((rule.exempt_channels || []).length) exempt.push(`${rule.exempt_channels.length} exempt channel${rule.exempt_channels.length === 1 ? "" : "s"}`);
+  return [parts.join(" · "), actions.join(" · "), exempt.join(" · ")].filter(Boolean).join(" — ");
+}
+
+function fillAutomodForm() {
+  const roles = state.roles || [];
+  const channels = state.channels || [];
+  const alert = $("automodAlertChannel");
+  const prevAlert = alert.value;
+  alert.innerHTML =
+    `<option value="">No alert channel</option>` +
+    channels
+      .filter((c) => c.type === 0 || c.type === 5)
+      .map((c) => `<option value="${escapeHtml(String(c.id))}">${channelPrefix(c.type)} ${escapeHtml(c.name)}</option>`)
+      .join("");
+  alert.value = prevAlert;
+
+  const exRoles = $("automodExemptRoles");
+  const selectedRoles = new Set(Array.from(exRoles.selectedOptions).map((o) => o.value));
+  exRoles.innerHTML = roles
+    .map((r) => `<option value="${escapeHtml(String(r.id))}">@${escapeHtml(r.name)}</option>`)
+    .join("");
+  Array.from(exRoles.options).forEach((o) => {
+    o.selected = selectedRoles.has(o.value);
+  });
+
+  const exChannels = $("automodExemptChannels");
+  const selectedChannels = new Set(Array.from(exChannels.selectedOptions).map((o) => o.value));
+  exChannels.innerHTML = channels
+    .map((c) => `<option value="${escapeHtml(String(c.id))}">${channelPrefix(c.type)} ${escapeHtml(c.name)}</option>`)
+    .join("");
+  Array.from(exChannels.options).forEach((o) => {
+    o.selected = selectedChannels.has(o.value);
+  });
+}
+
+function updateAutomodFields() {
+  const type = $("automodType").value;
+  document.querySelectorAll("[data-automod-when]").forEach((el) => {
+    el.classList.toggle("hidden", !el.dataset.automodWhen.split(",").includes(type));
+  });
+}
+
+function renderAutomod() {
+  const el = $("automodList");
+  const rules = state.automod || [];
+  const readOnly = !state.me?.authenticated;
+  const locked = readOnly || !state.guildId;
+  $("countAutomod").textContent = String(rules.length);
+  $("automodCount").textContent = `${rules.length} rule${rules.length === 1 ? "" : "s"}`;
+  $("automodToggleForm").disabled = locked;
+  const form = $("automodForm");
+  form.querySelectorAll("input, select, textarea, button").forEach((f) => {
+    f.disabled = locked;
+  });
+  if (locked) form.classList.add("hidden");
+
+  if (!state.guildId) {
+    el.innerHTML = `<div class="empty-state small">${readOnly ? "Login with Discord to manage AutoMod rules." : "Select a server first."}</div>`;
+    return;
+  }
+  if (!rules.length) {
+    el.innerHTML = `<div class="empty-state small">No AutoMod rules yet. Create one below.</div>`;
+    return;
+  }
+  el.innerHTML = rules
+    .map((rule) => {
+      const id = escapeHtml(String(rule.id));
+      const typeLabel = AUTOMOD_TYPE_LABELS[rule.trigger_type] || "Rule";
+      return `<div class="automod-card ${rule.enabled ? "" : "disabled"}">
+        <div class="automod-main">
+          <b>${escapeHtml(rule.name || "AutoMod rule")}</b>
+          <small>${escapeHtml(describeAutomodRule(rule))}</small>
+        </div>
+        <div class="automod-badges">
+          <span class="badge brand">${escapeHtml(typeLabel)}</span>
+          <span class="badge ${rule.enabled ? "ok" : ""}">${rule.enabled ? "Enabled" : "Disabled"}</span>
+        </div>
+        <div class="automod-controls">
+          <label class="switch" title="${readOnly ? "Login with Discord to change settings" : "Enable / disable rule"}">
+            <input type="checkbox" data-automod-toggle="${id}" ${rule.enabled ? "checked" : ""} ${readOnly ? "disabled" : ""} />
+            <span class="slider"></span>
+          </label>
+          <button class="icon-btn danger" type="button" data-automod-delete="${id}" title="${readOnly ? "Login with Discord to change settings" : "Delete rule"}" ${readOnly ? "disabled" : ""}>🗑</button>
+        </div>
+      </div>`;
+    })
+    .join("");
+}
+
+async function loadAutomod() {
+  if (!state.guildId) {
+    state.automod = [];
+    fillAutomodForm();
+    renderAutomod();
+    return;
+  }
+  $("automodList").innerHTML = `<div class="empty-state small">Loading…</div>`;
+  try {
+    state.automod = await apiFetch(`/api/discord/guilds/${encodeURIComponent(String(state.guildId))}/automod`);
+  } catch (err) {
+    state.automod = [];
+    notify(`AutoMod fetch failed: ${err.message}`, true);
+  }
+  fillAutomodForm();
+  renderAutomod();
+}
+
+$("automodToggleForm").addEventListener("click", () => {
+  if (!state.me?.authenticated) {
+    notify("Login with Discord to change settings.", true);
+    return;
+  }
+  if (!state.guildId) {
+    notify("Select a server first.", true);
+    return;
+  }
+  $("automodForm").classList.toggle("hidden");
+  updateAutomodFields();
+});
+
+$("automodType").addEventListener("change", updateAutomodFields);
+
+$("automodForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!state.me?.authenticated) {
+    notify("Login with Discord to change settings.", true);
+    return;
+  }
+  if (!state.guildId) {
+    notify("Select a server first.", true);
+    return;
+  }
+  const type = Number($("automodType").value);
+  const name = $("automodName").value.trim();
+  if (!name) {
+    notify("Enter a rule name.", true);
+    return;
+  }
+  const splitList = (value) =>
+    String(value || "")
+      .split(/[\n,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  const trigger_metadata = {};
+  if (type === 1) {
+    trigger_metadata.keyword_filter = splitList($("automodKeywords").value);
+    trigger_metadata.regex_patterns = splitList($("automodRegex").value);
+    trigger_metadata.allow_list = splitList($("automodAllow").value);
+    if (!trigger_metadata.keyword_filter.length) {
+      notify("Add at least one keyword.", true);
+      return;
+    }
+  } else if (type === 4) {
+    trigger_metadata.presets = [1, 2, 3].filter((n) => $(`automodPreset${n}`).checked);
+    trigger_metadata.allow_list = splitList($("automodAllow").value);
+    if (!trigger_metadata.presets.length) {
+      notify("Pick at least one preset.", true);
+      return;
+    }
+  } else if (type === 5) {
+    trigger_metadata.mention_total_limit = Number($("automodMentionLimit").value || 5);
+    trigger_metadata.mention_raid_protection = $("automodRaid").checked;
+  }
+
+  const actions = [{ type: 1 }];
+  const alertChannel = $("automodAlertChannel").value;
+  if (alertChannel) actions.push({ type: 2, metadata: { channel_id: alertChannel } });
+  const timeoutMinutes = Number($("automodTimeout").value || 0);
+  if (Number.isFinite(timeoutMinutes) && timeoutMinutes > 0) {
+    actions.push({ type: 3, metadata: { duration_seconds: Math.round(timeoutMinutes * 60) } });
+  }
+  const exempt_roles = Array.from($("automodExemptRoles").selectedOptions).map((o) => o.value);
+  const exempt_channels = Array.from($("automodExemptChannels").selectedOptions).map((o) => o.value);
+
+  const btn = $("automodCreateBtn");
+  btn.disabled = true;
+  try {
+    await apiFetch(`/api/discord/guilds/${encodeURIComponent(String(state.guildId))}/automod`, {
+      method: "POST",
+      body: JSON.stringify({
+        name,
+        trigger_type: type,
+        trigger_metadata,
+        actions,
+        exempt_roles,
+        exempt_channels,
+        enabled: true,
+      }),
+    });
+    notify(`AutoMod rule "${name}" created.`);
+    pushRecent(`AutoMod rule created: ${name}`);
+    $("automodForm").reset();
+    $("automodType").value = String(type);
+    updateAutomodFields();
+    renderAutomod();
+    await loadAutomod();
+  } catch (err) {
+    notify(err.message, true);
+  } finally {
+    btn.disabled = false;
+    renderAutomod();
+  }
+});
+
+$("automodList").addEventListener("change", async (e) => {
+  const ruleId = e.target?.dataset?.automodToggle;
+  if (!ruleId) return;
+  if (!state.me?.authenticated) {
+    e.target.checked = !e.target.checked;
+    notify("Login with Discord to change settings.", true);
+    return;
+  }
+  const enabled = e.target.checked;
+  try {
+    const updated = await apiFetch(
+      `/api/discord/guilds/${encodeURIComponent(String(state.guildId))}/automod/${encodeURIComponent(ruleId)}`,
+      { method: "PATCH", body: JSON.stringify({ enabled }) },
+    );
+    const rule = state.automod.find((r) => String(r.id) === String(ruleId));
+    if (rule) rule.enabled = updated?.enabled ?? enabled;
+    renderAutomod();
+    pushRecent(`AutoMod rule ${enabled ? "enabled" : "disabled"}`);
+    notify(`Rule ${enabled ? "enabled" : "disabled"}.`);
+  } catch (err) {
+    e.target.checked = !enabled;
+    notify(err.message, true);
+  }
+});
+
+$("automodList").addEventListener("click", async (e) => {
+  const ruleId = e.target?.dataset?.automodDelete;
+  if (!ruleId) return;
+  if (!state.me?.authenticated) {
+    notify("Login with Discord to change settings.", true);
+    return;
+  }
+  if (!window.confirm("Delete this AutoMod rule?")) return;
+  try {
+    await apiFetch(
+      `/api/discord/guilds/${encodeURIComponent(String(state.guildId))}/automod/${encodeURIComponent(ruleId)}`,
+      { method: "DELETE" },
+    );
+    state.automod = state.automod.filter((r) => String(r.id) !== String(ruleId));
+    renderAutomod();
+    pushRecent("AutoMod rule deleted");
+    notify("AutoMod rule deleted.");
+  } catch (err) {
+    notify(err.message, true);
+  }
+});
+
 async function loadGuilds() {
   if (!state.me?.authenticated) {
     state.guilds = [];
@@ -521,8 +809,11 @@ async function loadGuilds() {
     state.roles = [];
     state.channels = [];
     state.settings = { auto_role_id: "", language: "en" };
+    state.automod = [];
     Object.values(state.pickers).forEach((p) => p.render());
     renderSettings();
+    fillAutomodForm();
+    renderAutomod();
     return;
   }
   try {

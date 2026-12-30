@@ -337,6 +337,8 @@ try {
     assert.equal(body.language, "en");
     assert.equal(body.languages.length, 3);
     assert.equal((await fetch(`${base}/api/guilds/not-a-number/settings`)).status, 400);
+    const inviteSrc = await (await import("node:fs")).promises.readFile("src/server/oauth.js", "utf8");
+    assert.match(inviteSrc, /1n << 5n/);
   });
 
   await test("PUT /api/guilds/:id/settings needs login and validates input", async () => {
@@ -370,6 +372,45 @@ try {
     assert.equal(clearedBody.language, "ar");
   });
 
+  await test("AutoMod routes need login and validate input", async () => {
+    const id = "123456789012345678";
+    const url = `${base}/api/discord/guilds/${id}/automod`;
+    assert.equal((await fetch(url)).status, 500);
+    assert.equal((await fetch(`${base}/api/discord/guilds/bad-id/automod`)).status, 400);
+    const headers = { "Content-Type": "application/json" };
+    assert.equal((await fetch(url, { method: "POST", headers, body: JSON.stringify({ name: "x" }) })).status, 401);
+    assert.equal((await fetch(`${url}/99`, { method: "PATCH", headers, body: "{}" })).status, 401);
+    assert.equal((await fetch(`${url}/99`, { method: "DELETE" })).status, 401);
+
+    const keyHeaders = { ...headers, "X-Panel-Key": key };
+    const noName = await fetch(url, { method: "POST", headers: keyHeaders, body: JSON.stringify({ trigger_type: 1 }) });
+    assert.equal(noName.status, 400);
+    const badType = await fetch(url, {
+      method: "POST",
+      headers: keyHeaders,
+      body: JSON.stringify({ name: "Rule", trigger_type: 9, actions: [{ type: 1 }] }),
+    });
+    assert.equal(badType.status, 400);
+    const noKeywords = await fetch(url, {
+      method: "POST",
+      headers: keyHeaders,
+      body: JSON.stringify({ name: "Rule", trigger_type: 1, trigger_metadata: {}, actions: [{ type: 1 }] }),
+    });
+    assert.equal(noKeywords.status, 400);
+    const noBlock = await fetch(url, {
+      method: "POST",
+      headers: keyHeaders,
+      body: JSON.stringify({ name: "Rule", trigger_type: 3, actions: [{ type: 2, metadata: { channel_id: "5" } }] }),
+    });
+    assert.equal(noBlock.status, 400);
+    const badPatch = await fetch(`${url}/99`, {
+      method: "PATCH",
+      headers: keyHeaders,
+      body: JSON.stringify({ name: "Changed" }),
+    });
+    assert.equal(badPatch.status, 400);
+  });
+
   await test("dashboard index and static assets are served", async () => {
     const page = await fetch(`${base}/`);
     assert.equal(page.status, 200);
@@ -378,6 +419,8 @@ try {
     assert.match(html, /id="landing"/);
     assert.match(html, /id="tab-general"/);
     assert.match(html, /data-tab="general"/);
+    assert.match(html, /data-tab="automod"/);
+    assert.match(html, /id="tab-automod"/);
     const js = await fetch(`${base}/static/app.js`);
     assert.equal(js.status, 200);
   });
