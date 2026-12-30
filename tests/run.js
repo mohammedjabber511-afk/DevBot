@@ -476,6 +476,7 @@ try {
     assert.equal((await fetch(`${base}/api/guilds/not-a-number/settings`)).status, 400);
     const inviteSrc = await (await import("node:fs")).promises.readFile("src/server/oauth.js", "utf8");
     assert.match(inviteSrc, /1n << 5n/);
+    assert.match(inviteSrc, /1n << 7n/);
   });
 
   await test("PUT /api/guilds/:id/settings needs login and validates input", async () => {

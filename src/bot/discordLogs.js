@@ -68,7 +68,7 @@ function memberBlock(member) {
 
 // Actor block built from an audit log entry. Never guesses the actor.
 export function actorBlock(entry) {
-  if (!entry) return `${NOT_AVAILABLE} — no matching audit log entry was found.`;
+  if (!entry) return `${NOT_AVAILABLE} — no matching audit log entry was found, or the bot lacks the View Audit Log permission.`;
   if (!entry.executor) return "Unknown — the audit log entry has no user (Discord system action or deleted user).";
   return userBlock(entry.executor);
 }
