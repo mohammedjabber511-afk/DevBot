@@ -985,6 +985,19 @@ try {
     const ids = welcome.components.flatMap((row) => row.toJSON().components.map((c) => c.custom_id));
     assert.deepEqual(ids, ["ticket:claim", "ticket:copy", "ticket:close"]);
     assert.equal(welcome.embeds[0].toJSON().color, 0xff0000);
+    // Without staff roles the welcome message has no role mention and allows none.
+    assert.deepEqual(welcome.allowedMentions.roles, []);
+    assert.equal(welcome.content, undefined);
+    assert.match(welcome.embeds[0].toJSON().fields.at(-1).value, /No staff roles/);
+
+    // Selected staff roles get real role mentions, duplicates collapse into one.
+    const pinging = ticketWelcomePayload(button, perms, "42", new Date("2026-01-01T00:00:00Z"), ["111", "222", "111", "bad"]);
+    assert.deepEqual(pinging.allowedMentions, { parse: [], roles: ["111", "222"] });
+    assert.equal(pinging.content, "🔔 <@&111> <@&222> — new ticket from <@42>");
+    const staffField = pinging.embeds[0].toJSON().fields.find((f) => f.name.includes("Staff team"));
+    assert.equal(staffField.value, "<@&111> <@&222>");
+    const botTicketsSource = await (await import("node:fs")).promises.readFile("src/bot/tickets.js", "utf8");
+    assert.match(botTicketsSource, /ticketWelcomePayload\(category, cfg\.permissions, interaction\.user\.id, new Date\(\), staffRoles\)/);
   });
 
   await test("ticket permissions are enforced for admins and users", () => {

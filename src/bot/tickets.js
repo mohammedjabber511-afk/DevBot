@@ -92,7 +92,14 @@ export function canTicketAction({ ticket, category, permissions, member, guild, 
 }
 
 // Ticket channel welcome message: embed with owner/category and the buttons enabled in settings.
-export function ticketWelcomePayload(category, permissions, ownerId, now = new Date()) {
+// Staff roles are mentioned with real Discord role mentions (<@&id>), each role only once.
+export function ticketWelcomePayload(category, permissions, ownerId, now = new Date(), staffRoleIds = []) {
+  const staff = [];
+  for (const raw of Array.isArray(staffRoleIds) ? staffRoleIds : []) {
+    const id = String(raw ?? "").trim();
+    if (/^\d{1,25}$/.test(id) && !staff.includes(id)) staff.push(id);
+  }
+  const staffMentions = staff.map((id) => `<@&${id}>`).join(" ");
   const intent = TICKET_BUTTONS.map((b) => ({
     ...b,
     enabled: Boolean(permissions?.admin?.[b.action] || permissions?.user?.[b.action]),
@@ -118,11 +125,19 @@ export function ticketWelcomePayload(category, permissions, ownerId, now = new D
       { name: "👤 Ticket owner", value: `<@${ownerId}>`, inline: true },
       { name: "🗂️ Category", value: category.name, inline: true },
       { name: "🕒 Opened", value: timeTag(now), inline: false },
+      {
+        name: "🛡️ Staff team",
+        value: staff.length ? staffMentions : "No staff roles are selected for this category.",
+        inline: false,
+      },
     )
     .setFooter({ text: "DevBot Tickets" })
     .setTimestamp(now);
 
-  return { embeds: [embed], components: rows, allowedMentions: { parse: [] } };
+  // Only the selected staff roles can be mentioned. Users and @everyone stay silent.
+  const payload = { embeds: [embed], components: rows, allowedMentions: { parse: [], roles: staff } };
+  if (staff.length) payload.content = `🔔 ${staffMentions} — new ticket from <@${ownerId}>`;
+  return payload;
 }
 
 async function logTicketEvent(guild, category, { title, description, fields = [], timestamp = new Date() }) {
@@ -322,7 +337,7 @@ async function openTicket(interaction, categoryId) {
   }
 
   try {
-    await channel.send(ticketWelcomePayload(category, cfg.permissions, interaction.user.id, new Date()));
+    await channel.send(ticketWelcomePayload(category, cfg.permissions, interaction.user.id, new Date(), staffRoles));
   } catch (err) {
     logger.warn(`Ticket welcome message failed in ${channel.id}:`, err.message);
   }
