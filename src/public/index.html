@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#070a12" />
   <title>DevBot — Discord Control Panel</title>
-  <link rel="stylesheet" href="/static/styles.css?v=17" />
+  <link rel="stylesheet" href="/static/styles.css?v=18" />
 </head>
 <body>
   <!-- Guest landing page: the first thing a visitor sees. -->
@@ -297,22 +297,75 @@
               <button class="quick-item" data-open-tab="general">
                 <span class="quick-ico">⚙</span>
                 <span><b data-i18n="quick.general">General settings</b><small data-i18n="quick.generalSub">Auto role and bot language for this server.</small></span>
+                <span class="quick-status" id="ovQuickGeneral">—</span>
+                <span class="arrow">→</span>
+              </button>
+              <button class="quick-item" data-open-tab="automod">
+                <span class="quick-ico">🛑</span>
+                <span><b data-i18n="quick.automod">Auto Mod</b><small data-i18n="quick.automodSub">Bad words, spam, links, mentions, caps and invites.</small></span>
+                <span class="quick-status" id="ovQuickAutomod">—</span>
                 <span class="arrow">→</span>
               </button>
               <button class="quick-item" data-open-tab="general-cmds">
                 <span class="quick-ico">✦</span>
                 <span><b data-i18n="quick.generalCmds">General commands</b><small data-i18n="quick.generalCmdsSub">Ping, user info, banners and server info.</small></span>
+                <span class="quick-status" id="ovQuickGeneralCmds">—</span>
                 <span class="arrow">→</span>
               </button>
               <button class="quick-item" data-open-tab="mod-cmds">
                 <span class="quick-ico">🛡</span>
                 <span><b data-i18n="quick.modCmds">Moderation commands</b><small data-i18n="quick.modCmdsSub">Ban, kick, timeout, warnings, channels and voice.</small></span>
+                <span class="quick-status" id="ovQuickModCmds">—</span>
+                <span class="arrow">→</span>
+              </button>
+              <button class="quick-item" data-open-tab="logs">
+                <span class="quick-ico">◈</span>
+                <span><b data-i18n="quick.logs">Discord Logs</b><small data-i18n="quick.logsSub">Send server events to log channels.</small></span>
+                <span class="quick-status" id="ovQuickLogs">—</span>
+                <span class="arrow">→</span>
+              </button>
+              <button class="quick-item" data-open-tab="tickets">
+                <span class="quick-ico">🎫</span>
+                <span><b data-i18n="quick.tickets">Tickets</b><small data-i18n="quick.ticketsSub">Support categories, panel, permissions and working hours.</small></span>
+                <span class="quick-status" id="ovQuickTickets">—</span>
                 <span class="arrow">→</span>
               </button>
             </div>
           </div>
 
           <div class="panel-card">
+            <div class="panel-head">
+              <h3 data-i18n="overview.glance">Server at a glance</h3>
+            </div>
+            <div class="glance-list">
+              <button class="glance-item" data-open-tab="general">
+                <span data-i18n="glance.autorole">Auto role</span>
+                <b id="ovGlanceAutoRole">—</b>
+              </button>
+              <button class="glance-item" data-open-tab="general">
+                <span data-i18n="glance.language">Bot language</span>
+                <b id="ovGlanceLanguage">—</b>
+              </button>
+              <button class="glance-item" data-open-tab="automod">
+                <span data-i18n="glance.automod">Auto Mod</span>
+                <b id="ovGlanceAutomod">—</b>
+              </button>
+              <button class="glance-item" data-open-tab="logs">
+                <span data-i18n="glance.logs">Discord Logs</span>
+                <b id="ovGlanceLogs">—</b>
+              </button>
+              <button class="glance-item" data-open-tab="tickets">
+                <span data-i18n="glance.tickets">Tickets</span>
+                <b id="ovGlanceTickets">—</b>
+              </button>
+              <button class="glance-item" data-open-tab="general-cmds">
+                <span data-i18n="glance.commands">Commands</span>
+                <b id="ovGlanceCommands">—</b>
+              </button>
+            </div>
+          </div>
+
+          <div class="panel-card full">
             <div class="panel-head">
               <h3 data-i18n="overview.recent">Recently changed</h3>
             </div>
@@ -547,6 +600,6 @@
 
   <div id="toast" class="toast hidden" role="status"></div>
 
-  <script src="/static/app.js?v=17"></script>
+  <script src="/static/app.js?v=18"></script>
 </body>
 </html>

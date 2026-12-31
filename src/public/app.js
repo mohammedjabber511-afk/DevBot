@@ -100,6 +100,7 @@ function pushRecent(text) {
 
 function renderRecent() {
   const el = $("recentList");
+  if (!el) return;
   if (!state.recent.length) {
     el.innerHTML = `<div class="empty-state small">${escapeHtml(dt("recent.empty"))}</div>`;
     return;
@@ -107,6 +108,51 @@ function renderRecent() {
   el.innerHTML = state.recent
     .map((r) => `<div class="recent-item"><b>${escapeHtml(r.text)}</b><span>${escapeHtml(r.at)}</span></div>`)
     .join("");
+}
+
+const DASH_LANG_LABELS = { en: "English", ar: "العربية", de: "Deutsch" };
+
+// Overview shows the state of every bot feature for the selected server.
+function renderOverview() {
+  const setText = (id, text) => {
+    const el = $(id);
+    if (el) el.textContent = text;
+  };
+  const hasServer = Boolean(state.guildId);
+  const dash = "—";
+  const automodTotal = typeof AUTOMOD_FEATURES !== "undefined" ? AUTOMOD_FEATURES.length : 0;
+  const amActive = automodTotal
+    ? AUTOMOD_FEATURES.filter((f) => state.automodDraft?.[f.key]?.enabled).length
+    : 0;
+  const drafts = state.logDrafts || {};
+  const logKeys = Object.keys(drafts);
+  const logActive = logKeys.filter((k) => drafts[k]?.enabled).length;
+  const tk = state.tickets || {};
+  const cmds = state.commands || [];
+  const cmdOn = cmds.filter((c) => c.enabled).length;
+  const genOn = cmds.filter((c) => c.category === "general" && c.enabled).length;
+  const genAll = cmds.filter((c) => c.category === "general").length;
+  const modOn = cmds.filter((c) => c.category === "moderation" && c.enabled).length;
+  const modAll = cmds.filter((c) => c.category === "moderation").length;
+  const lang = state.settings?.language || state.dashLang || "en";
+  const langLabel = DASH_LANG_LABELS[lang] || lang;
+  const roleId = state.settings?.auto_role_id || "";
+  const role = roleId ? (state.roles || []).find((r) => String(r.id) === String(roleId)) : null;
+  const roleLabel = roleId ? (role ? `@${role.name}` : dt("glance.none")) : dt("glance.off");
+
+  setText("ovQuickGeneral", hasServer ? langLabel : dash);
+  setText("ovQuickAutomod", hasServer && automodTotal ? `${amActive}/${automodTotal}` : dash);
+  setText("ovQuickGeneralCmds", cmds.length ? `${genOn}/${genAll}` : dash);
+  setText("ovQuickModCmds", cmds.length ? `${modOn}/${modAll}` : dash);
+  setText("ovQuickLogs", hasServer && logKeys.length ? `${logActive}/${logKeys.length}` : dash);
+  setText("ovQuickTickets", hasServer && tk.loaded ? String(tk.ticketsCount || 0) : dash);
+
+  setText("ovGlanceAutoRole", hasServer ? roleLabel : dash);
+  setText("ovGlanceLanguage", hasServer ? langLabel : dash);
+  setText("ovGlanceAutomod", hasServer && automodTotal ? dt("glance.automodN", { n: amActive, t: automodTotal }) : dash);
+  setText("ovGlanceLogs", hasServer && logKeys.length ? dt("glance.logsN", { n: logActive }) : dash);
+  setText("ovGlanceTickets", hasServer && tk.loaded ? dt("glance.ticketsN", { n: tk.ticketsCount || 0, c: (tk.categories || []).length }) : dash);
+  setText("ovGlanceCommands", cmds.length ? dt("glance.commandsN", { n: cmdOn, t: cmds.length }) : dash);
 }
 
 /* ---------- Navigation ---------- */
@@ -843,6 +889,26 @@ const DASH_T = {
     "quick.generalCmdsSub": "Ping, user info, banners and server info.",
     "quick.modCmds": "Moderation commands",
     "quick.modCmdsSub": "Ban, kick, timeout, warnings, channels and voice.",
+    "quick.automod": "Auto Mod",
+    "quick.automodSub": "Bad words, spam, links, mentions, caps and invites.",
+    "quick.logs": "Discord Logs",
+    "quick.logsSub": "Send server events to log channels.",
+    "quick.tickets": "Tickets",
+    "quick.ticketsSub": "Support categories, panel, permissions and working hours.",
+    "overview.glance": "Server at a glance",
+    "glance.autorole": "Auto role",
+    "glance.language": "Bot language",
+    "glance.automod": "Auto Mod",
+    "glance.logs": "Discord Logs",
+    "glance.tickets": "Tickets",
+    "glance.commands": "Commands",
+    "glance.on": "On",
+    "glance.off": "Off",
+    "glance.none": "Not set",
+    "glance.automodN": "{n} of {t} on",
+    "glance.logsN": "{n} events on",
+    "glance.ticketsN": "{n} open · {c} categories",
+    "glance.commandsN": "{n} of {t} on",
     "overview.recent": "Recently changed",
     "recent.empty": "No changes yet in this session.",
     "guilds.title": "Your Discord servers",
@@ -1236,6 +1302,26 @@ const DASH_T = {
     "quick.generalCmdsSub": "بينج، معلومات عضو، بانرات ومعلومات السيرفر.",
     "quick.modCmds": "أوامر الإشراف",
     "quick.modCmdsSub": "حظر، طرد، تايم أوت، تحذيرات، قنوات وصوت.",
+    "quick.automod": "الحماية التلقائية",
+    "quick.automodSub": "كلمات ممنوعة، سبام، روابط، منشن، حروف كبيرة ودعوات.",
+    "quick.logs": "سجلات ديسكورد",
+    "quick.logsSub": "إرسال أحداث السيرفر لقنوات السجلات.",
+    "quick.tickets": "التذاكر",
+    "quick.ticketsSub": "أقسام الدعم، البانل، الصلاحيات وساعات العمل.",
+    "overview.glance": "السيرفر في لمحة",
+    "glance.autorole": "الرتبة التلقائية",
+    "glance.language": "لغة البوت",
+    "glance.automod": "الحماية التلقائية",
+    "glance.logs": "سجلات ديسكورد",
+    "glance.tickets": "التذاكر",
+    "glance.commands": "الأوامر",
+    "glance.on": "مفعّل",
+    "glance.off": "موقوف",
+    "glance.none": "غير محدد",
+    "glance.automodN": "{n} من {t} مفعّل",
+    "glance.logsN": "{n} حدث مفعّل",
+    "glance.ticketsN": "{n} مفتوحة · {c} أقسام",
+    "glance.commandsN": "{n} من {t} مفعّل",
     "overview.recent": "آخر التغييرات",
     "recent.empty": "ما في تغييرات في هذه الجلسة.",
     "guilds.title": "سيرفراتك في ديسكورد",
@@ -1629,6 +1715,26 @@ const DASH_T = {
     "quick.generalCmdsSub": "Ping, Nutzerinfo, Banner und Serverinfo.",
     "quick.modCmds": "Moderationsbefehle",
     "quick.modCmdsSub": "Bann, Kick, Timeout, Verwarnungen, Kanäle und Voice.",
+    "quick.automod": "Auto Mod",
+    "quick.automodSub": "Schimpfwörter, Spam, Links, Erwähnungen, Caps und Einladungen.",
+    "quick.logs": "Discord-Logs",
+    "quick.logsSub": "Server-Ereignisse an Log-Kanäle senden.",
+    "quick.tickets": "Tickets",
+    "quick.ticketsSub": "Support-Kategorien, Panel, Rechte und Arbeitszeiten.",
+    "overview.glance": "Server im Überblick",
+    "glance.autorole": "Auto-Rolle",
+    "glance.language": "Bot-Sprache",
+    "glance.automod": "Auto Mod",
+    "glance.logs": "Discord-Logs",
+    "glance.tickets": "Tickets",
+    "glance.commands": "Befehle",
+    "glance.on": "An",
+    "glance.off": "Aus",
+    "glance.none": "Nicht gesetzt",
+    "glance.automodN": "{n} von {t} an",
+    "glance.logsN": "{n} Ereignisse an",
+    "glance.ticketsN": "{n} offen · {c} Kategorien",
+    "glance.commandsN": "{n} von {t} an",
     "overview.recent": "Zuletzt geändert",
     "recent.empty": "Noch keine Änderungen in dieser Sitzung.",
     "guilds.title": "Deine Discord-Server",
@@ -1862,6 +1968,7 @@ function applyDashboardLanguage(lang, { persist = false } = {}) {
   renderAutomod();
   renderLogs();
   renderTickets();
+  renderOverview();
   renderMyGuilds();
   if (state.lastStatus) renderStatus(state.lastStatus);
 }
@@ -2317,6 +2424,7 @@ function renderAutomod() {
   });
   $("countAutomod").textContent = String(active);
   $("automodCount").textContent = dt("am.activeN", { n: active });
+  renderOverview();
 
   if (!state.guildId) {
     el.innerHTML = `<div class="empty-state small">${escapeHtml(readOnly ? dt("am.loginNeeded") : dt("am.selectServer"))}</div>`;
@@ -2769,6 +2877,7 @@ function renderLogs() {
   $("countLogs").textContent = String(active);
   $("logsEnabledCount").textContent = dt("logs.activeN", { n: active });
   $("logsChannelCount").textContent = dt("logs.channelN", { n: usedChannels.size });
+  renderOverview();
   const roBadge = $("logsReadOnly");
   if (roBadge) {
     roBadge.textContent = readOnly ? dt("logs.readOnlyShort") : "";
@@ -3180,6 +3289,7 @@ function renderCommands() {
   $("statCommandsSub").textContent = state.commands.length
     ? dt("stat.disabledSub", { n: state.commands.length - enabled })
     : dt("stat.notLoaded");
+  renderOverview();
 }
 
 document.addEventListener("change", async (e) => {
@@ -3757,6 +3867,7 @@ function renderTickets() {
   const dis = readOnly ? "disabled" : "";
   $("countTickets").textContent = String(t.ticketsCount || 0);
   $("ticketsCategoryCount").textContent = dt("tickets.catCount", { n: t.categories.length });
+  renderOverview();
   $("ticketsOpenCount").textContent = dt("tickets.openCount", { n: t.ticketsCount || 0 });
   const ro = $("ticketsReadOnly");
   if (ro) {
@@ -4401,6 +4512,7 @@ function renderStatus(status) {
   $("statBotName").textContent = bot.username || dt("stat.notConnected");
   $("statLatency").textContent = online && Number.isFinite(bot.latencyMs) ? `${bot.latencyMs} ms` : "—";
   $("statGuilds").textContent = online ? String(bot.guilds ?? 0) : "—";
+  renderOverview();
 
   const landingDot = $("landingDot");
   if (landingDot) {

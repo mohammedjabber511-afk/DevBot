@@ -795,8 +795,15 @@ try {
     const statusRes = await fetch(`${base}/api/status`);
     assert.equal(statusRes.headers.get("cache-control"), "no-store");
     const html = await page.text();
-    assert.match(html, /app\.js\?v=17/);
-    assert.match(html, /styles\.css\?v=17/);
+    assert.match(html, /app\.js\?v=18/);
+    assert.match(html, /styles\.css\?v=18/);
+    for (const tab of ["overview", "general", "automod", "general-cmds", "mod-cmds", "logs", "tickets"]) {
+      if (tab === "overview") continue;
+      assert.match(html, new RegExp(`data-open-tab="${tab}"`));
+    }
+    assert.match(html, /id="ovGlanceAutomod"/);
+    assert.match(html, /id="ovGlanceLogs"/);
+    assert.match(html, /id="ovGlanceTickets"/);
     assert.match(html, /DevBot/);
     assert.match(html, /id="landing"/);
     assert.match(html, /id="tab-general"/);
@@ -814,6 +821,7 @@ try {
     const js = await fetch(`${base}/static/app.js`);
     assert.equal(js.status, 200);
     const jsText = await js.text();
+    assert.match(jsText, /function renderOverview\(\)/);
     assert.match(jsText, /function renderTickets/);
     assert.match(jsText, /async function publishTicketPanel/);
     assert.match(jsText, /function ticketRolePickerHtml/);
