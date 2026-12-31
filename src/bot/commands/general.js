@@ -38,7 +38,19 @@ const userinfo = {
     if (!interaction.guild) {
       return interaction.reply({ content: t(lang, "common.onlyInServer"), flags: EPHEMERAL });
     }
-    const target = interaction.options.getMember("member") || interaction.member;
+    const optionMember = await interaction.options.getMember("member");
+    const optionUser = interaction.options.getUser("member");
+    const picked = typeof interaction.options.hasOption === "function" && interaction.options.hasOption("member");
+    if (picked && !optionMember && !optionUser) {
+      return interaction.reply({ content: t(lang, "userinfo.resolve"), flags: EPHEMERAL });
+    }
+    let target = optionMember || (picked ? null : interaction.member);
+    if (!target && !picked) {
+      const selfId = interaction.user?.id;
+      if (selfId && interaction.guild?.members?.fetch) {
+        target = await interaction.guild.members.fetch(selfId).catch(() => null);
+      }
+    }
     if (!target || !("roles" in target)) {
       return interaction.reply({ content: t(lang, "userinfo.resolve"), flags: EPHEMERAL });
     }
@@ -166,22 +178,38 @@ const rank = {
     if (!interaction.guild) {
       return interaction.reply({ content: t(lang, "common.onlyInServer"), flags: EPHEMERAL });
     }
-    const target = interaction.options.getMember("member") || interaction.member;
-    if (!target || !target.id) {
+    // Resolve the target from the mention, the member object or the user object.
+    // This still works when Discord does not send the full member data.
+    const optionMember = await interaction.options.getMember("member");
+    const optionUser = interaction.options.getUser("member");
+    const picked = typeof interaction.options.hasOption === "function" && interaction.options.hasOption("member");
+    let target = optionMember || (picked ? null : interaction.member);
+    if (!target && !picked) {
+      const selfId = interaction.user?.id;
+      if (selfId && interaction.guild?.members?.fetch) {
+        target = await interaction.guild.members.fetch(selfId).catch(() => null);
+      }
+    }
+    if (picked && !optionMember && !optionUser && !target) {
+      return interaction.reply({ content: t(lang, "userinfo.resolve"), flags: EPHEMERAL });
+    }
+    const targetUser = optionUser || target?.user || (picked ? null : interaction.user) || null;
+    const targetId = target?.id || targetUser?.id || "";
+    if (!targetId) {
       return interaction.reply({ content: t(lang, "userinfo.resolve"), flags: EPHEMERAL });
     }
     const settings = loadLevelingConfig(interaction.guild.id);
-    const saved = getUserLevel(interaction.guild.id, target.id);
+    const saved = getUserLevel(interaction.guild.id, targetId);
     if (!settings.enabled && !saved) {
       return interaction.reply({ content: t(lang, "level.disabled"), flags: EPHEMERAL });
     }
     const data = saved || { level: 0, xp: 0, current: 0, needed: 100, percent: 0, messages: 0 };
-    const position = getUserRank(interaction.guild.id, target.id);
+    const position = getUserRank(interaction.guild.id, targetId);
     const filled = Math.round((data.percent / 100) * 12);
     const bar = "▰".repeat(filled) + "▱".repeat(12 - filled);
     const embed = new EmbedBuilder()
-      .setColor(target.displayColor || Colors.brand)
-      .setTitle(t(lang, "level.rankTitle", { name: target.displayName || target.user?.username || target.id }))
+      .setColor(target?.displayColor || Colors.brand)
+      .setTitle(t(lang, "level.rankTitle", { name: target?.displayName || targetUser?.username || targetId }))
       .addFields(
         { name: t(lang, "level.rank"), value: position ? `#${position}` : "—", inline: true },
         { name: t(lang, "level.level"), value: `**${data.level}**`, inline: true },
@@ -191,7 +219,8 @@ const rank = {
           value: `${bar} ${data.percent}%\n\`${data.current} / ${data.needed} XP\` · ${t(lang, "level.totalXp", { xp: data.xp })}`,
         },
       );
-    if (typeof target.displayAvatarURL === "function") embed.setThumbnail(target.displayAvatarURL({ size: 128 }));
+    const avatarSource = typeof target?.displayAvatarURL === "function" ? target : targetUser;
+    if (typeof avatarSource?.displayAvatarURL === "function") embed.setThumbnail(avatarSource.displayAvatarURL({ size: 128 }));
     await interaction.reply({ embeds: [embed] });
   },
 };

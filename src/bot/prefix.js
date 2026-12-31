@@ -82,7 +82,7 @@ export function parseOptions(rawArgs, optionDefs) {
 }
 
 class PrefixInteraction {
-  constructor(message, command, parsed, cfg) {
+  constructor(message, command, parsed, cfg, resolved = {}) {
     this.message = message;
     this.command = command;
     this.commandName = command.data.name;
@@ -90,16 +90,23 @@ class PrefixInteraction {
     this.replies = [];
     this.replied = false;
     this.deferred = false;
+    this._resolvedUsers = resolved.users || new Map();
+    this._resolvedMembers = resolved.members || new Map();
 
     const { guild } = message;
     const getUser = (name) => {
       const id = parsed.get(name);
-      return id ? message.client.users.cache.get(id) || null : null;
+      if (!id) return null;
+      return this._resolvedUsers.get(id) || message.client.users.cache.get(id) || null;
     };
     const getMember = async (name) => {
       const id = parsed.get(name);
       if (!id || !guild) return null;
-      return guild.members.cache.get(id) || (await guild.members.fetch(id).catch(() => null));
+      return (
+        this._resolvedMembers.get(id) ||
+        guild.members.cache.get(id) ||
+        (await guild.members.fetch(id).catch(() => null))
+      );
     };
     const getChannel = async (name) => {
       const id = parsed.get(name);
@@ -108,6 +115,7 @@ class PrefixInteraction {
     };
 
     this.options = {
+      hasOption: (name) => parsed.has(name),
       getString: (name) => (typeof parsed.get(name) === "string" ? parsed.get(name) : null),
       getInteger: (name) => (typeof parsed.get(name) === "number" ? parsed.get(name) : null),
       getBoolean: (name) => (typeof parsed.get(name) === "boolean" ? parsed.get(name) : null),
@@ -218,7 +226,28 @@ export async function handlePrefixMessage(message, client) {
     return;
   }
 
-  const interaction = new PrefixInteraction(message, command, parsed, access.config);
+  // Resolve mentioned users/members up front so commands still work when the
+  // member cache is empty or the Guild Members intent is limited.
+  const users = new Map();
+  const members = new Map();
+  for (const def of optionDefs) {
+    if (def.type !== 6) continue;
+    const id = parsed.get(def.name);
+    if (!id) continue;
+    const member =
+      message.guild.members.cache.get(id) ||
+      (await message.guild.members.fetch(id).catch(() => null));
+    if (member) members.set(id, member);
+    const user =
+      member?.user ||
+      message.client.users.cache.get(id) ||
+      (await message.client.users.fetch(id).catch(() => null));
+    if (user) users.set(id, user);
+  }
+  // The author is always available as a user even if the member object is missing.
+  if (message.author?.id) users.set(String(message.author.id), message.member?.user || message.author);
+
+  const interaction = new PrefixInteraction(message, command, parsed, access.config, { users, members });
   try {
     await command.execute(interaction);
   } catch (err) {

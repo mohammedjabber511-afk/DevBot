@@ -17,7 +17,7 @@ const { normalizeCommandConfig, loadCommandConfig, saveCommandConfig } = await i
 const { evaluateCommandAccess } = await import("../src/lib/guard.js");
 const { DEFAULT_COMMANDS } = await import("../src/lib/commandCatalog.js");
 const { ModDatabase } = await import("../src/db/database.js");
-const { parseOptions } = await import("../src/bot/prefix.js");
+const { parseOptions, handlePrefixMessage } = await import("../src/bot/prefix.js");
 const { generalCommands } = await import("../src/bot/commands/general.js");
 const { moderationCommands } = await import("../src/bot/commands/moderation.js");
 const { createApp } = await import("../src/server/app.js");
@@ -544,6 +544,80 @@ try {
       renderLevelupMessage("Hi {user} {level}", { member: { id: "5", user: { username: "n" } }, guild: { name: "G" }, level: 3, xp: 9 }),
       "Hi <@5> 3",
     );
+  });
+
+  await test("prefix rank works when Discord omits the member object", async () => {
+    saveLevelingConfig(lvGuild, { ...loadLevelingConfig(lvGuild), enabled: true });
+    resetLevelStoreCache();
+    const authorId = "100000000000000030";
+    addMessageXp(lvGuild, authorId, 100, { now: 1_700_000_200_000 });
+    const other = { id: "100000000000000040", username: "other", bot: false, displayAvatarURL: () => "https://cdn.example/a.png" };
+
+    const make = (content, { fetchUsers = false } = {}) => {
+      const replies = [];
+      const users = fetchUsers ? new Map([[other.id, other]]) : new Map();
+      const client = {
+        commands: new Map(generalCommands.map((c) => [c.data.name, c])),
+        users: {
+          cache: new Map(),
+          fetch: async (id) => {
+            if (fetchUsers && id === other.id) return other;
+            throw new Error("Missing Access");
+          },
+          get: (id) => users.get(id) || null,
+        },
+      };
+      const message = {
+        guild: {
+          id: lvGuild,
+          name: "Test Server",
+          members: { cache: new Map(), fetch: async () => { throw new Error("Missing Access"); } },
+        },
+        guildId: lvGuild,
+        content,
+        author: { id: authorId, username: "zaabola", bot: false },
+        member: null,
+        memberPermissions: null,
+        channel: {
+          id: "c1",
+          send: async (payload) => {
+            replies.push(payload);
+            return {};
+          },
+        },
+        channelId: "c1",
+        client,
+        delete: async () => {},
+        reply: async () => ({}),
+      };
+      // PrefixInteraction getUser reads client.users.cache; feed it the fetched user.
+      const cache = client.users.cache;
+      const origFetch = client.users.fetch;
+      client.users.fetch = async (id) => {
+        const u = await origFetch(id);
+        cache.set(id, u);
+        return u;
+      };
+      return { message, replies, client };
+    };
+
+    const plain = make("!rank");
+    await handlePrefixMessage(plain.message, plain.client);
+    assert.equal(plain.replies.length, 1, JSON.stringify(plain.replies));
+    const plainEmbed = plain.replies[0].embeds?.[0]?.toJSON?.() || {};
+    assert.equal(plainEmbed.title, "Rank — zaabola");
+    assert.ok(JSON.stringify(plainEmbed.fields).includes("\"value\":\"**1**\""));
+
+    const mention = make(`!rank <@${other.id}>`, { fetchUsers: true });
+    await handlePrefixMessage(mention.message, mention.client);
+    assert.equal(mention.replies.length, 1, JSON.stringify(mention.replies));
+    const mentionEmbed = mention.replies[0].embeds?.[0]?.toJSON?.() || {};
+    assert.equal(mentionEmbed.title, "Rank — other");
+
+    const broken = make("!rank <@100000000000000099>");
+    await handlePrefixMessage(broken.message, broken.client);
+    assert.equal(broken.replies.length, 1, JSON.stringify(broken.replies));
+    assert.match(broken.replies[0].content || "", /Could not resolve member/);
   });
 } finally {
   for (const file of [LEVELING_CONFIG_PATH, LEVELS_PATH]) {
