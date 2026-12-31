@@ -22,7 +22,35 @@ const { generalCommands } = await import("../src/bot/commands/general.js");
 const { moderationCommands } = await import("../src/bot/commands/moderation.js");
 const { createApp } = await import("../src/server/app.js");
 const { sanitizeNextPath, BOT_PERMISSIONS, AuthService } = await import("../src/server/oauth.js");
-const { AUTOMOD_CONFIG_PATH, COMMAND_CONFIG_PATH, GUILD_SETTINGS_PATH, LEVELING_CONFIG_PATH, LEVELS_PATH, LOG_CONFIG_PATH, STATUS_PATH, TICKET_CONFIG_PATH, WELCOME_CONFIG_PATH, WELCOME_BACKGROUND_DIR } = await import("../src/config.js");
+const { APPLICATION_CONFIG_PATH, AUTOMOD_CONFIG_PATH, COMMAND_CONFIG_PATH, GUILD_SETTINGS_PATH, LEVELING_CONFIG_PATH, LEVELS_PATH, LOG_CONFIG_PATH, STATUS_PATH, TICKET_CONFIG_PATH, WELCOME_CONFIG_PATH, WELCOME_BACKGROUND_DIR } = await import("../src/config.js");
+const {
+  APPLICATION_QUESTION_TYPES,
+  APPLICATION_LIMITS,
+  DEFAULT_ACCEPT_MESSAGE,
+  applyQuestionOrder,
+  findApplication,
+  loadApplicationConfig,
+  mutateApplicationConfig,
+  normalizeApplicationRecord,
+  normalizeApplicationSettings,
+  normalizeQuestion,
+  saveApplicationConfig,
+  validateApplicationSettingsInput,
+  validateQuestionInput,
+} = await import("../src/lib/applicationConfig.js");
+const {
+  buildQuestionSteps,
+  buildPanelPayload: buildApplicationPanelPayload,
+  buildReviewPayloads,
+  panelSummary: applicationPanelSummary,
+  renderDecisionMessage,
+} = await import("../src/lib/applicationPanel.js");
+const {
+  applyApplicationDecision,
+  canReviewApplication,
+  handleApplicationInteraction,
+  submitApplication,
+} = await import("../src/bot/applications.js");
 const {
   DEFAULT_WELCOME_MESSAGE,
   loadWelcomeConfig,
@@ -1128,6 +1156,7 @@ const backupGuildSettings = fs.existsSync(GUILD_SETTINGS_PATH) ? fs.readFileSync
 const backupLogConfig = fs.existsSync(LOG_CONFIG_PATH) ? fs.readFileSync(LOG_CONFIG_PATH) : null;
 const backupTicketConfig = fs.existsSync(TICKET_CONFIG_PATH) ? fs.readFileSync(TICKET_CONFIG_PATH) : null;
 const backupAutomodConfig = fs.existsSync(AUTOMOD_CONFIG_PATH) ? fs.readFileSync(AUTOMOD_CONFIG_PATH) : null;
+const backupApplicationConfig = fs.existsSync(APPLICATION_CONFIG_PATH) ? fs.readFileSync(APPLICATION_CONFIG_PATH) : null;
 const testGuildId = "987654321098765432";
 const app = createApp();
 const server = http.createServer(app);
@@ -1639,8 +1668,22 @@ try {
     const statusRes = await fetch(`${base}/api/status`);
     assert.equal(statusRes.headers.get("cache-control"), "no-store");
     const html = await page.text();
-    assert.match(html, /app\.js\?v=28/);
-    assert.match(html, /styles\.css\?v=28/);
+    assert.match(html, /app\.js\?v=29/);
+    assert.match(html, /styles\.css\?v=29/);
+    // Staff applications tab and its controls exist in the dashboard.
+    assert.match(html, /data-tab="applications"/);
+    assert.match(html, /id="tab-applications"/);
+    assert.match(html, /id="applicationsBody"/);
+    assert.match(html, /id="applicationsBadge"/);
+    assert.match(html, /id="ovGlanceApplications"/);
+    assert.match(html, /id="ovQuickApplications"/);
+    const appSource = await fs.promises.readFile("src/public/app.js", "utf8");
+    assert.match(appSource, /function renderApplications/);
+    assert.match(appSource, /async function publishApplicationPanel/);
+    assert.match(appSource, /async function addApplicationQuestion/);
+    assert.match(appSource, /async function moveApplicationQuestion/);
+    assert.match(appSource, /\/questions\/order/);
+    assert.ok(appSource.includes('"nav.applications": "التقديمات"') && appSource.includes('"nav.applications": "Bewerbungen"'));
     // Welcome tab and its controls exist in the dashboard.
     assert.match(html, /data-tab="welcome"/);
     assert.match(html, /id="tab-welcome"/);
@@ -2415,6 +2458,490 @@ try {
     assert.equal((await back.json()).image_background, "custom");
   });
 
+  await test("application config saves unlimited ordered questions and settings per server", () => {
+    const gid = "987654321098765414";
+    const cfg = loadApplicationConfig(gid);
+    assert.equal(cfg.questions.length, 0);
+    assert.equal(cfg.settings.panel_title, "Staff Applications");
+    assert.equal(cfg.settings.accept_message, DEFAULT_ACCEPT_MESSAGE);
+    assert.deepEqual(cfg.settings.accept_roles, []);
+
+    const questions = [];
+    for (let i = 0; i < 12; i += 1) {
+      questions.push(normalizeQuestion({ label: `Question ${i + 1}`, help: i === 0 ? "Tell us about you" : "", type: i % 2 ? "long" : "short", required: i !== 2 }, { keepId: false }));
+    }
+    assert.equal(questions.length, 12);
+    assert.equal(questions[1].type, "long");
+    assert.equal(questions[2].required, false);
+    assert.match(questions[0].id, /^q_[a-f0-9]+$/);
+
+    cfg.questions = questions;
+    Object.assign(
+      cfg.settings,
+      normalizeApplicationSettings({
+        panel_title: "Join our team",
+        panel_description: "Apply below",
+        button_label: "Apply",
+        panel_color: "#00AAFF",
+        review_channel_id: "555",
+        reviewer_roles: ["11", "22", "11", "bad"],
+        accept_roles: ["33", "44"],
+        reject_roles: ["55"],
+        accept_message: "Welcome {user} to {server}",
+      }),
+    );
+    saveApplicationConfig(gid, cfg);
+    const reloaded = loadApplicationConfig(gid);
+    assert.equal(reloaded.questions.length, 12);
+    assert.equal(reloaded.questions[11].label, "Question 12");
+    assert.equal(reloaded.settings.panel_color, "#00aaff");
+    assert.deepEqual(reloaded.settings.reviewer_roles, ["11", "22"]);
+    assert.deepEqual(reloaded.settings.accept_roles, ["33", "44"]);
+    assert.deepEqual(reloaded.settings.reject_roles, ["55"]);
+    assert.equal(reloaded.settings.accept_message, "Welcome {user} to {server}");
+    assert.equal(loadApplicationConfig("987654321098765415").questions.length, 0);
+    const onDisk = JSON.parse(fs.readFileSync(APPLICATION_CONFIG_PATH, "utf8"));
+    assert.equal(onDisk.guilds[gid].questions.length, 12);
+
+    // Reordering keeps every question, even with a partial list.
+    const ids = reloaded.questions.map((q) => q.id);
+    const order = [ids[5], ids[0]];
+    const ordered = applyQuestionOrder(reloaded.questions, order);
+    assert.equal(ordered.length, 12);
+    assert.equal(ordered[0].label, "Question 6");
+    assert.equal(ordered[1].label, "Question 1");
+
+    // Discord form limits and bad input are rejected with clear errors.
+    assert.ok(validateQuestionInput({ label: "" }).error);
+    assert.match(validateQuestionInput({ label: "x".repeat(46) }).error, /45/);
+    assert.match(validateQuestionInput({ label: "Q", help: "x".repeat(101) }).error, /100/);
+    assert.ok(validateQuestionInput({ label: "Q", type: "video" }).error);
+    assert.ok(validateQuestionInput({ label: "Q", required: "yes" }).error);
+    assert.equal(validateQuestionInput({ label: "Short", type: "long", required: false }).value.type, "long");
+    assert.deepEqual(APPLICATION_QUESTION_TYPES, ["short", "long"]);
+    assert.ok(APPLICATION_LIMITS.label <= 45);
+    assert.ok(validateApplicationSettingsInput({ panel_color: "blue" }).error);
+    assert.ok(validateApplicationSettingsInput({ reviewer_roles: ["abc"] }).error);
+    assert.ok(validateApplicationSettingsInput({ accept_message: "" }).error);
+    assert.ok(validateApplicationSettingsInput({ panel_title: "" }).error);
+    assert.equal(validateApplicationSettingsInput({ accept_roles: ["1", "1", "2"] }).value.accept_roles.length, 2);
+  });
+
+  await test("application forms split into Discord modal steps and review payloads stay in limits", () => {
+    const questions = Array.from({ length: 12 }, (_, i) =>
+      normalizeQuestion({ id: `q_${(i + 10).toString(16).padStart(6, "0")}`, label: `Q${i + 1}`, type: i % 2 ? "long" : "short", required: i !== 0 }),
+    );
+    const steps = buildQuestionSteps(questions);
+    assert.deepEqual(steps.map((s) => s.length), [5, 5, 2]);
+    assert.equal(steps[2][1].label, "Q12");
+    assert.deepEqual(buildQuestionSteps([]), []);
+
+    const settings = normalizeApplicationSettings({ panel_title: "Staff", panel_description: "Apply now", button_label: "Open form", panel_color: "#123456" });
+    const panel = buildApplicationPanelPayload(settings, "g1");
+    assert.equal(panel.payload.embeds[0].title, "Staff");
+    assert.equal(panel.payload.embeds[0].description, "Apply now");
+    assert.equal(panel.payload.embeds[0].color, 0x123456);
+    assert.equal(panel.payload.components[0].components[0].custom_id, "app:start");
+    assert.equal(panel.payload.components[0].components[0].label, "Open form");
+    assert.deepEqual(panel.payload.allowed_mentions, { parse: [] });
+    assert.equal(applicationPanelSummary(settings, "g1").posted, false);
+
+    // 260 answers need more than 10 embeds, so they are split across messages.
+    const manyAnswers = Array.from({ length: 260 }, (_, i) => ({ question_id: `q${i}`, label: `Question ${i + 1}`, type: "long", answer: `Answer ${i + 1}` }));
+    const app = normalizeApplicationRecord({
+      id: "a_abcdef",
+      user_id: "42",
+      username: "ali",
+      answers: manyAnswers,
+      created_at: "2026-01-01T00:00:00.000Z",
+    });
+    const pending = buildReviewPayloads(app, "Dev Server");
+    assert.ok(pending.length >= 2);
+    for (const msg of pending) {
+      assert.ok(msg.embeds.length <= 10);
+      for (const embed of msg.embeds) {
+        assert.ok((embed.fields || []).length <= 25);
+        for (const f of embed.fields || []) {
+          assert.ok(f.name.length <= 256);
+          assert.ok(f.value.length <= 1024);
+        }
+      }
+    }
+    const first = pending[0];
+    assert.deepEqual(first.allowedMentions, { parse: [] });
+    assert.match(first.embeds[0].fields[0].value, /<@42>/);
+    assert.match(first.embeds[0].fields[0].value, /ali/);
+    assert.equal(first.components[0].components[0].custom_id, "app:review:a_abcdef:accept");
+    assert.equal(first.components[0].components[1].custom_id, "app:review:a_abcdef:reject");
+    assert.equal(first.components[0].components[0].disabled, false);
+    assert.ok(!pending.slice(1).some((m) => m.components));
+
+    app.status = "accepted";
+    app.reviewer_id = "99";
+    app.reviewer_tag = "mod#1";
+    app.decided_at = "2026-01-02T00:00:00.000Z";
+    app.dm_status = "failed";
+    app.dm_error = "Cannot send messages to this user";
+    const decided = buildReviewPayloads(app, "Dev Server")[0];
+    assert.equal(decided.components[0].components[0].disabled, true);
+    assert.equal(decided.components[0].components[1].disabled, true);
+    const headerFields = decided.embeds[0].fields;
+    assert.ok(headerFields.some((f) => f.name.includes("Reviewed by") && f.value.includes("<@99>")));
+    assert.ok(headerFields.some((f) => f.name.includes("Direct message failed") && f.value.includes("Cannot send")));
+
+    const dm = renderDecisionMessage("Hi {user} ({username}), {decision} in {server} by {reviewer}", {
+      user: { username: "ali", globalName: "Ali" },
+      guild: { name: "Dev Server" },
+      decision: "accepted",
+      reviewer: { tag: "mod#1" },
+    });
+    assert.equal(dm, "Hi Ali (ali), accepted in Dev Server by mod#1");
+  });
+
+  await test("application review permissions and decisions apply roles and keep DM failures", async () => {
+    const settings = normalizeApplicationSettings({ reviewer_roles: ["111"], accept_roles: ["111"], reject_roles: ["555"], accept_message: "Accepted {user} in {server} by {reviewer}", reject_message: "{decision} in {server}" });
+    const guild = { ownerId: "owner" };
+    const reviewer = { id: "m1", roles: { cache: new Map([["111", {}]]) } };
+    const plain = { id: "u1", roles: { cache: new Map() } };
+    const adminPerms = { has: (bit) => bit === PermissionFlagsBits.Administrator };
+    assert.equal(canReviewApplication(settings, reviewer, guild), true);
+    assert.equal(canReviewApplication(settings, plain, guild), false);
+    assert.equal(canReviewApplication(settings, { id: "owner", roles: { cache: new Map() } }, guild), true);
+    assert.equal(canReviewApplication(settings, plain, guild, adminPerms), true);
+    assert.equal(canReviewApplication(settings, null, guild), false);
+    assert.equal(canReviewApplication({ reviewer_roles: [] }, plain, guild), false);
+
+    const makeGuild = ({ sendFails = false, botTop = 10, manageRoles = true, roles = null } = {}) => {
+      const sent = [];
+      const added = [];
+      const user = {
+        id: "42",
+        username: "ali",
+        tag: "ali#1",
+        send: async (payload) => {
+          if (sendFails) throw new Error("Cannot send messages to this user");
+          sent.push(payload.content);
+        },
+      };
+      const member = { id: "42", user, roles: { add: async (ids, reason) => added.push({ ids, reason }) } };
+      const roleMap = new Map([["111", { id: "111", name: "Staff", position: 5 }], ["222", { id: "222", name: "Admin", position: 20 }]]);
+      const me = {
+        id: "bot",
+        permissions: { has: (bit) => (bit === PermissionFlagsBits.ManageRoles ? manageRoles : false) },
+        roles: { highest: { position: botTop } },
+      };
+      return {
+        guild: {
+          id: "g1",
+          name: "Dev Server",
+          ownerId: "owner",
+          members: { me, cache: new Map([["42", member]]), fetch: async (id) => (id === "42" ? member : null) },
+          roles: { cache: roles || roleMap, fetch: async (id) => (roles || roleMap).get(id) || null },
+          client: { users: { fetch: async () => user } },
+        },
+        sent,
+        added,
+      };
+    };
+    const makeCfg = (overrides = {}) => {
+      const base = normalizeApplicationSettings({ ...settings, ...overrides });
+      return {
+        settings: base,
+        questions: [],
+        applications: [
+          normalizeApplicationRecord({
+            id: "a_123456",
+            user_id: "42",
+            username: "ali",
+            answers: [{ question_id: "q1", label: "Why us?", type: "long", answer: "I like helping." }],
+          }),
+        ],
+      };
+    };
+
+    // Unauthorized staff cannot decide; the saved config is unchanged.
+    const gid = "987654321098765414";
+    mutateApplicationConfig(gid, (cfg) => {
+      cfg.settings = normalizeApplicationSettings({ ...settings });
+      cfg.questions = [normalizeQuestion({ label: "Why us?", type: "long" })];
+      cfg.applications = [normalizeApplicationRecord({ id: "a_123456", user_id: "42", username: "ali" })];
+    });
+    const replies = [];
+    const denyInteraction = {
+      guild: { id: gid, ownerId: "owner" },
+      member: { id: "u1", roles: { cache: new Map() } },
+      user: { id: "u1", username: "user" },
+      memberPermissions: null,
+      customId: "app:review:a_123456:accept",
+      isButton: () => true,
+      isModalSubmit: () => false,
+      reply: async (payload) => replies.push(payload),
+    };
+    assert.equal(await handleApplicationInteraction(denyInteraction), true);
+    assert.match(replies[0].content, /do not have permission/i);
+    assert.equal(findApplication(loadApplicationConfig(gid), "a_123456").status, "pending");
+
+    // DM failure is recorded, roles and decision are saved.
+    const failedDm = makeGuild({ sendFails: true });
+    const rejectCfg = makeCfg({ reject_roles: ["111"] });
+    const rejectRes = await applyApplicationDecision({
+      guild: failedDm.guild,
+      cfg: rejectCfg,
+      applicationId: "a_123456",
+      decision: "reject",
+      reviewer: { id: "m1", tag: "mod#1" },
+      now: new Date("2026-01-02T00:00:00.000Z"),
+      saveConfig: async () => {},
+    });
+    assert.equal(rejectRes.ok, true);
+    assert.equal(rejectRes.status, "rejected");
+    assert.equal(rejectRes.dmStatus, "failed");
+    assert.match(rejectRes.dmError, /Cannot send/);
+    assert.deepEqual(failedDm.added[0].ids, ["111"]);
+    const savedReject = rejectCfg.applications[0];
+    assert.equal(savedReject.status, "rejected");
+    assert.equal(savedReject.reviewer_id, "m1");
+    assert.equal(savedReject.reviewer_tag, "mod#1");
+    assert.deepEqual(savedReject.roles_applied, ["111"]);
+    assert.equal(savedReject.dm_status, "failed");
+    assert.match(savedReject.dm_error, /Cannot send/);
+
+    // Accepted decision sends the DM with the configured variables.
+    const okDm = makeGuild();
+    const acceptCfg = makeCfg({ accept_roles: ["111"] });
+    const acceptRes = await applyApplicationDecision({
+      guild: okDm.guild,
+      cfg: acceptCfg,
+      applicationId: "a_123456",
+      decision: "accept",
+      reviewer: { id: "m1", tag: "mod#1" },
+      saveConfig: async () => {},
+    });
+    assert.equal(acceptRes.ok, true);
+    assert.equal(acceptRes.status, "accepted");
+    assert.equal(acceptRes.dmStatus, "sent");
+    assert.equal(okDm.sent[0], "Accepted ali in Dev Server by mod#1");
+    assert.equal(acceptCfg.applications[0].dm_status, "sent");
+
+    // A second decision on the same application is refused.
+    const again = await applyApplicationDecision({ guild: okDm.guild, cfg: acceptCfg, applicationId: "a_123456", decision: "reject", reviewer: { id: "m1" } });
+    assert.equal(again.ok, false);
+    assert.match(again.error, /already/);
+
+    // Deleted role: clear error, no role change and no status change.
+    const deleted = makeGuild({ roles: new Map() });
+    const deletedCfg = makeCfg({ accept_roles: ["999"] });
+    const deletedRes = await applyApplicationDecision({ guild: deleted.guild, cfg: deletedCfg, applicationId: "a_123456", decision: "accept", reviewer: { id: "m1" } });
+    assert.equal(deletedRes.ok, false);
+    assert.match(deletedRes.error, /deleted or no longer exists/);
+    assert.equal(deleted.added.length, 0);
+    assert.equal(deletedCfg.applications[0].status, "pending");
+
+    // Role above the bot's top role: clear error and no claim of success.
+    const high = makeGuild({ botTop: 10 });
+    const highCfg = makeCfg({ accept_roles: ["222"] });
+    const highRes = await applyApplicationDecision({ guild: high.guild, cfg: highCfg, applicationId: "a_123456", decision: "accept", reviewer: { id: "m1" } });
+    assert.equal(highRes.ok, false);
+    assert.match(highRes.error, /above or equal/);
+    assert.equal(highCfg.applications[0].status, "pending");
+
+    // Missing Manage Roles permission: clear error.
+    const noPerm = makeGuild({ manageRoles: false });
+    const noPermCfg = makeCfg({ accept_roles: ["111"] });
+    const noPermRes = await applyApplicationDecision({ guild: noPerm.guild, cfg: noPermCfg, applicationId: "a_123456", decision: "accept", reviewer: { id: "m1" } });
+    assert.equal(noPermRes.ok, false);
+    assert.match(noPermRes.error, /Manage Roles/);
+    assert.equal(noPermCfg.applications[0].status, "pending");
+
+    // No roles configured: the decision still works and is saved.
+    const noRoles = makeGuild();
+    const noRolesCfg = makeCfg({ accept_roles: [], reject_roles: [] });
+    const noRolesRes = await applyApplicationDecision({ guild: noRoles.guild, cfg: noRolesCfg, applicationId: "a_123456", decision: "accept", reviewer: { id: "m1", tag: "mod#1" } });
+    assert.equal(noRolesRes.ok, true);
+    assert.equal(noRolesRes.roleCount, 0);
+    assert.equal(noRolesCfg.applications[0].status, "accepted");
+
+    // A save failure is reported and never claims success.
+    const saveFail = makeGuild();
+    const saveFailCfg = makeCfg({ accept_roles: ["111"] });
+    const saveFailRes = await applyApplicationDecision({
+      guild: saveFail.guild,
+      cfg: saveFailCfg,
+      applicationId: "a_123456",
+      decision: "accept",
+      reviewer: { id: "m1" },
+      saveConfig: async () => {
+        throw new Error("disk full");
+      },
+    });
+    assert.equal(saveFailRes.ok, false);
+    assert.match(saveFailRes.error, /Roles were applied, but the decision could not be saved/);
+  });
+
+  await test("submitting an application saves answers and posts to the review channel", async () => {
+    const posted = [];
+    const channel = { id: "555", send: async (payload) => { posted.push(payload); return { id: String(9000 + posted.length) }; } };
+    const guild = {
+      id: "g1",
+      name: "Dev Server",
+      channels: { cache: new Map([["555", channel]]), fetch: async (id) => (id === "555" ? channel : null) },
+    };
+    let saved = 0;
+    const cfg = {
+      settings: normalizeApplicationSettings({ review_channel_id: "555" }),
+      questions: [normalizeQuestion({ label: "Name", type: "short" }), normalizeQuestion({ label: "Why us?", type: "long" })],
+      applications: [],
+    };
+    const questions = cfg.questions;
+    const result = await submitApplication({
+      guild,
+      cfg,
+      userId: "42",
+      username: "ali",
+      answers: { [questions[0].id]: "Ali", [questions[1].id]: "I want to help." },
+      saveConfig: async () => { saved += 1; },
+      now: new Date("2026-01-01T00:00:00.000Z"),
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.posted, true);
+    assert.equal(result.application.answers.length, 2);
+    assert.equal(result.application.answers[1].answer, "I want to help.");
+    assert.equal(result.application.status, "pending");
+    assert.equal(cfg.applications.length, 1);
+    assert.equal(result.application.review_message_ids.length, posted.length);
+    assert.ok(saved >= 2);
+    assert.match(posted[0].embeds[0].fields[0].value, /<@42>/);
+    assert.equal(posted[0].components[0].components[0].custom_id, `app:review:${result.application.id}:accept`);
+    assert.equal(posted[0].components[0].components[1].custom_id, `app:review:${result.application.id}:reject`);
+    assert.deepEqual(posted[0].allowedMentions.parse, []);
+
+    // Missing review channel: the application is still saved.
+    const missing = await submitApplication({
+      guild: { id: "g1", name: "Dev Server", channels: { cache: new Map(), fetch: async () => null } },
+      cfg,
+      userId: "43",
+      username: "sara",
+      answers: { [questions[0].id]: "Sara" },
+      saveConfig: async () => {},
+    });
+    assert.equal(missing.ok, true);
+    assert.equal(missing.posted, false);
+    assert.match(missing.postError, /review channel/i);
+    assert.equal(cfg.applications.length, 2);
+  });
+
+  await test("application routes save settings, question CRUD, order and panel guards", async () => {
+    const gid = testGuildId;
+    const url = `${base}/api/guilds/${gid}/applications`;
+    const headers = { "Content-Type": "application/json" };
+    const keyHeaders = { ...headers, "X-Panel-Key": key };
+
+    const list = await fetch(url);
+    assert.equal(list.status, 200);
+    const initial = await list.json();
+    assert.equal(initial.questions.length, 0);
+    assert.equal(initial.settings.panel_title, "Staff Applications");
+    assert.equal(initial.panelSummary.posted, false);
+    assert.deepEqual(initial.questionTypes, ["short", "long"]);
+    assert.ok(Array.isArray(initial.variables) && initial.variables.includes("{server}"));
+    assert.equal((await fetch(`${base}/api/guilds/bad/applications`)).status, 400);
+
+    assert.equal((await fetch(`${url}/settings`, { method: "PUT", headers, body: JSON.stringify({ panel_title: "X" }) })).status, 401);
+    assert.equal((await fetch(`${url}/settings`, { method: "PUT", headers: keyHeaders, body: JSON.stringify({ panel_color: "nope" }) })).status, 400);
+    assert.equal((await fetch(`${url}/settings`, { method: "PUT", headers: keyHeaders, body: JSON.stringify({ reviewer_roles: ["bad"] }) })).status, 400);
+    const settingsRes = await fetch(`${url}/settings`, {
+      method: "PUT",
+      headers: keyHeaders,
+      body: JSON.stringify({
+        panel_title: "Join the team",
+        panel_description: "Press apply below.",
+        button_label: "Apply now",
+        panel_color: "#AA00FF",
+        review_channel_id: "555",
+        reviewer_roles: ["10", "20"],
+        accept_roles: ["30", "31"],
+        reject_roles: ["40"],
+        accept_message: "Welcome {user} to {server}",
+        reject_message: "Rejected from {server}",
+      }),
+    });
+    assert.equal(settingsRes.status, 200);
+    const savedSettings = await settingsRes.json();
+    assert.equal(savedSettings.settings.panel_title, "Join the team");
+    assert.equal(savedSettings.settings.panel_color, "#aa00ff");
+    assert.deepEqual(savedSettings.settings.accept_roles, ["30", "31"]);
+    assert.deepEqual(savedSettings.settings.reject_roles, ["40"]);
+    assert.deepEqual(savedSettings.settings.reviewer_roles, ["10", "20"]);
+
+    assert.equal((await fetch(`${url}/questions`, { method: "POST", headers, body: JSON.stringify({ label: "Name" }) })).status, 401);
+    assert.equal((await fetch(`${url}/questions`, { method: "POST", headers: keyHeaders, body: JSON.stringify({ label: "" }) })).status, 400);
+    assert.equal((await fetch(`${url}/questions`, { method: "POST", headers: keyHeaders, body: JSON.stringify({ label: "x".repeat(46) }) })).status, 400);
+    assert.equal((await fetch(`${url}/questions`, { method: "POST", headers: keyHeaders, body: JSON.stringify({ label: "Q", type: "video" }) })).status, 400);
+    const q1Res = await fetch(`${url}/questions`, { method: "POST", headers: keyHeaders, body: JSON.stringify({ label: "Name", type: "short", required: true }) });
+    assert.equal(q1Res.status, 201);
+    const q1Body = await q1Res.json();
+    assert.match(q1Body.question.id, /^q_[a-f0-9]+$/);
+    const q1 = q1Body.question.id;
+    const q2 = (await (await fetch(`${url}/questions`, { method: "POST", headers: keyHeaders, body: JSON.stringify({ label: "Why us?", type: "long", help: "Tell us", required: false }) })).json()).question.id;
+    const q3 = (await (await fetch(`${url}/questions`, { method: "POST", headers: keyHeaders, body: JSON.stringify({ label: "Extra", type: "short" }) })).json()).question.id;
+
+    assert.equal((await fetch(`${url}/questions/${q2}`, { method: "PUT", headers, body: JSON.stringify({ label: "X" }) })).status, 401);
+    assert.equal((await fetch(`${url}/questions/q_ffffff`, { method: "PUT", headers: keyHeaders, body: JSON.stringify({ label: "X" }) })).status, 404);
+    const updated = await (await fetch(`${url}/questions/${q2}`, { method: "PUT", headers: keyHeaders, body: JSON.stringify({ label: "Why join us?", required: true }) })).json();
+    assert.equal(updated.questions[1].label, "Why join us?");
+    assert.equal(updated.questions[1].required, true);
+    assert.equal(updated.questions[1].help, "Tell us");
+
+    const badOrder = await fetch(`${url}/questions/order`, { method: "PUT", headers: keyHeaders, body: JSON.stringify({ order: [q1] }) });
+    assert.equal(badOrder.status, 400);
+    assert.equal((await fetch(`${url}/questions/order`, { method: "PUT", headers, body: JSON.stringify({ order: [q1, q2, q3] }) })).status, 401);
+    const reordered = await (await fetch(`${url}/questions/order`, { method: "PUT", headers: keyHeaders, body: JSON.stringify({ order: [q3, q1, q2] }) })).json();
+    assert.deepEqual(reordered.questions.map((q) => q.id), [q3, q1, q2]);
+
+    // The panel cannot be published without questions or a review channel; Discord is not called.
+    assert.equal((await fetch(`${url}/panel`, { method: "POST", headers, body: JSON.stringify({ channel_id: "555" }) })).status, 401);
+    assert.equal((await fetch(`${url}/panel`, { method: "POST", headers: keyHeaders, body: JSON.stringify({ channel_id: "bad" }) })).status, 400);
+    assert.equal((await fetch(`${url}/questions/${q1}`, { method: "DELETE", headers })).status, 401);
+    for (const id of [q1, q2, q3]) {
+      const del = await fetch(`${url}/questions/${id}`, { method: "DELETE", headers: keyHeaders });
+      assert.equal(del.status, 200);
+    }
+    assert.equal((await fetch(`${url}/questions/${q1}`, { method: "DELETE", headers: keyHeaders })).status, 404);
+    const noQuestions = await fetch(`${url}/panel`, { method: "POST", headers: keyHeaders, body: JSON.stringify({ channel_id: "555" }) });
+    assert.equal(noQuestions.status, 400);
+    assert.match((await noQuestions.json()).detail, /at least one question/i);
+
+    // Save an application with a decision to check persistence through the API.
+    saveApplicationConfig(gid, {
+      settings: savedSettings.settings,
+      questions: [],
+      applications: [],
+    });
+    const seeded = loadApplicationConfig(gid);
+    const record = normalizeApplicationRecord({
+      user_id: "42",
+      username: "ali",
+      answers: [{ question_id: "q1", label: "Name", type: "short", answer: "Ali" }],
+      status: "accepted",
+      reviewer_id: "10",
+      reviewer_tag: "mod#1",
+      decided_at: "2026-01-02T00:00:00.000Z",
+      roles_applied: ["30"],
+      dm_status: "failed",
+      dm_error: "DMs closed",
+    });
+    seeded.applications.push(record);
+    saveApplicationConfig(gid, seeded);
+    const reloaded = await (await fetch(`${base}/api/guilds/${gid}/applications`)).json();
+    assert.equal(reloaded.applications.length, 1);
+    assert.equal(reloaded.applications[0].status, "accepted");
+    assert.equal(reloaded.applications[0].reviewer_id, "10");
+    assert.equal(reloaded.applications[0].dm_status, "failed");
+    assert.equal(reloaded.applications[0].answers[0].answer, "Ali");
+    const onDisk = JSON.parse(fs.readFileSync(APPLICATION_CONFIG_PATH, "utf8"));
+    assert.equal(onDisk.guilds[gid].applications[0].reviewer_tag, "mod#1");
+  });
+
   await test("unknown API route returns JSON 404", async () => {
     const r = await fetch(`${base}/api/nope`, { headers: { "X-Panel-Key": key } });
     assert.equal(r.status, 404);
@@ -2431,6 +2958,15 @@ try {
     }
   }
   if (backupTicketConfig) fs.writeFileSync(TICKET_CONFIG_PATH, backupTicketConfig);
+  if (backupApplicationConfig) {
+    fs.writeFileSync(APPLICATION_CONFIG_PATH, backupApplicationConfig);
+  } else if (fs.existsSync(APPLICATION_CONFIG_PATH)) {
+    const cleaned = JSON.parse(fs.readFileSync(APPLICATION_CONFIG_PATH, "utf8"));
+    if (cleaned.guilds) {
+      for (const id of [testGuildId, "987654321098765414", "987654321098765415"]) delete cleaned.guilds[id];
+      fs.writeFileSync(APPLICATION_CONFIG_PATH, JSON.stringify(cleaned, null, 2));
+    }
+  }
   if (backupAutomodConfig) {
     fs.writeFileSync(AUTOMOD_CONFIG_PATH, backupAutomodConfig);
   } else if (fs.existsSync(AUTOMOD_CONFIG_PATH)) {

@@ -13,6 +13,7 @@ import { attachDiscordLogs } from "./discordLogs.js";
 import { attachTickets } from "./tickets.js";
 import { attachLeveling } from "./leveling.js";
 import { attachWelcome } from "./welcome.js";
+import { attachApplications } from "./applications.js";
 
 function errorMessageFor(error, lang = "en") {
   if (!error) return t(lang, "errors.generic");
@@ -97,6 +98,7 @@ async function main() {
   attachTickets(client);
   attachLeveling(client);
   attachWelcome(client);
+  attachApplications(client);
   client.db = await getDatabase();
   const allCommands = registerCommands(client);
 

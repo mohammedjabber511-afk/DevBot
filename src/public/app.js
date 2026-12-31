@@ -29,6 +29,7 @@ const state = {
   logSearch: "",
   logFilter: "all",
   tickets: emptyTickets(),
+  applications: emptyApplicationsState(),
   leveling: {
     status: "idle",
     error: "",
@@ -70,6 +71,7 @@ const TAB_META = {
   tickets: { titleKey: "tab.tickets.title", subKey: "tab.tickets.sub" },
   welcome: { titleKey: "tab.welcome.title", subKey: "tab.welcome.sub" },
   leveling: { titleKey: "tab.leveling.title", subKey: "tab.leveling.sub" },
+  applications: { titleKey: "tab.applications.title", subKey: "tab.applications.sub" },
 };
 
 /* ---------- Utilities ---------- */
@@ -180,6 +182,12 @@ function renderOverview() {
   const lvState = lvReady ? (state.leveling.settings.enabled ? dt("glance.on") : dt("glance.off")) : dash;
   setText("ovQuickLeveling", lvState);
   setText("ovGlanceLeveling", lvState);
+  const apReady = hasServer && state.applications?.status === "ready" && state.applications.data;
+  const apState = apReady
+    ? dt("applications.badgePending", { n: applicationPendingCount() })
+    : dash;
+  setText("ovQuickApplications", apState);
+  setText("ovGlanceApplications", apState);
   const wlReady = hasServer && state.welcome.status === "ready" && state.welcome.settings;
   const wlState = wlReady ? (state.welcome.settings.enabled ? dt("glance.on") : dt("glance.off")) : dash;
   setText("ovQuickWelcome", wlState);
@@ -272,6 +280,7 @@ function setTab(tab, { updateUrl = true } = {}) {
     renderWelcome();
     scheduleWelcomePreview();
   }
+  if (next === "applications") renderApplications();
 }
 
 document.querySelectorAll(".nav-btn").forEach((btn) => {
@@ -517,6 +526,7 @@ async function fetchGuildDirectory() {
   renderOverview();
   renderLeveling();
   renderWelcome();
+  renderApplications();
 }
 
 async function loadGuildRolesAndChannels() {
@@ -536,6 +546,8 @@ async function loadGuildRolesAndChannels() {
     renderLeveling();
     resetWelcomeState();
     renderWelcome();
+    resetApplicationsState();
+    renderApplications();
     return;
   }
   await fetchGuildDirectory();
@@ -546,6 +558,7 @@ async function loadGuildRolesAndChannels() {
   await loadTickets();
   await loadLeveling();
   await loadWelcome();
+  await loadApplications();
 }
 
 // Real member count of the server picked in the sidebar. No saved or made-up number.
@@ -1332,6 +1345,99 @@ const DASH_T = {
     "logs.voice_switched.desc": "A member switches voice channels",
     "logs.voice_state.name": "Voice State",
     "logs.voice_state.desc": "Mute, deafen or stream state changes",
+    "nav.applications": "Applications",
+    "tab.applications.title": "Staff Applications",
+    "tab.applications.sub": "Build the form, publish a panel and review staff requests.",
+    "quick.applications": "Staff Applications",
+    "quick.applicationsSub": "Form questions, panel, review channel and role rewards.",
+    "glance.applications": "Applications",
+    "applications.kicker": "Staff team",
+    "applications.intro": "Build the application form, publish a panel, review requests in a channel and give roles on accept or reject. Free for every server.",
+    "applications.loading": "Loading application settings…",
+    "applications.readOnly": "Read only",
+    "applications.needServer": "Select a server to manage applications.",
+    "applications.loadError": "Could not load application settings: {msg}",
+    "applications.retry": "Try again",
+    "applications.loginNeeded": "Login with Discord to change application settings.",
+    "applications.pickServer": "Select a server first.",
+    "applications.badgeQuestions": "{n} questions",
+    "applications.badgePending": "{n} pending",
+    "applications.panel.title": "Application panel",
+    "applications.panel.desc": "Choose a channel and publish a panel. The button opens the current form step by step in Discord.",
+    "applications.panel.channel": "Panel channel",
+    "applications.panel.chooseChannel": "Choose a channel",
+    "applications.panel.channelHint": "The bot needs Send Messages and Embed Links in this channel.",
+    "applications.panel.panelTitle": "Panel title",
+    "applications.panel.panelDescription": "Panel description",
+    "applications.panel.buttonLabel": "Button text",
+    "applications.panel.color": "Panel color",
+    "applications.panel.published": "Published",
+    "applications.panel.notPublished": "Not published",
+    "applications.panel.publish": "Publish panel",
+    "applications.panel.republish": "Publish again",
+    "applications.panel.publishing": "Publishing…",
+    "applications.panel.publishedMsg": "Application panel published.",
+    "applications.panel.needChannel": "Choose a channel for the panel.",
+    "applications.panel.needQuestions": "Add at least one question before publishing.",
+    "applications.panel.needReview": "Choose a review channel first.",
+    "applications.review.title": "Review and decisions",
+    "applications.review.desc": "Requests go to the review channel. Reviewer roles, the owner and Administrators can accept or reject them there.",
+    "applications.review.channel": "Review channel",
+    "applications.review.chooseChannel": "Choose a review channel",
+    "applications.review.channelHint": "New applications and their answers are sent here.",
+    "applications.review.reviewerRoles": "Reviewer roles",
+    "applications.review.reviewerRolesHint": "Members with these roles can review requests and accept or reject them.",
+    "applications.review.acceptRoles": "Roles on accept",
+    "applications.review.acceptRolesHint": "Added to the applicant when the request is accepted. Pick one or more roles.",
+    "applications.review.rejectRoles": "Roles on reject",
+    "applications.review.rejectRolesHint": "Added to the applicant when the request is rejected. Pick one or more roles.",
+    "applications.review.acceptMessage": "Accept message (direct message)",
+    "applications.review.acceptMessageHint": "Sent to the applicant after acceptance.",
+    "applications.review.rejectMessage": "Reject message (direct message)",
+    "applications.review.rejectMessageHint": "Sent to the applicant after rejection.",
+    "applications.review.variablesHint": "Variables: {user}, {username}, {server}, {decision}, {application}, {reviewer}.",
+    "applications.review.rolesEmpty": "No roles loaded for this server.",
+    "applications.review.roleMissing": "Deleted role ({id})",
+    "applications.review.save": "Save review settings",
+    "applications.review.saving": "Saving…",
+    "applications.review.saved": "Application settings saved.",
+    "applications.q.title": "Form questions",
+    "applications.q.desc": "Add any number of questions. Short and long answers are supported. Discord shows 5 questions per form step, so longer forms open in steps.",
+    "applications.q.label": "Question",
+    "applications.q.labelPh": "Question text (up to 45 characters)",
+    "applications.q.help": "Help text",
+    "applications.q.helpPh": "Optional hint under the question (up to 100 characters)",
+    "applications.q.type": "Answer type",
+    "applications.q.short": "Short answer",
+    "applications.q.long": "Long answer",
+    "applications.q.required": "Required",
+    "applications.q.optional": "Optional",
+    "applications.q.add": "Add question",
+    "applications.q.adding": "Adding…",
+    "applications.q.save": "Save question",
+    "applications.q.saved": "Question saved.",
+    "applications.q.deleted": "Question deleted.",
+    "applications.q.delete": "Delete",
+    "applications.q.confirmDelete": "Delete this question? Saved applications keep their answers.",
+    "applications.q.needLabel": "Question text is required.",
+    "applications.q.moveUp": "Move up",
+    "applications.q.moveDown": "Move down",
+    "applications.q.reordered": "Question order saved.",
+    "applications.q.empty": "No questions yet. Add the first question above.",
+    "applications.q.limitNote": "Discord limits: 45 characters for a question and 100 for help text.",
+    "applications.list.title": "Submitted applications",
+    "applications.list.desc": "Saved requests for this server. Accept or reject them in the review channel in Discord.",
+    "applications.list.empty": "No applications yet.",
+    "applications.list.submitted": "Submitted",
+    "applications.list.reviewer": "Reviewed by",
+    "applications.list.rolesApplied": "{n} role(s) applied",
+    "applications.list.roleError": "Role error",
+    "applications.list.dmSent": "Result sent by direct message",
+    "applications.list.dmFailed": "Direct message failed",
+    "applications.list.dmNone": "No direct message",
+    "applications.list.answers": "Answers",
+    "applications.list.noAnswers": "No answers saved.",
+    "applications.list.unreviewed": "Not reviewed yet",
   },
   ar: {
     "brand.sub": "لوحة التحكم",
@@ -1889,6 +1995,99 @@ const DASH_T = {
     "logs.voice_switched.desc": "عضو ينتقل بين القنوات الصوتية",
     "logs.voice_state.name": "حالة الصوت",
     "logs.voice_state.desc": "تغيير الكتم أو الإخفاء أو البث",
+    "nav.applications": "التقديمات",
+    "tab.applications.title": "تقديمات الإدارة",
+    "tab.applications.sub": "أنشئ نموذج التقديم، انشر اللوحة، وراجع الطلبات.",
+    "quick.applications": "تقديمات الإدارة",
+    "quick.applicationsSub": "أسئلة النموذج واللوحة وروم المراجعة والرولات.",
+    "glance.applications": "التقديمات",
+    "applications.kicker": "فريق الإدارة",
+    "applications.intro": "أنشئ نموذج التقديم، انشر لوحة، راجع الطلبات في روم، وامنح رولات عند القبول أو الرفض. مجاني لكل سيرفر.",
+    "applications.loading": "جاري تحميل إعدادات التقديم…",
+    "applications.readOnly": "للقراءة فقط",
+    "applications.needServer": "اختر سيرفر لإدارة التقديمات.",
+    "applications.loadError": "تعذر تحميل إعدادات التقديم: {msg}",
+    "applications.retry": "حاول مرة أخرى",
+    "applications.loginNeeded": "سجل الدخول بديسكورد لتعديل إعدادات التقديم.",
+    "applications.pickServer": "اختر سيرفر أولاً.",
+    "applications.badgeQuestions": "{n} سؤال",
+    "applications.badgePending": "{n} قيد المراجعة",
+    "applications.panel.title": "لوحة التقديم",
+    "applications.panel.desc": "اختر روم وانشر اللوحة. الزر يفتح النموذج الحالي خطوة بخطوة في ديسكورد.",
+    "applications.panel.channel": "روم اللوحة",
+    "applications.panel.chooseChannel": "اختر روم",
+    "applications.panel.channelHint": "البوت يحتاج صلاحيات إرسال الرسائل وتضمين الروابط في هذا الروم.",
+    "applications.panel.panelTitle": "عنوان اللوحة",
+    "applications.panel.panelDescription": "وصف اللوحة",
+    "applications.panel.buttonLabel": "نص الزر",
+    "applications.panel.color": "لون اللوحة",
+    "applications.panel.published": "منشورة",
+    "applications.panel.notPublished": "غير منشورة",
+    "applications.panel.publish": "نشر اللوحة",
+    "applications.panel.republish": "نشر مرة أخرى",
+    "applications.panel.publishing": "جاري النشر…",
+    "applications.panel.publishedMsg": "تم نشر لوحة التقديم.",
+    "applications.panel.needChannel": "اختر روم للوحة.",
+    "applications.panel.needQuestions": "أضف سؤالاً واحداً على الأقل قبل النشر.",
+    "applications.panel.needReview": "اختر روم المراجعة أولاً.",
+    "applications.review.title": "المراجعة والقرارات",
+    "applications.review.desc": "الطلبات تنزل في روم المراجعة. رولات المراجعة أو صاحب السيرفر أو الإداريون يقدروا يقبلوا أو يرفضوا هناك.",
+    "applications.review.channel": "روم المراجعة",
+    "applications.review.chooseChannel": "اختر روم المراجعة",
+    "applications.review.channelHint": "الطلبات الجديدة وإجاباتها تتبعت هنا.",
+    "applications.review.reviewerRoles": "رولات المراجعة",
+    "applications.review.reviewerRolesHint": "الأعضاء اللي معاهم هذه الرولات يقدروا يراجعوا الطلبات ويقبلوها أو يرفضوها.",
+    "applications.review.acceptRoles": "رولات عند القبول",
+    "applications.review.acceptRolesHint": "تتضاف للمتقدم عند القبول. اختر رول أو أكثر.",
+    "applications.review.rejectRoles": "رولات عند الرفض",
+    "applications.review.rejectRolesHint": "تتضاف للمتقدم عند الرفض. اختر رول أو أكثر.",
+    "applications.review.acceptMessage": "رسالة القبول (خاص)",
+    "applications.review.acceptMessageHint": "تتبعت للمتقدم بعد القبول.",
+    "applications.review.rejectMessage": "رسالة الرفض (خاص)",
+    "applications.review.rejectMessageHint": "تتبعت للمتقدم بعد الرفض.",
+    "applications.review.variablesHint": "المتغيرات: {user}، {username}، {server}، {decision}، {application}، {reviewer}.",
+    "applications.review.rolesEmpty": "لا توجد رولات محملة لهذا السيرفر.",
+    "applications.review.roleMissing": "رول محذوف ({id})",
+    "applications.review.save": "حفظ إعدادات المراجعة",
+    "applications.review.saving": "جاري الحفظ…",
+    "applications.review.saved": "تم حفظ إعدادات التقديم.",
+    "applications.q.title": "أسئلة النموذج",
+    "applications.q.desc": "أضف أي عدد من الأسئلة. يدعم إجابة قصيرة وطويلة. ديسكورد يعرض 5 أسئلة في كل خطوة، فالنموذج الطويل يفتح على خطوات.",
+    "applications.q.label": "السؤال",
+    "applications.q.labelPh": "نص السؤال (حتى 45 حرف)",
+    "applications.q.help": "نص مساعد",
+    "applications.q.helpPh": "تلميح اختياري تحت السؤال (حتى 100 حرف)",
+    "applications.q.type": "نوع الإجابة",
+    "applications.q.short": "إجابة قصيرة",
+    "applications.q.long": "إجابة طويلة",
+    "applications.q.required": "إجباري",
+    "applications.q.optional": "اختياري",
+    "applications.q.add": "إضافة سؤال",
+    "applications.q.adding": "جاري الإضافة…",
+    "applications.q.save": "حفظ السؤال",
+    "applications.q.saved": "تم حفظ السؤال.",
+    "applications.q.deleted": "تم حذف السؤال.",
+    "applications.q.delete": "حذف",
+    "applications.q.confirmDelete": "حذف هذا السؤال؟ الطلبات المحفوظة تحتفظ بإجاباتها.",
+    "applications.q.needLabel": "نص السؤال مطلوب.",
+    "applications.q.moveUp": "تحريك لأعلى",
+    "applications.q.moveDown": "تحريك لأسفل",
+    "applications.q.reordered": "تم حفظ ترتيب الأسئلة.",
+    "applications.q.empty": "لا توجد أسئلة بعد. أضف أول سؤال من الأعلى.",
+    "applications.q.limitNote": "قيود ديسكورد: 45 حرف للسؤال و100 للنص المساعد.",
+    "applications.list.title": "الطلبات المرسلة",
+    "applications.list.desc": "الطلبات المحفوظة لهذا السيرفر. اقبلها أو ارفضها من روم المراجعة في ديسكورد.",
+    "applications.list.empty": "لا توجد طلبات بعد.",
+    "applications.list.submitted": "تاريخ الإرسال",
+    "applications.list.reviewer": "راجعها",
+    "applications.list.rolesApplied": "{n} رول تم تطبيقه",
+    "applications.list.roleError": "خطأ في الرولات",
+    "applications.list.dmSent": "النتيجة اتبعتت في رسالة خاصة",
+    "applications.list.dmFailed": "فشل إرسال الرسالة الخاصة",
+    "applications.list.dmNone": "لا توجد رسالة خاصة",
+    "applications.list.answers": "الإجابات",
+    "applications.list.noAnswers": "لا توجد إجابات محفوظة.",
+    "applications.list.unreviewed": "لم تتم المراجعة بعد",
   },
   de: {
     "brand.sub": "Systemsteuerung",
@@ -2446,6 +2645,99 @@ const DASH_T = {
     "logs.voice_switched.desc": "Ein Mitglied wechselt den Sprachkanal",
     "logs.voice_state.name": "Voice-Status",
     "logs.voice_state.desc": "Stumm, Taub oder Stream-Status ändert sich",
+    "nav.applications": "Bewerbungen",
+    "tab.applications.title": "Team-Bewerbungen",
+    "tab.applications.sub": "Formular erstellen, Panel veröffentlichen und Anfragen prüfen.",
+    "quick.applications": "Team-Bewerbungen",
+    "quick.applicationsSub": "Fragen, Panel, Prüfkanal und Rollen-Belohnungen.",
+    "glance.applications": "Bewerbungen",
+    "applications.kicker": "Team",
+    "applications.intro": "Bewerbungsformular erstellen, Panel veröffentlichen, Anfragen in einem Kanal prüfen und Rollen bei Annahme oder Ablehnung vergeben. Kostenlos für jeden Server.",
+    "applications.loading": "Bewerbungseinstellungen werden geladen…",
+    "applications.readOnly": "Nur lesen",
+    "applications.needServer": "Wähle einen Server, um Bewerbungen zu verwalten.",
+    "applications.loadError": "Bewerbungseinstellungen konnten nicht geladen werden: {msg}",
+    "applications.retry": "Erneut versuchen",
+    "applications.loginNeeded": "Melde dich mit Discord an, um Bewerbungseinstellungen zu ändern.",
+    "applications.pickServer": "Wähle zuerst einen Server.",
+    "applications.badgeQuestions": "{n} Fragen",
+    "applications.badgePending": "{n} offen",
+    "applications.panel.title": "Bewerbungspanel",
+    "applications.panel.desc": "Wähle einen Kanal und veröffentliche ein Panel. Der Button öffnet das aktuelle Formular Schritt für Schritt in Discord.",
+    "applications.panel.channel": "Panel-Kanal",
+    "applications.panel.chooseChannel": "Kanal wählen",
+    "applications.panel.channelHint": "Der Bot braucht Nachrichten senden und Links einbetten in diesem Kanal.",
+    "applications.panel.panelTitle": "Panel-Titel",
+    "applications.panel.panelDescription": "Panel-Beschreibung",
+    "applications.panel.buttonLabel": "Button-Text",
+    "applications.panel.color": "Panel-Farbe",
+    "applications.panel.published": "Veröffentlicht",
+    "applications.panel.notPublished": "Nicht veröffentlicht",
+    "applications.panel.publish": "Panel veröffentlichen",
+    "applications.panel.republish": "Erneut veröffentlichen",
+    "applications.panel.publishing": "Wird veröffentlicht…",
+    "applications.panel.publishedMsg": "Bewerbungspanel veröffentlicht.",
+    "applications.panel.needChannel": "Wähle einen Kanal für das Panel.",
+    "applications.panel.needQuestions": "Füge vor dem Veröffentlichen mindestens eine Frage hinzu.",
+    "applications.panel.needReview": "Wähle zuerst einen Prüfkanal.",
+    "applications.review.title": "Prüfung und Entscheidungen",
+    "applications.review.desc": "Anfragen gehen in den Prüfkanal. Prüfrollen, der Besitzer und Administratoren können dort annehmen oder ablehnen.",
+    "applications.review.channel": "Prüfkanal",
+    "applications.review.chooseChannel": "Prüfkanal wählen",
+    "applications.review.channelHint": "Neue Bewerbungen und Antworten werden hierher gesendet.",
+    "applications.review.reviewerRoles": "Prüfrollen",
+    "applications.review.reviewerRolesHint": "Mitglieder mit diesen Rollen können Anfragen prüfen und annehmen oder ablehnen.",
+    "applications.review.acceptRoles": "Rollen bei Annahme",
+    "applications.review.acceptRolesHint": "Werden bei Annahme vergeben. Wähle eine oder mehrere Rollen.",
+    "applications.review.rejectRoles": "Rollen bei Ablehnung",
+    "applications.review.rejectRolesHint": "Werden bei Ablehnung vergeben. Wähle eine oder mehrere Rollen.",
+    "applications.review.acceptMessage": "Annahme-Nachricht (Direktnachricht)",
+    "applications.review.acceptMessageHint": "Wird nach der Annahme an den Bewerber gesendet.",
+    "applications.review.rejectMessage": "Ablehnungs-Nachricht (Direktnachricht)",
+    "applications.review.rejectMessageHint": "Wird nach der Ablehnung an den Bewerber gesendet.",
+    "applications.review.variablesHint": "Variablen: {user}, {username}, {server}, {decision}, {application}, {reviewer}.",
+    "applications.review.rolesEmpty": "Keine Rollen für diesen Server geladen.",
+    "applications.review.roleMissing": "Gelöschte Rolle ({id})",
+    "applications.review.save": "Prüfeinstellungen speichern",
+    "applications.review.saving": "Wird gespeichert…",
+    "applications.review.saved": "Bewerbungseinstellungen gespeichert.",
+    "applications.q.title": "Formularfragen",
+    "applications.q.desc": "Füge beliebig viele Fragen hinzu. Kurze und lange Antworten werden unterstützt. Discord zeigt 5 Fragen pro Schritt, daher öffnen sich längere Formulare in Schritten.",
+    "applications.q.label": "Frage",
+    "applications.q.labelPh": "Fragetext (bis 45 Zeichen)",
+    "applications.q.help": "Hilfetext",
+    "applications.q.helpPh": "Optionaler Hinweis unter der Frage (bis 100 Zeichen)",
+    "applications.q.type": "Antworttyp",
+    "applications.q.short": "Kurze Antwort",
+    "applications.q.long": "Lange Antwort",
+    "applications.q.required": "Pflicht",
+    "applications.q.optional": "Optional",
+    "applications.q.add": "Frage hinzufügen",
+    "applications.q.adding": "Wird hinzugefügt…",
+    "applications.q.save": "Frage speichern",
+    "applications.q.saved": "Frage gespeichert.",
+    "applications.q.deleted": "Frage gelöscht.",
+    "applications.q.delete": "Löschen",
+    "applications.q.confirmDelete": "Diese Frage löschen? Gespeicherte Bewerbungen behalten ihre Antworten.",
+    "applications.q.needLabel": "Fragetext ist erforderlich.",
+    "applications.q.moveUp": "Nach oben",
+    "applications.q.moveDown": "Nach unten",
+    "applications.q.reordered": "Fragenreihenfolge gespeichert.",
+    "applications.q.empty": "Noch keine Fragen. Füge oben die erste Frage hinzu.",
+    "applications.q.limitNote": "Discord-Limits: 45 Zeichen für die Frage und 100 für den Hilfetext.",
+    "applications.list.title": "Eingereichte Bewerbungen",
+    "applications.list.desc": "Gespeicherte Anfragen für diesen Server. Annahme oder Ablehnung erfolgt im Prüfkanal in Discord.",
+    "applications.list.empty": "Noch keine Bewerbungen.",
+    "applications.list.submitted": "Eingereicht",
+    "applications.list.reviewer": "Geprüft von",
+    "applications.list.rolesApplied": "{n} Rolle(n) vergeben",
+    "applications.list.roleError": "Rollenfehler",
+    "applications.list.dmSent": "Ergebnis per Direktnachricht gesendet",
+    "applications.list.dmFailed": "Direktnachricht fehlgeschlagen",
+    "applications.list.dmNone": "Keine Direktnachricht",
+    "applications.list.answers": "Antworten",
+    "applications.list.noAnswers": "Keine Antworten gespeichert.",
+    "applications.list.unreviewed": "Noch nicht geprüft",
   },
 };
 
@@ -2486,6 +2778,7 @@ function applyDashboardLanguage(lang, { persist = false } = {}) {
   renderTickets();
   renderLeveling();
   renderWelcome();
+  renderApplications();
   renderOverview();
   renderMyGuilds();
   if (state.lastStatus) renderStatus(state.lastStatus);
@@ -3663,6 +3956,8 @@ async function loadGuilds() {
     renderTickets();
     resetLevelingState();
     renderLeveling();
+    resetApplicationsState();
+    renderApplications();
     return;
   }
   try {
@@ -3690,6 +3985,8 @@ async function loadGuilds() {
       renderLogs();
       state.tickets = emptyTickets();
       renderTickets();
+      resetApplicationsState();
+      renderApplications();
       return;
     }
     guildSelect.disabled = false;
@@ -6138,6 +6435,671 @@ if (welcomeBodyEl) {
   });
 }
 
+/* ---------- Staff Applications ---------- */
+
+function emptyApplicationsState() {
+  return {
+    status: "idle",
+    error: "",
+    guildId: "",
+    data: null,
+    saving: false,
+    message: "",
+    messageKind: "",
+    newQuestion: { label: "", help: "", type: "short", required: true },
+  };
+}
+
+function resetApplicationsState() {
+  state.applications = emptyApplicationsState();
+}
+
+function applicationsFromServer(data) {
+  const src = data && typeof data === "object" ? data : {};
+  const s = src.settings || {};
+  return {
+    settings: {
+      panel_channel_id: String(s.panel_channel_id || ""),
+      panel_message_id: String(s.panel_message_id || ""),
+      panel_title: String(s.panel_title || ""),
+      panel_description: String(s.panel_description || ""),
+      button_label: String(s.button_label || ""),
+      panel_color: String(s.panel_color || "#5865f2"),
+      review_channel_id: String(s.review_channel_id || ""),
+      reviewer_roles: Array.isArray(s.reviewer_roles) ? s.reviewer_roles.map(String) : [],
+      accept_roles: Array.isArray(s.accept_roles) ? s.accept_roles.map(String) : [],
+      reject_roles: Array.isArray(s.reject_roles) ? s.reject_roles.map(String) : [],
+      accept_message: String(s.accept_message || ""),
+      reject_message: String(s.reject_message || ""),
+    },
+    questions: (Array.isArray(src.questions) ? src.questions : []).map((q) => ({
+      id: String(q.id || ""),
+      label: String(q.label || ""),
+      help: String(q.help || ""),
+      type: q.type === "long" ? "long" : "short",
+      required: Boolean(q.required),
+    })),
+    applications: (Array.isArray(src.applications) ? src.applications : []).map((a) => ({
+      id: String(a.id || ""),
+      user_id: String(a.user_id || ""),
+      username: String(a.username || ""),
+      status: ["pending", "accepted", "rejected"].includes(a.status) ? a.status : "pending",
+      answers: (Array.isArray(a.answers) ? a.answers : []).map((x) => ({
+        label: String(x.label || ""),
+        answer: String(x.answer || ""),
+      })),
+      reviewer_id: String(a.reviewer_id || ""),
+      reviewer_tag: String(a.reviewer_tag || ""),
+      decided_at: String(a.decided_at || ""),
+      created_at: String(a.created_at || ""),
+      roles_applied: Array.isArray(a.roles_applied) ? a.roles_applied.map(String) : [],
+      role_error: String(a.role_error || ""),
+      dm_status: ["sent", "failed"].includes(a.dm_status) ? a.dm_status : "none",
+      dm_error: String(a.dm_error || ""),
+    })),
+    panelSummary: src.panelSummary || { posted: false },
+    variables: Array.isArray(src.variables) ? src.variables : [],
+  };
+}
+
+function applicationPendingCount() {
+  const list = state.applications?.data?.applications || [];
+  return list.filter((a) => a.status === "pending").length;
+}
+
+function applyApplicationsPayload(data, { keepSettings = false } = {}) {
+  const prevSettings = state.applications.data?.settings || null;
+  const guildId = state.guildId ? String(state.guildId) : "";
+  state.applications.data = applicationsFromServer(data);
+  if (keepSettings && prevSettings) state.applications.data.settings = prevSettings;
+  state.applications.guildId = guildId;
+  state.applications.status = "ready";
+  state.applications.error = "";
+}
+
+async function loadApplications() {
+  const guildId = state.guildId ? String(state.guildId) : "";
+  if (!guildId) {
+    resetApplicationsState();
+    renderApplications();
+    return;
+  }
+  if (state.applications.status !== "ready" || state.applications.guildId !== guildId) {
+    resetApplicationsState();
+    state.applications.status = "loading";
+    renderApplications();
+  }
+  try {
+    const data = await apiFetch(`/api/guilds/${encodeURIComponent(guildId)}/applications`);
+    if (String(state.guildId) !== guildId) return;
+    applyApplicationsPayload(data);
+  } catch (err) {
+    if (String(state.guildId) !== guildId) return;
+    state.applications.status = "error";
+    state.applications.error = err.message || "Load failed";
+    state.applications.data = null;
+  }
+  renderApplications();
+  renderOverview();
+}
+
+function applicationGuard() {
+  if (!state.me?.authenticated) {
+    notify(dt("applications.loginNeeded"), true);
+    return false;
+  }
+  if (!state.guildId) {
+    notify(dt("applications.pickServer"), true);
+    return false;
+  }
+  return true;
+}
+
+function applicationTextChannels() {
+  return (state.channels || []).filter((c) => [0, 5].includes(Number(c.type)));
+}
+
+function apChannelOptions(selected, emptyKey) {
+  const id = String(selected || "");
+  const channels = applicationTextChannels();
+  let html = `<option value="">${escapeHtml(dt(emptyKey))}</option>`;
+  html += channels
+    .map((c) => `<option value="${escapeHtml(String(c.id))}"${String(c.id) === id ? " selected" : ""}>${escapeHtml(lvChannelLabel(c))}</option>`)
+    .join("");
+  if (id && !channels.some((c) => String(c.id) === id)) {
+    html += `<option value="${escapeHtml(id)}" selected>${escapeHtml(dt("welcome.missingChannel", { id }))}</option>`;
+  }
+  return html;
+}
+
+function apRoleChecks(field, settings, readOnly) {
+  const ids = (settings[field] || []).map(String);
+  const roles = state.roles || [];
+  const known = new Set(roles.map((r) => String(r.id)));
+  const rows = roles.map((r) => {
+    const rid = String(r.id);
+    return `<label class="lv-check"><input type="checkbox" data-ap-role="${field}" data-role="${escapeHtml(rid)}"${ids.includes(rid) ? " checked" : ""}${readOnly} /><span class="lv-role-dot" style="background:${hexColor(r.color)}"></span><span>@${escapeHtml(r.name)}</span></label>`;
+  });
+  for (const id of ids) {
+    if (known.has(id)) continue;
+    rows.push(`<label class="lv-check ap-role-missing"><input type="checkbox" data-ap-role="${field}" data-role="${escapeHtml(id)}" checked${readOnly} /><span>⚠ ${escapeHtml(dt("applications.review.roleMissing", { id }))}</span></label>`);
+  }
+  if (!rows.length) return `<p class="hint">${escapeHtml(dt("applications.review.rolesEmpty"))}</p>`;
+  return `<div class="lv-checks">${rows.join("")}</div>`;
+}
+
+function applicationStatusBadge(status) {
+  const label = status === "accepted" ? dt("applications.list.accepted") : status === "rejected" ? dt("applications.list.rejected") : dt("applications.list.pending");
+  const cls = status === "accepted" ? "ok" : status === "rejected" ? "danger" : "admin";
+  return `<span class="badge ${cls}">${escapeHtml(label)}</span>`;
+}
+
+function applicationCardHtml(app) {
+  const date = app.created_at ? new Date(app.created_at).toLocaleString(state.dashLang || "en") : "—";
+  const reviewer = app.reviewer_id
+    ? `${app.reviewer_tag || app.reviewer_id} (${app.reviewer_id})`
+    : dt("applications.list.unreviewed");
+  const dm = app.dm_status === "failed"
+    ? `<span class="ap-warn">⚠ ${escapeHtml(dt("applications.list.dmFailed"))}: ${escapeHtml(app.dm_error || "—")}</span>`
+    : app.dm_status === "sent"
+      ? `<span class="ap-ok">✉ ${escapeHtml(dt("applications.list.dmSent"))}</span>`
+      : `<span class="ap-muted">${escapeHtml(dt("applications.list.dmNone"))}</span>`;
+  const answers = app.answers.length
+    ? app.answers
+        .map((a) => `<div class="ap-answer"><b>${escapeHtml(a.label)}</b><p>${escapeHtml(a.answer)}</p></div>`)
+        .join("")
+    : `<p class="hint">${escapeHtml(dt("applications.list.noAnswers"))}</p>`;
+  return `<article class="ap-app-card">
+    <div class="ap-app-head">
+      <div><b>${escapeHtml(app.username || app.user_id)}</b> <small class="ap-muted">(${escapeHtml(app.user_id)})</small></div>
+      ${applicationStatusBadge(app.status)}
+    </div>
+    <div class="ap-meta">
+      <span>${escapeHtml(dt("applications.list.submitted"))}: ${escapeHtml(date)}</span>
+      <span>${escapeHtml(dt("applications.list.reviewer"))}: ${escapeHtml(reviewer)}</span>
+      ${app.roles_applied.length ? `<span>${escapeHtml(dt("applications.list.rolesApplied", { n: app.roles_applied.length }))}</span>` : ""}
+      ${dm}
+    </div>
+    ${app.role_error ? `<p class="ap-error">${escapeHtml(dt("applications.list.roleError"))}: ${escapeHtml(app.role_error)}</p>` : ""}
+    <div class="lv-section-title">${escapeHtml(dt("applications.list.answers"))}</div>
+    <div class="ap-answers">${answers}</div>
+  </article>`;
+}
+
+function renderApplications() {
+  const body = $("applicationsBody");
+  if (!body) return;
+  const ap = state.applications;
+  const d = ap.data;
+  const ready = ap.status === "ready" && d;
+  const badge = $("applicationsBadge");
+  if (badge) badge.textContent = ready ? dt("applications.badgeQuestions", { n: d.questions.length }) : "—";
+  const pendingBadge = $("applicationsPendingBadge");
+  if (pendingBadge) {
+    pendingBadge.textContent = ready ? dt("applications.badgePending", { n: applicationPendingCount() }) : "—";
+    pendingBadge.className = `badge ${ready && applicationPendingCount() ? "admin" : ""}`;
+  }
+  const roBadge = $("applicationsReadOnly");
+  if (roBadge) roBadge.textContent = state.me?.authenticated ? "" : dt("applications.readOnly");
+  const countEl = $("countApplications");
+  if (countEl) countEl.textContent = ready ? String(applicationPendingCount()) : "0";
+
+  if (!state.guildId) {
+    body.innerHTML = `<div class="empty-state small">${escapeHtml(dt("applications.needServer"))}</div>`;
+    return;
+  }
+  if (ap.status === "loading" && !d) {
+    body.innerHTML = `<div class="empty-state small"><span class="tk-spinner"></span>${escapeHtml(dt("applications.loading"))}</div>`;
+    return;
+  }
+  if (ap.status === "error" && !d) {
+    body.innerHTML = `<div class="panel-card"><div class="empty-state small">${escapeHtml(dt("applications.loadError", { msg: ap.error || "?" }))}</div><div class="settings-actions"><button class="btn secondary small" type="button" data-ap-btn="retry">${escapeHtml(dt("applications.retry"))}</button></div></div>`;
+    return;
+  }
+  if (!ready) {
+    body.innerHTML = `<div class="empty-state small">${escapeHtml(dt("applications.loading"))}</div>`;
+    return;
+  }
+
+  const s = d.settings;
+  const ro = state.me?.authenticated ? "" : " disabled";
+  const posted = Boolean(d.panelSummary?.posted);
+  const statusText = ap.saving ? dt("applications.panel.publishing") : ap.message || "";
+  const statusKind = ap.saving ? "saving" : ap.messageKind || "";
+  const nq = ap.newQuestion;
+
+  const panelCard = `<section class="panel-card" id="apPanel">
+    <div class="panel-head">
+      <h3>${escapeHtml(dt("applications.panel.title"))}</h3>
+      <span class="badge ${posted ? "ok" : ""}">${escapeHtml(dt(posted ? "applications.panel.published" : "applications.panel.notPublished"))}</span>
+    </div>
+    <p class="panel-desc">${escapeHtml(dt("applications.panel.desc"))}</p>
+    <div class="field">
+      <label>${escapeHtml(dt("applications.panel.channel"))}</label>
+      <select data-ap-select="panel_channel_id"${ro}>${apChannelOptions(s.panel_channel_id, "applications.panel.chooseChannel")}</select>
+      <p class="hint">${escapeHtml(dt("applications.panel.channelHint"))}</p>
+    </div>
+    <div class="lv-grid-2">
+      <div class="field">
+        <label>${escapeHtml(dt("applications.panel.panelTitle"))}</label>
+        <input type="text" maxlength="256" data-ap-text="panel_title" value="${escapeHtml(s.panel_title)}"${ro} />
+      </div>
+      <div class="field">
+        <label>${escapeHtml(dt("applications.panel.buttonLabel"))}</label>
+        <input type="text" maxlength="80" data-ap-text="button_label" value="${escapeHtml(s.button_label)}"${ro} />
+      </div>
+    </div>
+    <div class="field">
+      <label>${escapeHtml(dt("applications.panel.panelDescription"))}</label>
+      <textarea rows="3" maxlength="2000" data-ap-text="panel_description"${ro}>${escapeHtml(s.panel_description)}</textarea>
+    </div>
+    <div class="lv-grid-2">
+      <div class="field">
+        <label>${escapeHtml(dt("applications.panel.color"))}</label>
+        <input type="color" class="wl-color" data-ap-color="panel_color" value="${escapeHtml(logColorValid(s.panel_color) ? normalizeLogHex(s.panel_color) : "#5865f2")}"${ro} />
+      </div>
+    </div>
+    <div class="lv-actions">
+      <button class="btn primary small" type="button" data-ap-btn="publish"${ro || ap.saving ? " disabled" : ""}>${escapeHtml(dt(posted ? "applications.panel.republish" : "applications.panel.publish"))}</button>
+      <span class="lv-status ${escapeHtml(statusKind)}">${escapeHtml(statusText)}</span>
+    </div>
+  </section>`;
+
+  const reviewCard = `<section class="panel-card" id="apReview">
+    <div class="panel-head">
+      <h3>${escapeHtml(dt("applications.review.title"))}</h3>
+    </div>
+    <p class="panel-desc">${escapeHtml(dt("applications.review.desc"))}</p>
+    <div class="field">
+      <label>${escapeHtml(dt("applications.review.channel"))}</label>
+      <select data-ap-select="review_channel_id"${ro}>${apChannelOptions(s.review_channel_id, "applications.review.chooseChannel")}</select>
+      <p class="hint">${escapeHtml(dt("applications.review.channelHint"))}</p>
+    </div>
+    <div class="field">
+      <label>${escapeHtml(dt("applications.review.reviewerRoles"))}</label>
+      ${apRoleChecks("reviewer_roles", s, ro)}
+      <p class="hint">${escapeHtml(dt("applications.review.reviewerRolesHint"))}</p>
+    </div>
+    <div class="lv-grid-2">
+      <div class="field">
+        <label>${escapeHtml(dt("applications.review.acceptRoles"))}</label>
+        ${apRoleChecks("accept_roles", s, ro)}
+        <p class="hint">${escapeHtml(dt("applications.review.acceptRolesHint"))}</p>
+      </div>
+      <div class="field">
+        <label>${escapeHtml(dt("applications.review.rejectRoles"))}</label>
+        ${apRoleChecks("reject_roles", s, ro)}
+        <p class="hint">${escapeHtml(dt("applications.review.rejectRolesHint"))}</p>
+      </div>
+    </div>
+    <div class="lv-grid-2">
+      <div class="field">
+        <label>${escapeHtml(dt("applications.review.acceptMessage"))}</label>
+        <textarea rows="3" maxlength="1500" data-ap-text="accept_message"${ro}>${escapeHtml(s.accept_message)}</textarea>
+        <p class="hint">${escapeHtml(dt("applications.review.acceptMessageHint"))}</p>
+      </div>
+      <div class="field">
+        <label>${escapeHtml(dt("applications.review.rejectMessage"))}</label>
+        <textarea rows="3" maxlength="1500" data-ap-text="reject_message"${ro}>${escapeHtml(s.reject_message)}</textarea>
+        <p class="hint">${escapeHtml(dt("applications.review.rejectMessageHint"))}</p>
+      </div>
+    </div>
+    <p class="hint">${escapeHtml(dt("applications.review.variablesHint"))}</p>
+    <div class="lv-actions">
+      <button class="btn primary small" type="button" data-ap-btn="save-settings"${ro || ap.saving ? " disabled" : ""}>${escapeHtml(dt("applications.review.save"))}</button>
+    </div>
+  </section>`;
+
+  const questionCards = d.questions
+    .map((q, i) => {
+      const qid = escapeHtml(q.id);
+      const dis = ro || (ap.saving ? " disabled" : "");
+      return `<article class="ap-question">
+        <div class="ap-q-head">
+          <div class="tk-cat-main">
+            <span class="ap-q-num">#${i + 1}</span>
+            <b class="tk-cat-title">${escapeHtml(q.label || "—")}</b>
+            <span class="badge brand">${escapeHtml(dt(q.type === "long" ? "applications.q.long" : "applications.q.short"))}</span>
+            <span class="badge ${q.required ? "admin" : ""}">${escapeHtml(dt(q.required ? "applications.q.required" : "applications.q.optional"))}</span>
+          </div>
+          <div class="tk-cat-actions">
+            <button class="icon-btn tk-icon-btn" type="button" data-ap-btn="move-up" data-q="${qid}" title="${escapeHtml(dt("applications.q.moveUp"))}" ${i === 0 || ap.saving ? "disabled" : ""}>↑</button>
+            <button class="icon-btn tk-icon-btn" type="button" data-ap-btn="move-down" data-q="${qid}" title="${escapeHtml(dt("applications.q.moveDown"))}" ${i === d.questions.length - 1 || ap.saving ? "disabled" : ""}>↓</button>
+            <button class="btn ghost small danger-text" type="button" data-ap-btn="delete-question" data-q="${qid}"${dis}>${escapeHtml(dt("applications.q.delete"))}</button>
+          </div>
+        </div>
+        <div class="lv-grid-2">
+          <div class="field">
+            <label>${escapeHtml(dt("applications.q.label"))}</label>
+            <input type="text" maxlength="45" data-ap-q-field="label" data-q="${qid}" value="${escapeHtml(q.label)}"${dis} />
+          </div>
+          <div class="field">
+            <label>${escapeHtml(dt("applications.q.type"))}</label>
+            <select data-ap-q-field="type" data-q="${qid}"${dis}>
+              <option value="short"${q.type !== "long" ? " selected" : ""}>${escapeHtml(dt("applications.q.short"))}</option>
+              <option value="long"${q.type === "long" ? " selected" : ""}>${escapeHtml(dt("applications.q.long"))}</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>${escapeHtml(dt("applications.q.help"))}</label>
+            <input type="text" maxlength="100" data-ap-q-field="help" data-q="${qid}" value="${escapeHtml(q.help)}" placeholder="${escapeHtml(dt("applications.q.helpPh"))}"${dis} />
+          </div>
+          <div class="field">
+            <label>${escapeHtml(dt("applications.q.required"))}</label>
+            <label class="checkbox-row"><input type="checkbox" data-ap-q-field="required" data-q="${qid}"${q.required ? " checked" : ""}${dis} /><span>${escapeHtml(dt("applications.q.required"))}</span></label>
+          </div>
+        </div>
+        <div class="lv-actions">
+          <button class="btn primary small" type="button" data-ap-btn="save-question" data-q="${qid}"${dis}>${escapeHtml(dt("applications.q.save"))}</button>
+        </div>
+      </article>`;
+    })
+    .join("");
+
+  const questionsCard = `<section class="panel-card" id="apQuestions">
+    <div class="panel-head">
+      <h3>${escapeHtml(dt("applications.q.title"))}</h3>
+      <span class="badge brand">${escapeHtml(dt("applications.badgeQuestions", { n: d.questions.length }))}</span>
+    </div>
+    <p class="panel-desc">${escapeHtml(dt("applications.q.desc"))}</p>
+    <p class="hint">${escapeHtml(dt("applications.q.limitNote"))}</p>
+    <div class="ap-new-row">
+      <div class="field">
+        <label>${escapeHtml(dt("applications.q.label"))}</label>
+        <input type="text" maxlength="45" data-ap-new="label" value="${escapeHtml(nq.label)}" placeholder="${escapeHtml(dt("applications.q.labelPh"))}"${ro} />
+      </div>
+      <div class="field">
+        <label>${escapeHtml(dt("applications.q.help"))}</label>
+        <input type="text" maxlength="100" data-ap-new="help" value="${escapeHtml(nq.help)}" placeholder="${escapeHtml(dt("applications.q.helpPh"))}"${ro} />
+      </div>
+      <div class="field">
+        <label>${escapeHtml(dt("applications.q.type"))}</label>
+        <select data-ap-new="type"${ro}>
+          <option value="short"${nq.type !== "long" ? " selected" : ""}>${escapeHtml(dt("applications.q.short"))}</option>
+          <option value="long"${nq.type === "long" ? " selected" : ""}>${escapeHtml(dt("applications.q.long"))}</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>${escapeHtml(dt("applications.q.required"))}</label>
+        <label class="checkbox-row"><input type="checkbox" data-ap-new="required"${nq.required ? " checked" : ""}${ro} /><span>${escapeHtml(dt("applications.q.required"))}</span></label>
+      </div>
+      <button class="btn secondary small" type="button" data-ap-btn="add-question"${ro || ap.saving ? " disabled" : ""}>${escapeHtml(dt("applications.q.add"))}</button>
+    </div>
+    <div class="ap-questions">
+      ${questionCards || `<div class="empty-state"><p>${escapeHtml(dt("applications.q.empty"))}</p></div>`}
+    </div>
+  </section>`;
+
+  const listCard = `<section class="panel-card" id="apList">
+    <div class="panel-head">
+      <h3>${escapeHtml(dt("applications.list.title"))}</h3>
+      <span class="badge ${applicationPendingCount() ? "admin" : ""}">${escapeHtml(dt("applications.badgePending", { n: applicationPendingCount() }))}</span>
+    </div>
+    <p class="panel-desc">${escapeHtml(dt("applications.list.desc"))}</p>
+    <div class="ap-apps">
+      ${d.applications.length
+        ? d.applications.slice().reverse().map(applicationCardHtml).join("")
+        : `<div class="empty-state small">${escapeHtml(dt("applications.list.empty"))}</div>`}
+    </div>
+  </section>`;
+
+  body.innerHTML = `<div class="leveling-stack">${panelCard}${reviewCard}${questionsCard}${listCard}</div>`;
+}
+
+async function applicationRequest(path, options = {}) {
+  if (!applicationGuard()) return null;
+  try {
+    return await apiFetch(`/api/guilds/${encodeURIComponent(String(state.guildId))}/applications${path}`, options);
+  } catch (err) {
+    notify(err.message, true);
+    renderApplications();
+    return null;
+  }
+}
+
+function applicationSettingsBody(s) {
+  return {
+    panel_title: s.panel_title,
+    panel_description: s.panel_description,
+    button_label: s.button_label,
+    panel_color: normalizeLogHex(s.panel_color),
+    review_channel_id: s.review_channel_id,
+    reviewer_roles: s.reviewer_roles.map(String),
+    accept_roles: s.accept_roles.map(String),
+    reject_roles: s.reject_roles.map(String),
+    accept_message: s.accept_message,
+    reject_message: s.reject_message,
+  };
+}
+
+async function saveApplicationSettings() {
+  const ap = state.applications;
+  const d = ap.data;
+  if (!d || ap.saving || !applicationGuard()) return;
+  if (!logColorValid(d.settings.panel_color)) {
+    notify(dt("logs.badColor"), true);
+    return;
+  }
+  ap.saving = true;
+  ap.message = "";
+  ap.messageKind = "saving";
+  renderApplications();
+  const data = await applicationRequest("/settings", {
+    method: "PUT",
+    body: JSON.stringify(applicationSettingsBody(d.settings)),
+  });
+  if (!data) return;
+  ap.saving = false;
+  applyApplicationsPayload(data);
+  ap.message = dt("applications.review.saved");
+  ap.messageKind = "ok";
+  pushRecent(dt("applications.review.saved"));
+  notify(dt("applications.review.saved"));
+  renderApplications();
+  renderOverview();
+}
+
+async function publishApplicationPanel() {
+  const ap = state.applications;
+  const d = ap.data;
+  if (!d || ap.saving || !applicationGuard()) return;
+  if (!d.settings.panel_channel_id) return notify(dt("applications.panel.needChannel"), true);
+  if (!d.questions.length) return notify(dt("applications.panel.needQuestions"), true);
+  if (!d.settings.review_channel_id) return notify(dt("applications.panel.needReview"), true);
+  if (!logColorValid(d.settings.panel_color)) return notify(dt("logs.badColor"), true);
+  ap.saving = true;
+  ap.message = "";
+  ap.messageKind = "saving";
+  renderApplications();
+  const data = await applicationRequest("/panel", {
+    method: "POST",
+    body: JSON.stringify({
+      channel_id: d.settings.panel_channel_id,
+      panel_title: d.settings.panel_title,
+      panel_description: d.settings.panel_description,
+      button_label: d.settings.button_label,
+      panel_color: normalizeLogHex(d.settings.panel_color),
+    }),
+  });
+  if (!data) return;
+  ap.saving = false;
+  applyApplicationsPayload(data);
+  ap.message = dt("applications.panel.publishedMsg");
+  ap.messageKind = "ok";
+  pushRecent(dt("applications.panel.publishedMsg"));
+  notify(dt("applications.panel.publishedMsg"));
+  renderApplications();
+  renderOverview();
+}
+
+async function addApplicationQuestion() {
+  const ap = state.applications;
+  if (!ap.data || ap.saving || !applicationGuard()) return;
+  const nq = ap.newQuestion;
+  if (!String(nq.label || "").trim()) return notify(dt("applications.q.needLabel"), true);
+  ap.saving = true;
+  renderApplications();
+  const data = await applicationRequest("/questions", {
+    method: "POST",
+    body: JSON.stringify({ label: nq.label, help: nq.help, type: nq.type, required: Boolean(nq.required) }),
+  });
+  if (!data) return;
+  ap.saving = false;
+  applyApplicationsPayload(data, { keepSettings: true });
+  ap.newQuestion = { label: "", help: "", type: nq.type, required: nq.required };
+  pushRecent(dt("applications.q.saved"));
+  notify(dt("applications.q.saved"));
+  renderApplications();
+}
+
+async function saveApplicationQuestion(qId) {
+  const ap = state.applications;
+  const d = ap.data;
+  if (!d || ap.saving || !applicationGuard()) return;
+  const q = d.questions.find((x) => x.id === qId);
+  if (!q) return;
+  if (!String(q.label || "").trim()) return notify(dt("applications.q.needLabel"), true);
+  ap.saving = true;
+  renderApplications();
+  const data = await applicationRequest(`/questions/${encodeURIComponent(qId)}`, {
+    method: "PUT",
+    body: JSON.stringify({ label: q.label, help: q.help, type: q.type, required: Boolean(q.required) }),
+  });
+  if (!data) return;
+  ap.saving = false;
+  applyApplicationsPayload(data, { keepSettings: true });
+  pushRecent(dt("applications.q.saved"));
+  notify(dt("applications.q.saved"));
+  renderApplications();
+}
+
+async function deleteApplicationQuestion(qId) {
+  const ap = state.applications;
+  if (!ap.data || ap.saving || !applicationGuard()) return;
+  if (!window.confirm(dt("applications.q.confirmDelete"))) return;
+  ap.saving = true;
+  renderApplications();
+  const data = await applicationRequest(`/questions/${encodeURIComponent(qId)}`, { method: "DELETE" });
+  if (!data) return;
+  ap.saving = false;
+  applyApplicationsPayload(data, { keepSettings: true });
+  pushRecent(dt("applications.q.deleted"));
+  notify(dt("applications.q.deleted"));
+  renderApplications();
+}
+
+async function moveApplicationQuestion(qId, delta) {
+  const ap = state.applications;
+  const d = ap.data;
+  if (!d || ap.saving || !applicationGuard()) return;
+  const list = d.questions.slice();
+  const index = list.findIndex((q) => q.id === qId);
+  const target = index + delta;
+  if (index < 0 || target < 0 || target >= list.length) return;
+  const order = list.map((q) => q.id);
+  [order[index], order[target]] = [order[target], order[index]];
+  const byId = new Map(list.map((q) => [q.id, q]));
+  d.questions = order.map((id) => byId.get(id)).filter(Boolean);
+  ap.saving = true;
+  renderApplications();
+  const data = await applicationRequest("/questions/order", {
+    method: "PUT",
+    body: JSON.stringify({ order }),
+  });
+  if (!data) return;
+  ap.saving = false;
+  applyApplicationsPayload(data, { keepSettings: true });
+  notify(dt("applications.q.reordered"));
+  renderApplications();
+}
+
+const applicationsBodyEl = $("applicationsBody");
+if (applicationsBodyEl) {
+  applicationsBodyEl.addEventListener("click", (e) => {
+    const btn = e.target.closest?.("[data-ap-btn]");
+    if (!btn) return;
+    const kind = btn.dataset.apBtn;
+    const qId = btn.dataset.q || "";
+    if (kind === "publish") publishApplicationPanel();
+    else if (kind === "save-settings") saveApplicationSettings();
+    else if (kind === "add-question") addApplicationQuestion();
+    else if (kind === "save-question") saveApplicationQuestion(qId);
+    else if (kind === "delete-question") deleteApplicationQuestion(qId);
+    else if (kind === "move-up") moveApplicationQuestion(qId, -1);
+    else if (kind === "move-down") moveApplicationQuestion(qId, 1);
+    else if (kind === "retry") loadApplications();
+  });
+
+  applicationsBodyEl.addEventListener("input", (e) => {
+    const t = e.target;
+    const ap = state.applications;
+    const d = ap.data;
+    if (!t?.dataset || !d) return;
+    if (t.dataset.apNew && t.dataset.apNew !== "required" && t.dataset.apNew !== "type") {
+      ap.newQuestion[t.dataset.apNew] = String(t.value || "");
+      return;
+    }
+    if (t.dataset.apText) {
+      d.settings[t.dataset.apText] = String(t.value || "");
+      return;
+    }
+    if (t.dataset.apQField) {
+      const q = d.questions.find((x) => x.id === t.dataset.q);
+      if (!q) return;
+      const field = t.dataset.apQField;
+      if (field === "label" || field === "help") {
+        q[field] = String(t.value || "");
+        const card = t.closest(".ap-question");
+        const title = card?.querySelector(".tk-cat-title");
+        if (field === "label" && title) title.textContent = q.label || "—";
+      }
+    }
+  });
+
+  applicationsBodyEl.addEventListener("change", (e) => {
+    const t = e.target;
+    const ap = state.applications;
+    const d = ap.data;
+    if (!t?.dataset || !d) return;
+    if (t.dataset.apNew === "required") {
+      ap.newQuestion.required = Boolean(t.checked);
+      return;
+    }
+    if (t.dataset.apNew === "type") {
+      ap.newQuestion.type = t.value === "long" ? "long" : "short";
+      return;
+    }
+    if (t.dataset.apSelect) {
+      d.settings[t.dataset.apSelect] = String(t.value || "");
+      return;
+    }
+    if (t.dataset.apColor) {
+      d.settings.panel_color = String(t.value || "#5865f2").toLowerCase();
+      return;
+    }
+    if (t.dataset.apRole) {
+      const field = t.dataset.apRole;
+      const rid = String(t.dataset.role || "");
+      if (!Array.isArray(d.settings[field])) return;
+      const set = new Set(d.settings[field].map(String));
+      if (t.checked) set.add(rid);
+      else set.delete(rid);
+      d.settings[field] = [...set];
+      return;
+    }
+    if (t.dataset.apQField) {
+      const q = d.questions.find((x) => x.id === t.dataset.q);
+      if (!q) return;
+      const field = t.dataset.apQField;
+      if (field === "type") {
+        q.type = t.value === "long" ? "long" : "short";
+      } else if (field === "required") {
+        q.required = Boolean(t.checked);
+      }
+    }
+  });
+}
+
 /* ---------- Status ---------- */
 
 function renderStatus(status) {
@@ -6212,6 +7174,7 @@ $("refreshBtn").addEventListener("click", async () => {
   await Promise.all([loadCommands(), loadGuilds(), loadStatus(), loadMembers()]);
   await loadLeveling();
   await loadWelcome();
+  await loadApplications();
   notify("Dashboard refreshed.");
 });
 

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#070a12" />
   <title>DevBot — Discord Control Panel</title>
-  <link rel="stylesheet" href="/static/styles.css?v=28" />
+  <link rel="stylesheet" href="/static/styles.css?v=29" />
 </head>
 <body>
   <!-- Guest landing page: the first thing a visitor sees. -->
@@ -229,6 +229,10 @@
           <span class="nav-ico">★</span> <span data-i18n="nav.leveling">Leveling</span>
           <span class="nav-count" id="countLeveling">0</span>
         </button>
+        <button class="nav-btn" data-tab="applications">
+          <span class="nav-ico">📋</span> <span data-i18n="nav.applications">Applications</span>
+          <span class="nav-count" id="countApplications">0</span>
+        </button>
       </nav>
 
       <div class="sidebar-footer">
@@ -350,6 +354,12 @@
                 <span class="quick-status" id="ovQuickLeveling">—</span>
                 <span class="arrow">→</span>
               </button>
+              <button class="quick-item" data-open-tab="applications">
+                <span class="quick-ico">📋</span>
+                <span><b data-i18n="quick.applications">Staff Applications</b><small data-i18n="quick.applicationsSub">Application form, panel, review channel and role rewards.</small></span>
+                <span class="quick-status" id="ovQuickApplications">—</span>
+                <span class="arrow">→</span>
+              </button>
             </div>
           </div>
 
@@ -389,6 +399,10 @@
               <button class="glance-item" data-open-tab="leveling">
                 <span data-i18n="glance.leveling">Leveling</span>
                 <b id="ovGlanceLeveling">—</b>
+              </button>
+              <button class="glance-item" data-open-tab="applications">
+                <span data-i18n="glance.applications">Applications</span>
+                <b id="ovGlanceApplications">—</b>
               </button>
             </div>
           </div>
@@ -563,6 +577,23 @@
         </div>
       </section>
 
+      <section id="tab-applications" class="tab">
+        <div class="logs-hero">
+          <div class="logs-hero-copy">
+            <span class="logs-kicker" data-i18n="applications.kicker">Staff team</span>
+            <p class="panel-desc" data-i18n="applications.intro">Build the application form, publish a panel, review requests in a channel and give roles on accept or reject. Free for every server.</p>
+          </div>
+          <div class="logs-summary">
+            <span class="badge brand" id="applicationsBadge">—</span>
+            <span class="badge" id="applicationsPendingBadge">—</span>
+            <span class="badge" id="applicationsReadOnly"></span>
+          </div>
+        </div>
+        <div id="applicationsBody" class="leveling-stack">
+          <div class="empty-state small" data-i18n="applications.loading">Loading application settings…</div>
+        </div>
+      </section>
+
       <section id="tab-mod-cmds" class="tab">
         <div class="toolbar">
           <div class="search-box">
@@ -662,6 +693,6 @@
 
   <div id="toast" class="toast hidden" role="status"></div>
 
-  <script src="/static/app.js?v=28"></script>
+  <script src="/static/app.js?v=29"></script>
 </body>
 </html>

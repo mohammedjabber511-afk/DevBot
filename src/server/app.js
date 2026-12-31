@@ -52,6 +52,24 @@ import {
   panelSummary,
 } from "../lib/ticketPanel.js";
 import { workingHoursState } from "../lib/workingHours.js";
+import {
+  APPLICATION_DM_VARIABLES,
+  APPLICATION_LIMITS,
+  APPLICATION_QUESTION_TYPES,
+  DEFAULT_ACCEPT_MESSAGE,
+  DEFAULT_BUTTON_LABEL,
+  DEFAULT_PANEL_COLOR,
+  DEFAULT_PANEL_DESCRIPTION,
+  DEFAULT_PANEL_TITLE,
+  DEFAULT_REJECT_MESSAGE,
+  applyQuestionOrder,
+  loadApplicationConfig,
+  mutateApplicationConfig,
+  normalizeQuestion,
+  validateApplicationSettingsInput,
+  validateQuestionInput,
+} from "../lib/applicationConfig.js";
+import { buildPanelPayload as buildApplicationPanelPayload, panelSummary as applicationPanelSummary } from "../lib/applicationPanel.js";
 import { DEFAULT_COMMANDS, CONFIG_KEYS } from "../lib/commandCatalog.js";
 import { readBotStatus } from "../lib/status.js";
 import { logger } from "../lib/logger.js";
@@ -625,6 +643,186 @@ export function createApp() {
     res.setHeader("Content-Length", String(buffer.length));
     return res.send(buffer);
   });
+
+  function applicationResponse(guildId) {
+    const cfg = loadApplicationConfig(guildId);
+    return {
+      guildId,
+      ...cfg,
+      panelSummary: applicationPanelSummary(cfg.settings, guildId),
+      limits: APPLICATION_LIMITS,
+      variables: APPLICATION_DM_VARIABLES,
+      questionTypes: APPLICATION_QUESTION_TYPES,
+      defaults: {
+        panel_title: DEFAULT_PANEL_TITLE,
+        panel_description: DEFAULT_PANEL_DESCRIPTION,
+        button_label: DEFAULT_BUTTON_LABEL,
+        panel_color: DEFAULT_PANEL_COLOR,
+        accept_message: DEFAULT_ACCEPT_MESSAGE,
+        reject_message: DEFAULT_REJECT_MESSAGE,
+      },
+    };
+  }
+
+  app.get("/api/guilds/:guildId/applications", requireRead, (req, res) => {
+    const guildId = String(req.params.guildId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    return res.json(applicationResponse(guildId));
+  });
+
+  app.put("/api/guilds/:guildId/applications/settings", requireWrite, (req, res) => {
+    const guildId = String(req.params.guildId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    const { value, error } = validateApplicationSettingsInput(req.body);
+    if (error) return res.status(400).json({ detail: error });
+    try {
+      mutateApplicationConfig(guildId, (cfg) => {
+        Object.assign(cfg.settings, value);
+      });
+      return res.json(applicationResponse(guildId));
+    } catch (err) {
+      logger.error("Saving application settings failed:", err);
+      return res.status(500).json({ detail: err.message || "Could not save application settings." });
+    }
+  });
+
+  app.post("/api/guilds/:guildId/applications/questions", requireWrite, (req, res) => {
+    const guildId = String(req.params.guildId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    const { value, error } = validateQuestionInput(req.body, { partial: false });
+    if (error) return res.status(400).json({ detail: error });
+    try {
+      const question = normalizeQuestion(value, { keepId: false });
+      mutateApplicationConfig(guildId, (cfg) => {
+        cfg.questions.push(question);
+      });
+      return res.status(201).json({ question, ...applicationResponse(guildId) });
+    } catch (err) {
+      logger.error("Saving application question failed:", err);
+      return res.status(500).json({ detail: err.message || "Could not save the question." });
+    }
+  });
+
+  app.put("/api/guilds/:guildId/applications/questions/order", requireWrite, (req, res) => {
+    const guildId = String(req.params.guildId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    const order = req.body && Array.isArray(req.body.order) ? req.body.order.map((id) => String(id ?? "")) : null;
+    if (!order) return res.status(400).json({ detail: "Order must be a list of question IDs." });
+    const current = loadApplicationConfig(guildId);
+    const known = new Set(current.questions.map((q) => q.id));
+    if (order.length !== known.size || new Set(order).size !== known.size || order.some((id) => !known.has(id))) {
+      return res.status(400).json({ detail: "Order must list every question exactly once." });
+    }
+    try {
+      mutateApplicationConfig(guildId, (cfg) => {
+        cfg.questions = applyQuestionOrder(cfg.questions, order);
+      });
+      return res.json(applicationResponse(guildId));
+    } catch (err) {
+      logger.error("Saving application question order failed:", err);
+      return res.status(500).json({ detail: err.message || "Could not save the question order." });
+    }
+  });
+
+  app.put("/api/guilds/:guildId/applications/questions/:questionId", requireWrite, (req, res) => {
+    const guildId = String(req.params.guildId);
+    const questionId = String(req.params.questionId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    const { value, error } = validateQuestionInput(req.body, { partial: true });
+    if (error) return res.status(400).json({ detail: error });
+    const current = loadApplicationConfig(guildId);
+    if (!current.questions.some((q) => q.id === questionId)) {
+      return res.status(404).json({ detail: "Question not found." });
+    }
+    try {
+      mutateApplicationConfig(guildId, (cfg) => {
+        const idx = cfg.questions.findIndex((q) => q.id === questionId);
+        cfg.questions[idx] = normalizeQuestion({ ...cfg.questions[idx], ...value });
+      });
+      return res.json(applicationResponse(guildId));
+    } catch (err) {
+      logger.error("Saving application question failed:", err);
+      return res.status(500).json({ detail: err.message || "Could not save the question." });
+    }
+  });
+
+  app.delete("/api/guilds/:guildId/applications/questions/:questionId", requireWrite, (req, res) => {
+    const guildId = String(req.params.guildId);
+    const questionId = String(req.params.questionId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    const current = loadApplicationConfig(guildId);
+    if (!current.questions.some((q) => q.id === questionId)) {
+      return res.status(404).json({ detail: "Question not found." });
+    }
+    try {
+      mutateApplicationConfig(guildId, (cfg) => {
+        cfg.questions = cfg.questions.filter((q) => q.id !== questionId);
+      });
+      return res.json(applicationResponse(guildId));
+    } catch (err) {
+      logger.error("Deleting application question failed:", err);
+      return res.status(500).json({ detail: err.message || "Could not delete the question." });
+    }
+  });
+
+  app.post(
+    "/api/guilds/:guildId/applications/panel",
+    requireWrite,
+    handleDiscord(async (req, res) => {
+      const guildId = String(req.params.guildId);
+      if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+      const body = req.body && typeof req.body === "object" ? req.body : {};
+      const channelId = String(body.channel_id ?? "").trim();
+      if (!/^\d{1,25}$/.test(channelId)) {
+        return res.status(400).json({ detail: "Select a channel for the application panel." });
+      }
+      const patch = {};
+      for (const key of ["panel_title", "panel_description", "button_label", "panel_color"]) {
+        if (Object.prototype.hasOwnProperty.call(body, key)) patch[key] = body[key];
+      }
+      let value = null;
+      if (Object.keys(patch).length) {
+        const checked = validateApplicationSettingsInput(patch);
+        if (checked.error) return res.status(400).json({ detail: checked.error });
+        value = checked.value;
+      }
+
+      const cfg = loadApplicationConfig(guildId);
+      if (value) Object.assign(cfg.settings, value);
+      if (!cfg.questions.length) {
+        return res.status(400).json({ detail: "Add at least one question before publishing the panel." });
+      }
+      if (!cfg.settings.review_channel_id) {
+        return res.status(400).json({ detail: "Choose a review channel before publishing the panel." });
+      }
+
+      const { payload } = buildApplicationPanelPayload(cfg.settings, guildId);
+      const previous = { channel_id: cfg.settings.panel_channel_id, message_id: cfg.settings.panel_message_id };
+      const posted = await discordPost(`/channels/${channelId}/messages`, payload);
+      const messageId = String(posted?.id ?? "");
+      if (!/^\d{1,25}$/.test(messageId)) {
+        return res.status(502).json({ detail: "Discord did not return the panel message. Check that the bot can send messages in that channel." });
+      }
+
+      mutateApplicationConfig(guildId, (next) => {
+        if (value) Object.assign(next.settings, value);
+        next.settings.panel_channel_id = channelId;
+        next.settings.panel_message_id = messageId;
+      });
+
+      // Remove the previous panel message so the server does not show two panels.
+      if (previous.message_id && previous.channel_id && previous.message_id !== messageId) {
+        try {
+          await discordDelete(`/channels/${previous.channel_id}/messages/${previous.message_id}`);
+        } catch (err) {
+          logger.warn("Could not delete the old application panel message:", err.message);
+        }
+      }
+
+      logger.info(`Application panel published in guild ${guildId} (channel ${channelId}).`);
+      return res.json(applicationResponse(guildId));
+    }),
+  );
 
   // Preview uses the same renderer as the bot. Unsaved form values are allowed.
   app.post("/api/guilds/:guildId/welcome/preview", requireRead, async (req, res) => {
