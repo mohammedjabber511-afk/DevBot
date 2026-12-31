@@ -38,6 +38,16 @@ const state = {
     settings: null,
     board: { status: "idle", error: "", users: [], total: 0 },
   },
+  welcome: {
+    status: "idle",
+    error: "",
+    saving: false,
+    message: "",
+    messageKind: "",
+    guildId: "",
+    settings: null,
+    preview: { status: "idle", url: "", error: "", key: "" },
+  },
   members: null,
   membersGuildId: "",
   dashLang: localStorage.getItem("devbot_dash_lang") || "en",
@@ -58,6 +68,7 @@ const TAB_META = {
   "mod-cmds": { titleKey: "tab.modCmds.title", subKey: "tab.modCmds.sub" },
   logs: { titleKey: "tab.logs.title", subKey: "tab.logs.sub" },
   tickets: { titleKey: "tab.tickets.title", subKey: "tab.tickets.sub" },
+  welcome: { titleKey: "tab.welcome.title", subKey: "tab.welcome.sub" },
   leveling: { titleKey: "tab.leveling.title", subKey: "tab.leveling.sub" },
 };
 
@@ -169,6 +180,10 @@ function renderOverview() {
   const lvState = lvReady ? (state.leveling.settings.enabled ? dt("glance.on") : dt("glance.off")) : dash;
   setText("ovQuickLeveling", lvState);
   setText("ovGlanceLeveling", lvState);
+  const wlReady = hasServer && state.welcome.status === "ready" && state.welcome.settings;
+  const wlState = wlReady ? (state.welcome.settings.enabled ? dt("glance.on") : dt("glance.off")) : dash;
+  setText("ovQuickWelcome", wlState);
+  setText("ovGlanceWelcome", wlState);
   const memberCount =
     hasServer && state.membersGuildId === String(state.guildId) && Number.isFinite(state.members)
       ? state.members
@@ -253,6 +268,10 @@ function setTab(tab, { updateUrl = true } = {}) {
   if (updateUrl) syncTabUrl();
   decorateLoginLinks();
   closeSidebar();
+  if (next === "welcome") {
+    renderWelcome();
+    scheduleWelcomePreview();
+  }
 }
 
 document.querySelectorAll(".nav-btn").forEach((btn) => {
@@ -497,6 +516,7 @@ async function fetchGuildDirectory() {
   renderSettings();
   renderOverview();
   renderLeveling();
+  renderWelcome();
 }
 
 async function loadGuildRolesAndChannels() {
@@ -514,6 +534,8 @@ async function loadGuildRolesAndChannels() {
     renderOverview();
     resetLevelingState();
     renderLeveling();
+    resetWelcomeState();
+    renderWelcome();
     return;
   }
   await fetchGuildDirectory();
@@ -523,6 +545,7 @@ async function loadGuildRolesAndChannels() {
   await loadLogs();
   await loadTickets();
   await loadLeveling();
+  await loadWelcome();
 }
 
 // Real member count of the server picked in the sidebar. No saved or made-up number.
@@ -967,6 +990,62 @@ const DASH_T = {
     "glance.commands": "Commands",
     "glance.on": "On",
     "glance.off": "Off",
+    "nav.welcome": "Welcome",
+    "tab.welcome.title": "Welcome",
+    "tab.welcome.sub": "Welcome new members with a message, an image, or both.",
+    "quick.welcome": "Welcome",
+    "quick.welcomeSub": "Welcome channel, text, image and member mention.",
+    "glance.welcome": "Welcome",
+    "welcome.kicker": "New members",
+    "welcome.intro": "Welcome every new member with a text message, a welcome image, or both. Free for every server.",
+    "welcome.loading": "Loading welcome settings…",
+    "welcome.on": "On",
+    "welcome.off": "Off",
+    "welcome.modeBoth": "Text + image",
+    "welcome.modeText": "Text only",
+    "welcome.modeImage": "Image only",
+    "welcome.readOnly": "Login to change settings",
+    "welcome.needServer": "Select a server to manage welcome messages.",
+    "welcome.loadError": "Could not load welcome settings: {msg}",
+    "welcome.retry": "Try again",
+    "welcome.enabled": "Welcome system",
+    "welcome.enabledDesc": "Send a welcome when a member joins this server.",
+    "welcome.channel": "Welcome channel",
+    "welcome.chooseChannel": "Choose a channel…",
+    "welcome.missingChannel": "Removed channel ({id})",
+    "welcome.noChannels": "No text channels in this server yet.",
+    "welcome.statusSection": "Welcome system",
+    "welcome.textSection": "Text message",
+    "welcome.messageEnabled": "Send a text message",
+    "welcome.messageEnabledDesc": "Post a welcome message in the welcome channel.",
+    "welcome.messageLabel": "Message",
+    "welcome.messageHint": "Variables: {user} name, {username} handle, {mention} member mention, {server}, {count} members, {id}.",
+    "welcome.mention": "Mention the new member",
+    "welcome.mentionDesc": "Turn this on to ping the member. When it is off, {mention} shows a plain @name and does not notify.",
+    "welcome.mentionOffNote": "Turn on the text message to use the mention option.",
+    "welcome.imageSection": "Welcome image",
+    "welcome.imageEnabled": "Send a welcome image",
+    "welcome.imageEnabledDesc": "Create a card with the member's avatar.",
+    "welcome.showUsername": "Show the username on the image",
+    "welcome.showUsernameDesc": "When it is off, the image shows the server name instead of the member's name.",
+    "welcome.imageTitle": "Image title",
+    "welcome.imageTitleHint": "Small heading at the top of the card.",
+    "welcome.imageColor": "Accent color",
+    "welcome.imageFallback": "If the avatar or name is missing, a default avatar is used.",
+    "welcome.save": "Save welcome settings",
+    "welcome.saving": "Saving…",
+    "welcome.saved": "Welcome settings saved.",
+    "welcome.saveError": "Could not save: {msg}",
+    "welcome.previewTitle": "Preview",
+    "welcome.previewDesc": "Sample member with the current form values. Nothing is saved until you press Save.",
+    "welcome.previewTextLabel": "Text message",
+    "welcome.previewImageLabel": "Welcome image",
+    "welcome.previewTextOff": "Text message is off. Only the image will be sent.",
+    "welcome.previewImageOff": "Welcome image is off. Only the text message will be sent.",
+    "welcome.previewLoading": "Creating preview…",
+    "welcome.previewError": "Could not create the preview: {msg}",
+    "welcome.previewRefresh": "Refresh preview",
+    "welcome.previewEmpty": "Enable a text message or a welcome image before saving.",
     "nav.leveling": "Leveling",
     "tab.leveling.title": "Leveling",
     "tab.leveling.sub": "XP, levels, level-up messages and reward roles.",
@@ -1454,6 +1533,62 @@ const DASH_T = {
     "glance.commands": "الأوامر",
     "glance.on": "مفعّل",
     "glance.off": "موقوف",
+    "nav.welcome": "الترحيب",
+    "tab.welcome.title": "الترحيب",
+    "tab.welcome.sub": "رحّب بالأعضاء الجدد برسالة أو صورة أو الاثنين.",
+    "quick.welcome": "الترحيب",
+    "quick.welcomeSub": "روم الترحيب، الرسالة، الصورة ومنشن العضو.",
+    "glance.welcome": "الترحيب",
+    "welcome.kicker": "الأعضاء الجدد",
+    "welcome.intro": "رحّب بكل عضو جديد برسالة نصية أو صورة ترحيب أو الاثنين. مجاني لكل سيرفر.",
+    "welcome.loading": "جاري تحميل إعدادات الترحيب…",
+    "welcome.on": "مفعّل",
+    "welcome.off": "موقوف",
+    "welcome.modeBoth": "رسالة + صورة",
+    "welcome.modeText": "رسالة فقط",
+    "welcome.modeImage": "صورة فقط",
+    "welcome.readOnly": "سجّل الدخول لتعديل الإعدادات",
+    "welcome.needServer": "اختر سيرفر لإدارة رسائل الترحيب.",
+    "welcome.loadError": "تعذر تحميل إعدادات الترحيب: {msg}",
+    "welcome.retry": "حاول مرة أخرى",
+    "welcome.enabled": "نظام الترحيب",
+    "welcome.enabledDesc": "يرسل ترحيبًا عند دخول عضو جديد لهذا السيرفر.",
+    "welcome.channel": "روم الترحيب",
+    "welcome.chooseChannel": "اختر روم…",
+    "welcome.missingChannel": "روم محذوف ({id})",
+    "welcome.noChannels": "لا توجد قنوات نصية في هذا السيرفر بعد.",
+    "welcome.statusSection": "نظام الترحيب",
+    "welcome.textSection": "الرسالة النصية",
+    "welcome.messageEnabled": "إرسال رسالة نصية",
+    "welcome.messageEnabledDesc": "ينشر رسالة ترحيب في روم الترحيب.",
+    "welcome.messageLabel": "الرسالة",
+    "welcome.messageHint": "المتغيرات: {user} الاسم، {username} اسم الحساب، {mention} منشن العضو، {server} السيرفر، {count} عدد الأعضاء، {id} الآيدي.",
+    "welcome.mention": "منشن العضو الجديد",
+    "welcome.mentionDesc": "فعّله لينبّه العضو. لو مقفول، {mention} يظهر @الاسم بدون تنبيه.",
+    "welcome.mentionOffNote": "فعّل الرسالة النصية لاستخدام خيار المنشن.",
+    "welcome.imageSection": "صورة الترحيب",
+    "welcome.imageEnabled": "إرسال صورة ترحيب",
+    "welcome.imageEnabledDesc": "تنشئ كارت فيه صورة حساب العضو.",
+    "welcome.showUsername": "إظهار اسم الحساب على الصورة",
+    "welcome.showUsernameDesc": "لو مقفول، الصورة تعرض اسم السيرفر بدل اسم العضو.",
+    "welcome.imageTitle": "عنوان الصورة",
+    "welcome.imageTitleHint": "عنوان صغير في أعلى الكارت.",
+    "welcome.imageColor": "لون التمييز",
+    "welcome.imageFallback": "لو صورة الحساب أو الاسم مش متاحين، البوت يستخدم صورة افتراضية.",
+    "welcome.save": "حفظ إعدادات الترحيب",
+    "welcome.saving": "جاري الحفظ…",
+    "welcome.saved": "تم حفظ إعدادات الترحيب.",
+    "welcome.saveError": "تعذر الحفظ: {msg}",
+    "welcome.previewTitle": "معاينة",
+    "welcome.previewDesc": "عضو تجريبي بقيم النموذج الحالية. مش هتتحفظ غير لما تضغط حفظ.",
+    "welcome.previewTextLabel": "الرسالة النصية",
+    "welcome.previewImageLabel": "صورة الترحيب",
+    "welcome.previewTextOff": "الرسالة النصية مقفولة. هتتبعت الصورة فقط.",
+    "welcome.previewImageOff": "صورة الترحيب مقفولة. هتتبعت الرسالة فقط.",
+    "welcome.previewLoading": "جاري إنشاء المعاينة…",
+    "welcome.previewError": "تعذر إنشاء المعاينة: {msg}",
+    "welcome.previewRefresh": "تحديث المعاينة",
+    "welcome.previewEmpty": "فعّل الرسالة النصية أو صورة الترحيب قبل الحفظ.",
     "nav.leveling": "المستويات",
     "tab.leveling.title": "المستويات",
     "tab.leveling.sub": "XP والمستويات ورسالة الترقية ورتب المكافآت.",
@@ -1941,6 +2076,62 @@ const DASH_T = {
     "glance.commands": "Befehle",
     "glance.on": "An",
     "glance.off": "Aus",
+    "nav.welcome": "Willkommen",
+    "tab.welcome.title": "Willkommen",
+    "tab.welcome.sub": "Begrüße neue Mitglieder mit Nachricht, Bild oder beidem.",
+    "quick.welcome": "Willkommen",
+    "quick.welcomeSub": "Willkommenskanal, Text, Bild und Erwähnung.",
+    "glance.welcome": "Willkommen",
+    "welcome.kicker": "Neue Mitglieder",
+    "welcome.intro": "Begrüße jedes neue Mitglied mit Text, Willkommensbild oder beidem. Kostenlos für jeden Server.",
+    "welcome.loading": "Willkommens-Einstellungen werden geladen…",
+    "welcome.on": "An",
+    "welcome.off": "Aus",
+    "welcome.modeBoth": "Text + Bild",
+    "welcome.modeText": "Nur Text",
+    "welcome.modeImage": "Nur Bild",
+    "welcome.readOnly": "Zum Ändern anmelden",
+    "welcome.needServer": "Wähle einen Server aus, um Willkommensnachrichten zu verwalten.",
+    "welcome.loadError": "Willkommens-Einstellungen konnten nicht geladen werden: {msg}",
+    "welcome.retry": "Erneut versuchen",
+    "welcome.enabled": "Willkommenssystem",
+    "welcome.enabledDesc": "Sendet eine Begrüßung, wenn ein Mitglied dem Server beitritt.",
+    "welcome.channel": "Willkommenskanal",
+    "welcome.chooseChannel": "Kanal wählen…",
+    "welcome.missingChannel": "Gelöschter Kanal ({id})",
+    "welcome.noChannels": "Noch keine Textkanäle auf diesem Server.",
+    "welcome.statusSection": "Willkommenssystem",
+    "welcome.textSection": "Textnachricht",
+    "welcome.messageEnabled": "Textnachricht senden",
+    "welcome.messageEnabledDesc": "Postet eine Begrüßung im Willkommenskanal.",
+    "welcome.messageLabel": "Nachricht",
+    "welcome.messageHint": "Variablen: {user} Name, {username} Benutzername, {mention} Erwähnung, {server}, {count} Mitglieder, {id}.",
+    "welcome.mention": "Neues Mitglied erwähnen",
+    "welcome.mentionDesc": "Einschalten, um das Mitglied zu pingen. Aus = {mention} zeigt nur @Name ohne Benachrichtigung.",
+    "welcome.mentionOffNote": "Schalte die Textnachricht ein, um die Erwähnung zu nutzen.",
+    "welcome.imageSection": "Willkommensbild",
+    "welcome.imageEnabled": "Willkommensbild senden",
+    "welcome.imageEnabledDesc": "Erstellt eine Karte mit dem Avatar des Mitglieds.",
+    "welcome.showUsername": "Benutzernamen auf dem Bild zeigen",
+    "welcome.showUsernameDesc": "Aus = das Bild zeigt den Servernamen statt des Mitgliedsnamens.",
+    "welcome.imageTitle": "Bildtitel",
+    "welcome.imageTitleHint": "Kleine Überschrift oben auf der Karte.",
+    "welcome.imageColor": "Akzentfarbe",
+    "welcome.imageFallback": "Fehlt Avatar oder Name, wird ein Standard-Avatar benutzt.",
+    "welcome.save": "Willkommens-Einstellungen speichern",
+    "welcome.saving": "Speichern…",
+    "welcome.saved": "Willkommens-Einstellungen gespeichert.",
+    "welcome.saveError": "Speichern fehlgeschlagen: {msg}",
+    "welcome.previewTitle": "Vorschau",
+    "welcome.previewDesc": "Beispielmitglied mit den aktuellen Werten. Wird erst mit Speichern gesichert.",
+    "welcome.previewTextLabel": "Textnachricht",
+    "welcome.previewImageLabel": "Willkommensbild",
+    "welcome.previewTextOff": "Textnachricht ist aus. Nur das Bild wird gesendet.",
+    "welcome.previewImageOff": "Willkommensbild ist aus. Nur die Textnachricht wird gesendet.",
+    "welcome.previewLoading": "Vorschau wird erstellt…",
+    "welcome.previewError": "Vorschau fehlgeschlagen: {msg}",
+    "welcome.previewRefresh": "Vorschau aktualisieren",
+    "welcome.previewEmpty": "Schalte Text oder Bild ein, bevor du speicherst.",
     "nav.leveling": "Leveling",
     "tab.leveling.title": "Leveling",
     "tab.leveling.sub": "XP, Level, Level-up-Nachrichten und Belohnungsrollen.",
@@ -2252,6 +2443,7 @@ function applyDashboardLanguage(lang, { persist = false } = {}) {
   renderLogs();
   renderTickets();
   renderLeveling();
+  renderWelcome();
   renderOverview();
   renderMyGuilds();
   if (state.lastStatus) renderStatus(state.lastStatus);
@@ -5265,6 +5457,513 @@ if (levelingBodyEl) {
   });
 }
 
+/* ---------- Welcome ---------- */
+
+const WELCOME_TEXT_TYPES = [0, 5];
+const WELCOME_PREVIEW_SAMPLE = { displayName: "New Member", username: "newmember", id: "123456789012345678" };
+let welcomePreviewTimer = null;
+
+function emptyWelcomeState() {
+  return {
+    status: "idle",
+    error: "",
+    saving: false,
+    message: "",
+    messageKind: "",
+    guildId: "",
+    settings: null,
+    preview: { status: "idle", url: "", error: "", key: "" },
+  };
+}
+
+function resetWelcomeState() {
+  const p = state.welcome?.preview;
+  if (p?.url) {
+    try {
+      URL.revokeObjectURL(p.url);
+    } catch {
+      // ignore
+    }
+  }
+  state.welcome = emptyWelcomeState();
+}
+
+function applyWelcomePayload(data, guildId = "") {
+  const src = data && typeof data === "object" ? data : {};
+  const color = String(src.image_color || "");
+  state.welcome.guildId = String(guildId || state.guildId || "");
+  state.welcome.settings = {
+    enabled: Boolean(src.enabled),
+    channel_id: String(src.channel_id || ""),
+    message_enabled: src.message_enabled === undefined ? true : Boolean(src.message_enabled),
+    message: String(src.message || ""),
+    mention_member: Boolean(src.mention_member),
+    image_enabled: src.image_enabled === undefined ? true : Boolean(src.image_enabled),
+    image_show_username: src.image_show_username === undefined ? true : Boolean(src.image_show_username),
+    image_title: String(src.image_title || "Welcome"),
+    image_color: /^#[0-9a-fA-F]{6}$/.test(color) ? color.toLowerCase() : "#5865f2",
+  };
+  state.welcome.status = "ready";
+  state.welcome.error = "";
+}
+
+function invalidateWelcomePreview() {
+  const p = state.welcome.preview;
+  if (!p) return;
+  if (p.url) {
+    try {
+      URL.revokeObjectURL(p.url);
+    } catch {
+      // ignore
+    }
+  }
+  p.url = "";
+  p.error = "";
+  p.key = "";
+  p.status = state.welcome.settings ? "idle" : "idle";
+}
+
+async function loadWelcome() {
+  const guildId = state.guildId ? String(state.guildId) : "";
+  if (!guildId) {
+    resetWelcomeState();
+    renderWelcome();
+    return;
+  }
+  if (state.welcome.status !== "ready" || state.welcome.guildId !== guildId) {
+    resetWelcomeState();
+    state.welcome.status = "loading";
+    renderWelcome();
+  }
+  try {
+    const data = await apiFetch(`/api/guilds/${encodeURIComponent(guildId)}/welcome`);
+    if (String(state.guildId) !== guildId) return;
+    invalidateWelcomePreview();
+    applyWelcomePayload(data, guildId);
+  } catch (err) {
+    if (String(state.guildId) !== guildId) return;
+    state.welcome.status = "error";
+    state.welcome.error = err.message || "Load failed";
+    state.welcome.settings = null;
+  }
+  renderWelcome();
+  renderOverview();
+  scheduleWelcomePreview();
+}
+
+function welcomeTextChannels() {
+  return (state.channels || []).filter((c) => WELCOME_TEXT_TYPES.includes(Number(c.type)));
+}
+
+function welcomeChannelOptions(selected) {
+  const id = String(selected || "");
+  const channels = welcomeTextChannels();
+  let html = `<option value="">${escapeHtml(dt("welcome.chooseChannel"))}</option>`;
+  html += channels
+    .map((c) => `<option value="${escapeHtml(String(c.id))}"${String(c.id) === id ? " selected" : ""}>${escapeHtml(lvChannelLabel(c))}</option>`)
+    .join("");
+  if (id && !channels.some((c) => String(c.id) === id)) {
+    html += `<option value="${escapeHtml(id)}" selected>${escapeHtml(dt("welcome.missingChannel", { id }))}</option>`;
+  }
+  return html;
+}
+
+function welcomeChannelStatusHtml() {
+  if (state.channelStatus === "loading") {
+    return `<p class="hint">${escapeHtml(dt("welcome.loading"))}</p>`;
+  }
+  if (state.channelStatus === "error") {
+    return `<p class="hint">${escapeHtml(state.channelsError || "Server fetch failed.")}</p>`;
+  }
+  if (!welcomeTextChannels().length) {
+    return `<p class="hint">${escapeHtml(dt("welcome.noChannels"))}</p>`;
+  }
+  return "";
+}
+
+function welcomeSample() {
+  const guild = (state.guilds || []).find((g) => String(g.id) === String(state.guildId)) || {};
+  const count =
+    state.membersGuildId === String(state.guildId) && Number.isFinite(state.members)
+      ? state.members
+      : Number(guild.memberCount) || 0;
+  return {
+    username: WELCOME_PREVIEW_SAMPLE.displayName,
+    handle: WELCOME_PREVIEW_SAMPLE.username,
+    id: WELCOME_PREVIEW_SAMPLE.id,
+    server: guild.name || "Your Server",
+    count,
+  };
+}
+
+function welcomePreviewText(s) {
+  const sample = welcomeSample();
+  const mentionOn = Boolean(s.message_enabled && s.mention_member);
+  const map = {
+    "{user}": sample.username,
+    "{username}": sample.handle,
+    "{mention}": `@${mentionOn ? sample.username : sample.handle}`,
+    "{server}": sample.server,
+    "{count}": String(sample.count),
+    "{id}": sample.id,
+  };
+  let text = String(s.message || "");
+  for (const [key, value] of Object.entries(map)) text = text.replaceAll(key, value);
+  return text;
+}
+
+function scheduleWelcomePreview({ immediate = false } = {}) {
+  clearTimeout(welcomePreviewTimer);
+  const s = state.welcome.settings;
+  if (!s || state.welcome.status !== "ready" || !state.guildId) return;
+  if (state.tab !== "welcome") return;
+  if (!s.image_enabled) {
+    invalidateWelcomePreview();
+    state.welcome.preview.status = "off";
+    renderWelcomePreview();
+    return;
+  }
+  welcomePreviewTimer = setTimeout(refreshWelcomePreview, immediate ? 0 : 350);
+}
+
+async function refreshWelcomePreview() {
+  const s = state.welcome.settings;
+  const guildId = state.guildId ? String(state.guildId) : "";
+  if (!s || !guildId || state.welcome.status !== "ready") return;
+  if (!s.image_enabled) {
+    state.welcome.preview.status = "off";
+    renderWelcomePreview();
+    return;
+  }
+  const sample = welcomeSample();
+  const key = JSON.stringify({
+    g: guildId,
+    title: s.image_title,
+    color: s.image_color,
+    show: s.image_show_username,
+    server: sample.server,
+    count: sample.count,
+  });
+  const p = state.welcome.preview;
+  if (p.status === "ready" && p.key === key && p.url) return;
+  p.status = "loading";
+  p.error = "";
+  p.key = key;
+  renderWelcomePreview();
+  try {
+    const res = await fetch(`/api/guilds/${encodeURIComponent(guildId)}/welcome/preview`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        settings: { image_title: s.image_title, image_color: s.image_color, image_show_username: s.image_show_username },
+        sample: { username: sample.username, server_name: sample.server, member_count: sample.count },
+      }),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.detail || `Request failed (${res.status})`);
+    }
+    const blob = await res.blob();
+    if (String(state.guildId) !== guildId || p.key !== key) return;
+    if (p.url) {
+      try {
+        URL.revokeObjectURL(p.url);
+      } catch {
+        // ignore
+      }
+    }
+    p.url = URL.createObjectURL(blob);
+    p.status = "ready";
+  } catch (err) {
+    if (p.key !== key) return;
+    p.status = "error";
+    p.error = err.message || "Preview failed";
+  }
+  renderWelcomePreview();
+}
+
+function renderWelcomePreview() {
+  const s = state.welcome.settings;
+  if (!s) return;
+  const textEl = $("wlPreviewText");
+  if (textEl) {
+    textEl.textContent = s.message_enabled ? welcomePreviewText(s) : dt("welcome.previewTextOff");
+  }
+  const box = $("wlPreviewImgBox");
+  if (!box) return;
+  const p = state.welcome.preview;
+  if (!s.image_enabled) {
+    box.innerHTML = `<div class="empty-state small">${escapeHtml(dt("welcome.previewImageOff"))}</div>`;
+  } else if (p.status === "loading" || p.status === "idle") {
+    box.innerHTML = `<div class="empty-state small">${escapeHtml(dt("welcome.previewLoading"))}</div>`;
+  } else if (p.status === "error") {
+    box.innerHTML = `<div class="empty-state small">${escapeHtml(dt("welcome.previewError", { msg: p.error || "?" }))}</div>`;
+  } else if (p.status === "ready" && p.url) {
+    box.innerHTML = `<img src="${escapeHtml(p.url)}" alt="${escapeHtml(dt("welcome.previewImageLabel"))}" />`;
+  } else {
+    box.innerHTML = `<div class="empty-state small">${escapeHtml(dt("welcome.previewLoading"))}</div>`;
+  }
+}
+
+function welcomeModeKey(s) {
+  if (s.message_enabled && s.image_enabled) return "welcome.modeBoth";
+  if (s.message_enabled) return "welcome.modeText";
+  return "welcome.modeImage";
+}
+
+function renderWelcome() {
+  const body = $("welcomeBody");
+  if (!body) return;
+  const wl = state.welcome;
+  const setText = (id, text) => {
+    const el = $(id);
+    if (el) el.textContent = text;
+  };
+  const ready = wl.status === "ready" && wl.settings;
+  setText("welcomeBadge", ready ? dt(wl.settings.enabled ? "welcome.on" : "welcome.off") : "—");
+  setText("welcomeContentBadge", ready ? dt(welcomeModeKey(wl.settings)) : "—");
+  const roBadge = $("welcomeReadOnly");
+  if (roBadge) roBadge.textContent = state.me?.authenticated ? "" : dt("welcome.readOnly");
+  setText("countWelcome", ready && wl.settings.enabled ? "1" : "0");
+
+  if (!state.guildId) {
+    body.innerHTML = `<div class="empty-state small">${escapeHtml(dt("welcome.needServer"))}</div>`;
+    return;
+  }
+  if (wl.status === "loading" && !wl.settings) {
+    body.innerHTML = `<div class="empty-state small">${escapeHtml(dt("welcome.loading"))}</div>`;
+    return;
+  }
+  if (wl.status === "error" && !wl.settings) {
+    body.innerHTML = `<div class="panel-card"><div class="empty-state small">${escapeHtml(dt("welcome.loadError", { msg: wl.error || "?" }))}</div><div class="settings-actions"><button class="btn secondary small" type="button" data-wl-retry>${escapeHtml(dt("welcome.retry"))}</button></div></div>`;
+    return;
+  }
+  if (!ready) {
+    body.innerHTML = `<div class="empty-state small">${escapeHtml(dt("welcome.loading"))}</div>`;
+    return;
+  }
+
+  const s = wl.settings;
+  const ro = state.me?.authenticated ? "" : " disabled";
+  const switchRow = (field, titleKey, descKey) => `
+    <div class="lv-option-row">
+      <div><b>${escapeHtml(dt(titleKey))}</b><small>${escapeHtml(dt(descKey))}</small></div>
+      <label class="switch"><input type="checkbox" data-wl-toggle="${field}"${s[field] ? " checked" : ""}${ro} /><span class="slider"></span></label>
+    </div>`;
+
+  const statusText = wl.saving ? dt("welcome.saving") : wl.message || "";
+  const statusKind = wl.saving ? "saving" : wl.messageKind || "";
+  const channelHint = welcomeChannelStatusHtml();
+
+  body.innerHTML = `
+    <div class="panel-card">
+      <div class="panel-head">
+        <h3>${escapeHtml(dt("welcome.statusSection"))}</h3>
+        <span class="badge ${s.enabled ? "ok" : ""}">${escapeHtml(dt(s.enabled ? "welcome.on" : "welcome.off"))}</span>
+      </div>
+      ${switchRow("enabled", "welcome.enabled", "welcome.enabledDesc")}
+      <div class="field">
+        <label for="wlChannel">${escapeHtml(dt("welcome.channel"))}</label>
+        <select id="wlChannel" data-wl-select="channel_id"${ro}>${welcomeChannelOptions(s.channel_id)}</select>
+        ${channelHint}
+      </div>
+    </div>
+
+    <div class="panel-card">
+      <div class="panel-head">
+        <h3>${escapeHtml(dt("welcome.textSection"))}</h3>
+        <span class="badge ${s.message_enabled ? "ok" : ""}">${escapeHtml(dt(s.message_enabled ? "welcome.on" : "welcome.off"))}</span>
+      </div>
+      ${switchRow("message_enabled", "welcome.messageEnabled", "welcome.messageEnabledDesc")}
+      ${
+        s.message_enabled
+          ? `<div class="field">
+        <label for="wlMessage">${escapeHtml(dt("welcome.messageLabel"))}</label>
+        <textarea id="wlMessage" class="wl-textarea" rows="3" maxlength="1000" data-wl-text="message"${ro}>${escapeHtml(s.message)}</textarea>
+        <p class="hint">${escapeHtml(dt("welcome.messageHint"))}</p>
+        <div class="wl-vars">${["{user}", "{username}", "{mention}", "{server}", "{count}", "{id}"]
+          .map((v) => `<span class="wl-var">${escapeHtml(v)}</span>`)
+          .join("")}</div>
+      </div>
+      ${switchRow("mention_member", "welcome.mention", "welcome.mentionDesc")}`
+          : `<p class="hint">${escapeHtml(dt("welcome.mentionOffNote"))}</p>`
+      }
+    </div>
+
+    <div class="panel-card">
+      <div class="panel-head">
+        <h3>${escapeHtml(dt("welcome.imageSection"))}</h3>
+        <span class="badge ${s.image_enabled ? "ok" : ""}">${escapeHtml(dt(s.image_enabled ? "welcome.on" : "welcome.off"))}</span>
+      </div>
+      ${switchRow("image_enabled", "welcome.imageEnabled", "welcome.imageEnabledDesc")}
+      ${
+        s.image_enabled
+          ? `${switchRow("image_show_username", "welcome.showUsername", "welcome.showUsernameDesc")}
+      <div class="lv-grid-2">
+        <div class="field">
+          <label for="wlImageTitle">${escapeHtml(dt("welcome.imageTitle"))}</label>
+          <input id="wlImageTitle" type="text" maxlength="40" data-wl-text="image_title" value="${escapeHtml(s.image_title)}"${ro} />
+          <p class="hint">${escapeHtml(dt("welcome.imageTitleHint"))}</p>
+        </div>
+        <div class="field">
+          <label for="wlImageColor">${escapeHtml(dt("welcome.imageColor"))}</label>
+          <input id="wlImageColor" type="color" class="wl-color" data-wl-color="image_color" value="${escapeHtml(s.image_color)}"${ro} />
+        </div>
+      </div>
+      <p class="hint">${escapeHtml(dt("welcome.imageFallback"))}</p>`
+          : ""
+      }
+    </div>
+
+    <div class="panel-card">
+      <div class="panel-head">
+        <h3>${escapeHtml(dt("welcome.previewTitle"))}</h3>
+        <button class="btn secondary small" type="button" data-wl-preview-refresh>${escapeHtml(dt("welcome.previewRefresh"))}</button>
+      </div>
+      <p class="panel-desc">${escapeHtml(dt("welcome.previewDesc"))}</p>
+      <div class="lv-section-title">${escapeHtml(dt("welcome.previewTextLabel"))}</div>
+      <div class="wl-preview-text" id="wlPreviewText"></div>
+      <div class="lv-section-title">${escapeHtml(dt("welcome.previewImageLabel"))}</div>
+      <div class="wl-preview-img" id="wlPreviewImgBox"></div>
+      <div class="lv-actions">
+        <button class="btn primary small" type="button" data-wl-save${ro || wl.saving ? " disabled" : ""}>${escapeHtml(dt("welcome.save"))}</button>
+        <span class="lv-status ${escapeHtml(statusKind)}" id="wlStatus">${escapeHtml(statusText)}</span>
+      </div>
+    </div>`;
+
+  renderWelcomePreview();
+}
+
+async function saveWelcome() {
+  const wl = state.welcome;
+  const s = wl.settings;
+  const guildId = state.guildId ? String(state.guildId) : "";
+  if (!s || !guildId || wl.saving) return;
+  if (!state.me?.authenticated) {
+    notify(dt("msg.loginNeeded"), true);
+    return;
+  }
+  const fail = (text) => {
+    wl.saving = false;
+    wl.message = text;
+    wl.messageKind = "error";
+    notify(text, true);
+    renderWelcome();
+  };
+  if (!s.message_enabled && !s.image_enabled) return fail(dt("welcome.previewEmpty"));
+  if (s.enabled && !s.channel_id) return fail(dt("welcome.chooseChannel"));
+  wl.saving = true;
+  wl.message = "";
+  wl.messageKind = "saving";
+  renderWelcome();
+  try {
+    const saved = await apiFetch(`/api/guilds/${encodeURIComponent(guildId)}/welcome`, {
+      method: "PUT",
+      body: JSON.stringify({
+        enabled: s.enabled,
+        channel_id: s.channel_id,
+        message_enabled: s.message_enabled,
+        message: s.message,
+        mention_member: s.mention_member,
+        image_enabled: s.image_enabled,
+        image_show_username: s.image_show_username,
+        image_title: s.image_title,
+        image_color: s.image_color,
+      }),
+    });
+    if (String(state.guildId) !== guildId) return;
+    invalidateWelcomePreview();
+    applyWelcomePayload(saved, guildId);
+    wl.saving = false;
+    wl.message = dt("welcome.saved");
+    wl.messageKind = "ok";
+    pushRecent(dt("welcome.saved"));
+    notify(dt("welcome.saved"));
+  } catch (err) {
+    if (String(state.guildId) !== guildId) return;
+    wl.saving = false;
+    wl.message = dt("welcome.saveError", { msg: err.message || "Save failed" });
+    wl.messageKind = "error";
+    notify(wl.message, true);
+  }
+  renderWelcome();
+  renderOverview();
+  scheduleWelcomePreview({ immediate: true });
+}
+
+const welcomeBodyEl = $("welcomeBody");
+if (welcomeBodyEl) {
+  welcomeBodyEl.addEventListener("click", (e) => {
+    const target = e.target.closest?.("[data-wl-retry],[data-wl-preview-refresh],[data-wl-save]");
+    if (!target) return;
+    if (target.hasAttribute("data-wl-retry")) {
+      loadWelcome();
+      return;
+    }
+    if (target.hasAttribute("data-wl-preview-refresh")) {
+      invalidateWelcomePreview();
+      state.welcome.preview.status = state.welcome.settings?.image_enabled ? "idle" : "off";
+      renderWelcomePreview();
+      scheduleWelcomePreview({ immediate: true });
+      return;
+    }
+    if (target.hasAttribute("data-wl-save")) {
+      if (!state.me?.authenticated) {
+        notify(dt("msg.loginNeeded"), true);
+        return;
+      }
+      saveWelcome();
+    }
+  });
+
+  const applyField = (t) => {
+    const s = state.welcome.settings;
+    if (!t?.dataset || !s) return false;
+    if (t.dataset.wlToggle) {
+      if (!state.me?.authenticated) {
+        t.checked = !t.checked;
+        notify(dt("msg.loginNeeded"), true);
+        return false;
+      }
+      s[t.dataset.wlToggle] = Boolean(t.checked);
+      return true;
+    }
+    if (t.dataset.wlSelect) {
+      if (!state.me?.authenticated) {
+        notify(dt("msg.loginNeeded"), true);
+        renderWelcome();
+        return false;
+      }
+      s[t.dataset.wlSelect] = String(t.value || "");
+      return true;
+    }
+    if (t.dataset.wlText) {
+      s[t.dataset.wlText] = String(t.value || "");
+      return false;
+    }
+    if (t.dataset.wlColor) {
+      s[t.dataset.wlColor] = String(t.value || "#5865f2");
+      return false;
+    }
+    return false;
+  };
+
+  welcomeBodyEl.addEventListener("change", (e) => {
+    const t = e.target;
+    const rerender = applyField(t);
+    if (rerender) renderWelcome();
+    else renderWelcomePreview();
+    scheduleWelcomePreview();
+  });
+  welcomeBodyEl.addEventListener("input", (e) => {
+    const t = e.target;
+    const rerender = applyField(t);
+    if (rerender) renderWelcome();
+    else renderWelcomePreview();
+    scheduleWelcomePreview();
+  });
+}
+
 /* ---------- Status ---------- */
 
 function renderStatus(status) {
@@ -5338,6 +6037,7 @@ async function loadStatus() {
 $("refreshBtn").addEventListener("click", async () => {
   await Promise.all([loadCommands(), loadGuilds(), loadStatus(), loadMembers()]);
   await loadLeveling();
+  await loadWelcome();
   notify("Dashboard refreshed.");
 });
 

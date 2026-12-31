@@ -22,7 +22,17 @@ const { generalCommands } = await import("../src/bot/commands/general.js");
 const { moderationCommands } = await import("../src/bot/commands/moderation.js");
 const { createApp } = await import("../src/server/app.js");
 const { sanitizeNextPath, BOT_PERMISSIONS, AuthService } = await import("../src/server/oauth.js");
-const { AUTOMOD_CONFIG_PATH, COMMAND_CONFIG_PATH, GUILD_SETTINGS_PATH, LEVELING_CONFIG_PATH, LEVELS_PATH, LOG_CONFIG_PATH, STATUS_PATH, TICKET_CONFIG_PATH } = await import("../src/config.js");
+const { AUTOMOD_CONFIG_PATH, COMMAND_CONFIG_PATH, GUILD_SETTINGS_PATH, LEVELING_CONFIG_PATH, LEVELS_PATH, LOG_CONFIG_PATH, STATUS_PATH, TICKET_CONFIG_PATH, WELCOME_CONFIG_PATH } = await import("../src/config.js");
+const {
+  DEFAULT_WELCOME_MESSAGE,
+  loadWelcomeConfig,
+  normalizeWelcomeSettings,
+  saveWelcomeConfig,
+  validateWelcomeInput,
+} = await import("../src/lib/welcomeConfig.js");
+const { renderWelcomeImage, fetchAvatarBuffer, WELCOME_IMAGE_WIDTH, WELCOME_IMAGE_HEIGHT } = await import("../src/lib/welcomeImage.js");
+const { handleWelcomeMember, renderWelcomeText } = await import("../src/bot/welcome.js");
+const { createCanvas } = await import("@napi-rs/canvas");
 const {
   DEFAULT_LEVELUP_MESSAGE,
   loadLevelingConfig,
@@ -635,8 +645,289 @@ try {
   resetLevelStoreCache();
 }
 
+console.log("\nWelcome");
+const backupWelcomeConfig = fs.existsSync(WELCOME_CONFIG_PATH) ? fs.readFileSync(WELCOME_CONFIG_PATH) : null;
+const wlGuild = "100000000000000101";
+const wlOther = "100000000000000102";
+const wlChannel = "200000000000000101";
+function pngSize(buffer) {
+  assert.equal(buffer.slice(1, 4).toString(), "PNG");
+  return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
+}
+try {
+  await test("welcome settings normalize, validate and save per server", () => {
+    const d = normalizeWelcomeSettings({});
+    assert.equal(d.enabled, false);
+    assert.equal(d.message_enabled, true);
+    assert.equal(d.image_enabled, true);
+    assert.equal(d.mention_member, false);
+    assert.equal(d.image_show_username, true);
+    assert.equal(d.message, DEFAULT_WELCOME_MESSAGE);
+    assert.equal(d.image_color, "#5865f2");
+
+    assert.ok(validateWelcomeInput({ enabled: true }).error); // channel is required when enabled
+    assert.ok(validateWelcomeInput({ message_enabled: false, image_enabled: false }).error);
+    assert.ok(validateWelcomeInput({ channel_id: "abc" }).error);
+    assert.ok(validateWelcomeInput({ image_color: "red" }).error);
+    assert.ok(validateWelcomeInput({ image_title: "x".repeat(41) }).error);
+    assert.ok(validateWelcomeInput({ message: "x".repeat(1001) }).error);
+    assert.ok(validateWelcomeInput({ enabled: "yes" }).error);
+
+    const good = validateWelcomeInput({
+      enabled: true,
+      channel_id: wlChannel,
+      message_enabled: true,
+      message: "Hi {mention} ({username}) - member #{count} of {server} [id {id}]",
+      mention_member: true,
+      image_enabled: true,
+      image_show_username: false,
+      image_title: "Hello!",
+      image_color: "#FF00AA",
+    });
+    assert.equal(good.error, undefined);
+    assert.equal(good.value.image_color, "#ff00aa");
+    assert.equal(good.value.image_show_username, false);
+    assert.equal(good.value.mention_member, true);
+    saveWelcomeConfig(wlGuild, good.value);
+    const loaded = loadWelcomeConfig(wlGuild);
+    assert.equal(loaded.enabled, true);
+    assert.equal(loaded.channel_id, wlChannel);
+    assert.equal(loaded.image_color, "#ff00aa");
+    assert.equal(loaded.image_title, "Hello!");
+    assert.equal(loaded.mention_member, true);
+    // Other servers keep their own defaults.
+    assert.equal(loadWelcomeConfig(wlOther).enabled, false);
+    assert.equal(loadWelcomeConfig(wlOther).channel_id, "");
+    assert.ok(fs.readFileSync(WELCOME_CONFIG_PATH, "utf8").includes(wlGuild));
+
+    // Image-only mode is valid and keeps a default message for later.
+    const imageOnly = validateWelcomeInput({ message_enabled: false, image_enabled: true });
+    assert.equal(imageOnly.value.message_enabled, false);
+    assert.equal(imageOnly.value.image_enabled, true);
+  });
+
+  await test("welcome text variables and optional mention", () => {
+    const member = { id: "1234", displayName: "Newbie", user: { username: "newbie" } };
+    const guild = { name: "Test Server", memberCount: 57 };
+    const offText = renderWelcomeText("Hi {mention} aka {user} ({username}) #{count} on {server} {id}", {
+      member,
+      guild,
+      memberCount: 57,
+      mention: false,
+    });
+    assert.equal(offText, "Hi @newbie aka Newbie (newbie) #57 on Test Server 1234");
+    assert.ok(!offText.includes("<@"));
+    const onText = renderWelcomeText("Hi {mention}", { member, guild, mention: true });
+    assert.equal(onText, "Hi <@1234>");
+  });
+
+  await test("welcome image renders PNG with real avatar, default avatar and broken avatar", async () => {
+    const plain = await renderWelcomeImage({
+      title: "Welcome",
+      username: "Newbie",
+      showUsername: true,
+      serverName: "Test Server",
+      memberCount: 57,
+      accentColor: "#5865f2",
+      avatar: null,
+    });
+    const size = pngSize(plain);
+    assert.equal(size.width, WELCOME_IMAGE_WIDTH);
+    assert.equal(size.height, WELCOME_IMAGE_HEIGHT);
+
+    // A valid PNG avatar is drawn without errors.
+    const avatarCanvas = createCanvas(32, 32);
+    const actx = avatarCanvas.getContext("2d");
+    actx.fillStyle = "#22c55e";
+    actx.fillRect(0, 0, 32, 32);
+    const withAvatar = await renderWelcomeImage({
+      username: "Newbie",
+      showUsername: false,
+      serverName: "Test Server",
+      memberCount: 0,
+      avatar: avatarCanvas.toBuffer("image/png"),
+    });
+    pngSize(withAvatar);
+    assert.ok(!withAvatar.equals(plain));
+
+    // Broken avatar data must not fail the card.
+    const broken = await renderWelcomeImage({ username: "Newbie", serverName: "Test Server", avatar: Buffer.from("not an image") });
+    pngSize(broken);
+
+    // Name is not drawn when showUsername is off: same layout as an empty name.
+    const hiddenA = await renderWelcomeImage({ title: "Welcome", showUsername: false, username: "Newbie", serverName: "Test Server", memberCount: 3 });
+    const hiddenB = await renderWelcomeImage({ title: "Welcome", showUsername: false, username: "", serverName: "Test Server", memberCount: 3 });
+    assert.ok(hiddenA.equals(hiddenB));
+    const shown = await renderWelcomeImage({ title: "Welcome", showUsername: true, username: "Newbie", serverName: "Test Server", memberCount: 3 });
+    assert.ok(!shown.equals(hiddenA));
+  });
+
+  await test("welcome handler sends text, image or both with the saved settings", async () => {
+    const sent = [];
+    const channel = { id: wlChannel, send: async (payload) => { sent.push(payload); return {}; } };
+    const makeMember = (overrides = {}) => ({
+      id: "300000000000000101",
+      displayName: "Newbie",
+      displayAvatarURL: () => "https://cdn.example/avatar.png",
+      user: { username: "newbie", bot: false },
+      guild: {
+        id: wlGuild,
+        name: "Test Server",
+        memberCount: 57,
+        channels: { cache: new Map([[wlChannel, channel]]), fetch: async () => null },
+      },
+      ...overrides,
+    });
+    const base = normalizeWelcomeSettings({
+      enabled: true,
+      channel_id: wlChannel,
+      message: "Hi {user} #{count}",
+      mention_member: false,
+      image_enabled: false,
+      message_enabled: true,
+    });
+
+    // Disabled system sends nothing.
+    let res = await handleWelcomeMember(makeMember(), { settings: { ...base, enabled: false } });
+    assert.equal(res.status, "disabled");
+    assert.equal(sent.length, 0);
+
+    // Bots are ignored.
+    res = await handleWelcomeMember(makeMember({ user: { username: "bot", bot: true } }), { settings: base });
+    assert.equal(res.status, "ignored");
+
+    // Text only, mention off: no ping and no <@id> in the text.
+    res = await handleWelcomeMember(makeMember(), { settings: base });
+    assert.equal(res.status, "sent");
+    assert.equal(res.image, false);
+    assert.equal(sent[0].content, "Hi Newbie #57");
+    assert.equal(sent[0].files, undefined);
+    assert.deepEqual(sent[0].allowedMentions.users, []);
+    assert.deepEqual(sent[0].allowedMentions.parse, []);
+
+    // Text with mention on: real mention and allowed ping.
+    sent.length = 0;
+    res = await handleWelcomeMember(makeMember(), {
+      settings: { ...base, message: "Welcome {mention} to {server}!", mention_member: true },
+    });
+    assert.equal(res.mention, true);
+    assert.equal(sent[0].content, "Welcome <@300000000000000101> to Test Server!");
+    assert.deepEqual(sent[0].allowedMentions.users, ["300000000000000101"]);
+
+    // {mention} without the toggle stays plain text even if the template asks for it.
+    sent.length = 0;
+    await handleWelcomeMember(makeMember(), { settings: { ...base, message: "Hi {mention}", mention_member: false } });
+    assert.equal(sent[0].content, "Hi @newbie");
+    assert.deepEqual(sent[0].allowedMentions.users, []);
+
+    // Image only, avatar fetch fails: default avatar image is still sent, with no text.
+    sent.length = 0;
+    const failingAvatar = async () => { throw new Error("cdn down"); };
+    res = await handleWelcomeMember(makeMember(), {
+      settings: { ...base, message_enabled: false, image_enabled: true },
+      fetchAvatar: failingAvatar,
+    });
+    assert.equal(res.status, "sent");
+    assert.equal(res.content, "");
+    assert.equal(res.image, true);
+    assert.equal(sent[0].content, undefined);
+    assert.equal(sent[0].files.length, 1);
+    assert.equal(sent[0].files[0].name, "welcome.png");
+    pngSize(sent[0].files[0].attachment);
+    assert.deepEqual(sent[0].allowedMentions.users, []);
+
+    // Both text and image with a real avatar buffer.
+    sent.length = 0;
+    res = await handleWelcomeMember(makeMember(), {
+      settings: { ...base, image_enabled: true, message_enabled: true },
+      fetchAvatar: async () => avatarCanvas.toBuffer("image/png"),
+    });
+    assert.equal(res.content, "Hi Newbie #57");
+    assert.equal(res.image, true);
+    assert.equal(sent[0].files.length, 1);
+    pngSize(sent[0].files[0].attachment);
+
+    // Image render failure must not stop the text welcome.
+    sent.length = 0;
+    res = await handleWelcomeMember(makeMember(), {
+      settings: { ...base, image_enabled: true, message_enabled: true },
+      fetchAvatar: async () => null,
+      renderImage: async () => { throw new Error("canvas broke"); },
+    });
+    assert.equal(res.status, "sent");
+    assert.equal(res.image, false);
+    assert.equal(sent[0].content, "Hi Newbie #57");
+    assert.equal(sent[0].files, undefined);
+
+    // Sending with the image fails: retry with the text only.
+    sent.length = 0;
+    let calls = 0;
+    const flakyChannel = {
+      id: wlChannel,
+      send: async (payload) => {
+        calls += 1;
+        if (payload.files) throw new Error("file rejected");
+        sent.push(payload);
+        return {};
+      },
+    };
+    const flaky = makeMember();
+    flaky.guild = { ...flaky.guild, channels: { cache: new Map([[wlChannel, flakyChannel]]), fetch: async () => null } };
+    res = await handleWelcomeMember(flaky, { settings: { ...base, image_enabled: true, message_enabled: true }, fetchAvatar: async () => null });
+    assert.equal(res.status, "sent");
+    assert.equal(res.image, false);
+    assert.equal(calls, 2);
+    assert.equal(sent[0].content, "Hi Newbie #57");
+
+    // Missing channel: clear status and no crash.
+    res = await handleWelcomeMember(makeMember(), { settings: { ...base, channel_id: "999999999999999999" } });
+    assert.equal(res.status, "channel_missing");
+    assert.equal(sent.length, 1);
+
+    // Saved config is really used by the handler (no settings override).
+    saveWelcomeConfig(wlGuild, {
+      ...base,
+      enabled: true,
+      channel_id: wlChannel,
+      message: "Saved {user}",
+      mention_member: false,
+      image_enabled: false,
+      message_enabled: true,
+    });
+    sent.length = 0;
+    res = await handleWelcomeMember(makeMember());
+    assert.equal(res.status, "sent");
+    assert.equal(sent[0].content, "Saved Newbie");
+    assert.deepEqual(sent[0].allowedMentions.users, []);
+
+    // Saved config with mention on pings the member.
+    saveWelcomeConfig(wlGuild, { ...loadWelcomeConfig(wlGuild), message: "Yo {mention}", mention_member: true });
+    sent.length = 0;
+    await handleWelcomeMember(makeMember());
+    assert.equal(sent[0].content, "Yo <@300000000000000101>");
+    assert.deepEqual(sent[0].allowedMentions.users, ["300000000000000101"]);
+  });
+
+  await test("fetchAvatarBuffer returns null for bad URLs", async () => {
+    assert.equal(await fetchAvatarBuffer(""), null);
+    assert.equal(await fetchAvatarBuffer("file:///etc/passwd"), null);
+    assert.equal(await fetchAvatarBuffer("not a url"), null);
+  });
+} finally {
+  if (backupWelcomeConfig) fs.writeFileSync(WELCOME_CONFIG_PATH, backupWelcomeConfig);
+  else if (fs.existsSync(WELCOME_CONFIG_PATH)) {
+    const cleaned = JSON.parse(fs.readFileSync(WELCOME_CONFIG_PATH, "utf8"));
+    if (cleaned.guilds) {
+      delete cleaned.guilds[wlGuild];
+      delete cleaned.guilds[wlOther];
+    }
+    fs.writeFileSync(WELCOME_CONFIG_PATH, JSON.stringify(cleaned, null, 2));
+  }
+}
+
 console.log("\nDashboard API");
 const backupConfig = fs.existsSync(COMMAND_CONFIG_PATH) ? fs.readFileSync(COMMAND_CONFIG_PATH) : null;
+const backupWelcomeApi = fs.existsSync(WELCOME_CONFIG_PATH) ? fs.readFileSync(WELCOME_CONFIG_PATH) : null;
 const backupLevelingApi = fs.existsSync(LEVELING_CONFIG_PATH) ? fs.readFileSync(LEVELING_CONFIG_PATH) : null;
 const backupLevelsApi = fs.existsSync(LEVELS_PATH) ? fs.readFileSync(LEVELS_PATH) : null;
 const backupGuildSettings = fs.existsSync(GUILD_SETTINGS_PATH) ? fs.readFileSync(GUILD_SETTINGS_PATH) : null;
@@ -1154,8 +1445,14 @@ try {
     const statusRes = await fetch(`${base}/api/status`);
     assert.equal(statusRes.headers.get("cache-control"), "no-store");
     const html = await page.text();
-    assert.match(html, /app\.js\?v=26/);
-    assert.match(html, /styles\.css\?v=26/);
+    assert.match(html, /app\.js\?v=27/);
+    assert.match(html, /styles\.css\?v=27/);
+    // Welcome tab and its controls exist in the dashboard.
+    assert.match(html, /data-tab="welcome"/);
+    assert.match(html, /id="tab-welcome"/);
+    assert.match(html, /id="welcomeBody"/);
+    assert.match(html, /id="ovGlanceWelcome"/);
+    assert.match(html, /id="ovQuickWelcome"/);
     // Leveling tab and its controls exist in the dashboard.
     assert.match(html, /data-tab="leveling"/);
     assert.match(html, /id="tab-leveling"/);
@@ -1754,6 +2051,78 @@ try {
     assert.equal((await fetch(`${base}/api/guilds/bad-id/leveling/leaderboard`)).status, 400);
   });
 
+  await test("welcome routes: public read, guarded write, validation, persistence and preview", async () => {
+    const url = `${base}/api/guilds/${testGuildId}/welcome`;
+    const headers = { "Content-Type": "application/json" };
+    const keyHeaders = { ...headers, "X-Panel-Key": key };
+    assert.equal((await fetch(`${base}/api/guilds/bad-id/welcome`)).status, 400);
+    const initial = await (await fetch(url)).json();
+    assert.equal(initial.enabled, false);
+    assert.equal(initial.guildId, testGuildId);
+    assert.equal(initial.message, DEFAULT_WELCOME_MESSAGE);
+    assert.equal(initial.mention_member, false);
+    assert.ok(Array.isArray(initial.variables) && initial.variables.includes("{mention}"));
+
+    assert.equal((await fetch(url, { method: "PUT", headers, body: JSON.stringify({ enabled: true }) })).status, 401);
+    for (const bad of [
+      { enabled: true },
+      { enabled: true, channel_id: "abc" },
+      { message_enabled: false, image_enabled: false },
+      { image_color: "red" },
+      { image_title: "x".repeat(41) },
+      { message: "x".repeat(1001) },
+      { mention_member: "yes" },
+    ]) {
+      const r = await fetch(url, { method: "PUT", headers: keyHeaders, body: JSON.stringify(bad) });
+      assert.equal(r.status, 400, JSON.stringify(bad));
+    }
+
+    const save = await fetch(url, {
+      method: "PUT",
+      headers: keyHeaders,
+      body: JSON.stringify({
+        enabled: true,
+        channel_id: "555",
+        message_enabled: true,
+        message: "Welcome {user} to {server} (#{count})",
+        mention_member: true,
+        image_enabled: true,
+        image_show_username: false,
+        image_title: "Hello",
+        image_color: "#00AAFF",
+      }),
+    });
+    assert.equal(save.status, 200);
+    const saved = await save.json();
+    assert.equal(saved.enabled, true);
+    assert.equal(saved.channel_id, "555");
+    assert.equal(saved.mention_member, true);
+    assert.equal(saved.image_show_username, false);
+    assert.equal(saved.image_color, "#00aaff");
+    const again = await (await fetch(url)).json();
+    assert.equal(again.message, "Welcome {user} to {server} (#{count})");
+    assert.ok(fs.readFileSync(WELCOME_CONFIG_PATH, "utf8").includes(testGuildId));
+    const otherGuild = await (await fetch(`${base}/api/guilds/444444444444444444/welcome`)).json();
+    assert.equal(otherGuild.enabled, false);
+    assert.equal(otherGuild.channel_id, "");
+
+    const preview = await fetch(`${base}/api/guilds/${testGuildId}/welcome/preview`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        settings: { image_title: "Hello", image_color: "#00aaff", image_show_username: false },
+        sample: { username: "New Member", server_name: "Test Server", member_count: 12 },
+      }),
+    });
+    assert.equal(preview.status, 200);
+    assert.match(preview.headers.get("content-type"), /image\/png/);
+    const png = Buffer.from(await preview.arrayBuffer());
+    assert.equal(png.slice(1, 4).toString(), "PNG");
+    assert.equal(png.readUInt32BE(16), WELCOME_IMAGE_WIDTH);
+    assert.equal(png.readUInt32BE(20), WELCOME_IMAGE_HEIGHT);
+    assert.equal((await fetch(`${base}/api/guilds/bad-id/welcome/preview`, { method: "POST", headers, body: "{}" })).status, 400);
+  });
+
   await test("unknown API route returns JSON 404", async () => {
     const r = await fetch(`${base}/api/nope`, { headers: { "X-Panel-Key": key } });
     assert.equal(r.status, 404);
@@ -1794,7 +2163,7 @@ try {
       fs.writeFileSync(LOG_CONFIG_PATH, JSON.stringify(cleaned, null, 2));
     }
   }
-  for (const [file, backup] of [[LEVELING_CONFIG_PATH, backupLevelingApi], [LEVELS_PATH, backupLevelsApi]]) {
+  for (const [file, backup] of [[LEVELING_CONFIG_PATH, backupLevelingApi], [LEVELS_PATH, backupLevelsApi], [WELCOME_CONFIG_PATH, backupWelcomeApi]]) {
     if (backup) {
       fs.writeFileSync(file, backup);
     } else if (fs.existsSync(file)) {

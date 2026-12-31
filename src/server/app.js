@@ -14,6 +14,17 @@ import {
   validateLevelingInput,
 } from "../lib/levelingConfig.js";
 import { getGuildMemberCount, getLeaderboard } from "../lib/levelStore.js";
+import {
+  DEFAULT_WELCOME_MESSAGE,
+  DEFAULT_WELCOME_TITLE,
+  WELCOME_LIMITS,
+  WELCOME_VARIABLES,
+  loadWelcomeConfig,
+  normalizeWelcomeSettings,
+  saveWelcomeConfig,
+  validateWelcomeInput,
+} from "../lib/welcomeConfig.js";
+import { renderWelcomeImage } from "../lib/welcomeImage.js";
 import { LANGUAGES } from "../lib/i18n.js";
 import {
   MAX_TICKET_CATEGORIES,
@@ -246,7 +257,7 @@ export function createApp() {
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader(
       "Content-Security-Policy",
-      "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'",
+      "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'",
     );
     next();
   });
@@ -512,6 +523,60 @@ export function createApp() {
       users: getLeaderboard(guildId, limit),
       total: getGuildMemberCount(guildId),
     });
+  });
+
+  app.get("/api/guilds/:guildId/welcome", requireRead, (req, res) => {
+    const guildId = String(req.params.guildId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    return res.json({
+      guildId,
+      ...loadWelcomeConfig(guildId),
+      limits: WELCOME_LIMITS,
+      variables: WELCOME_VARIABLES,
+      defaultMessage: DEFAULT_WELCOME_MESSAGE,
+      defaultTitle: DEFAULT_WELCOME_TITLE,
+    });
+  });
+
+  app.put("/api/guilds/:guildId/welcome", requireWrite, (req, res) => {
+    const guildId = String(req.params.guildId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    const { value, error } = validateWelcomeInput(req.body);
+    if (error) return res.status(400).json({ detail: error });
+    try {
+      const saved = saveWelcomeConfig(guildId, value);
+      return res.json({ guildId, ...saved });
+    } catch (err) {
+      logger.error("Saving welcome settings failed:", err);
+      return res.status(500).json({ detail: err.message || "Could not save welcome settings." });
+    }
+  });
+
+  // Preview uses the same renderer as the bot. Unsaved form values are allowed.
+  app.post("/api/guilds/:guildId/welcome/preview", requireRead, async (req, res) => {
+    const guildId = String(req.params.guildId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const settings = normalizeWelcomeSettings(body.settings || body);
+    const sample = body.sample && typeof body.sample === "object" ? body.sample : {};
+    try {
+      const png = await renderWelcomeImage({
+        title: settings.image_title,
+        username: String(sample.username || "New Member").slice(0, 48),
+        showUsername: settings.image_show_username,
+        serverName: String(sample.server_name || "Your Server").slice(0, 64),
+        memberCount: Number.isFinite(Number(sample.member_count)) ? Number(sample.member_count) : 0,
+        accentColor: settings.image_color,
+        avatar: null,
+      });
+      res.setHeader("Content-Type", "image/png");
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("Content-Length", String(png.length));
+      return res.send(png);
+    } catch (err) {
+      logger.error("Welcome preview failed:", err);
+      return res.status(500).json({ detail: "Could not create the welcome image." });
+    }
   });
 
   function ticketResponse(guildId) {

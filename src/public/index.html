@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#070a12" />
   <title>DevBot — Discord Control Panel</title>
-  <link rel="stylesheet" href="/static/styles.css?v=26" />
+  <link rel="stylesheet" href="/static/styles.css?v=27" />
 </head>
 <body>
   <!-- Guest landing page: the first thing a visitor sees. -->
@@ -221,6 +221,10 @@
           <span class="nav-ico">🎫</span> <span data-i18n="nav.tickets">Tickets</span>
           <span class="nav-count" id="countTickets">0</span>
         </button>
+        <button class="nav-btn" data-tab="welcome">
+          <span class="nav-ico">👋</span> <span data-i18n="nav.welcome">Welcome</span>
+          <span class="nav-count" id="countWelcome">0</span>
+        </button>
         <button class="nav-btn" data-tab="leveling">
           <span class="nav-ico">★</span> <span data-i18n="nav.leveling">Leveling</span>
           <span class="nav-count" id="countLeveling">0</span>
@@ -334,6 +338,12 @@
                 <span class="quick-status" id="ovQuickTickets">—</span>
                 <span class="arrow">→</span>
               </button>
+              <button class="quick-item" data-open-tab="welcome">
+                <span class="quick-ico">👋</span>
+                <span><b data-i18n="quick.welcome">Welcome</b><small data-i18n="quick.welcomeSub">Welcome channel, text message, image and member mention.</small></span>
+                <span class="quick-status" id="ovQuickWelcome">—</span>
+                <span class="arrow">→</span>
+              </button>
               <button class="quick-item" data-open-tab="leveling">
                 <span class="quick-ico">★</span>
                 <span><b data-i18n="quick.leveling">Leveling</b><small data-i18n="quick.levelingSub">XP, levels, level-up messages and reward roles.</small></span>
@@ -371,6 +381,10 @@
               <button class="glance-item" data-open-tab="general-cmds">
                 <span data-i18n="glance.commands">Commands</span>
                 <b id="ovGlanceCommands">—</b>
+              </button>
+              <button class="glance-item" data-open-tab="welcome">
+                <span data-i18n="glance.welcome">Welcome</span>
+                <b id="ovGlanceWelcome">—</b>
               </button>
               <button class="glance-item" data-open-tab="leveling">
                 <span data-i18n="glance.leveling">Leveling</span>
@@ -515,6 +529,23 @@
         </div>
       </section>
 
+      <section id="tab-welcome" class="tab">
+        <div class="logs-hero">
+          <div class="logs-hero-copy">
+            <span class="logs-kicker" data-i18n="welcome.kicker">New members</span>
+            <p class="panel-desc" data-i18n="welcome.intro">Welcome every new member with a text message, a welcome image, or both. Free for every server.</p>
+          </div>
+          <div class="logs-summary">
+            <span class="badge brand" id="welcomeBadge">—</span>
+            <span class="badge" id="welcomeContentBadge">—</span>
+            <span class="badge" id="welcomeReadOnly"></span>
+          </div>
+        </div>
+        <div id="welcomeBody" class="leveling-stack">
+          <div class="empty-state small" data-i18n="welcome.loading">Loading welcome settings…</div>
+        </div>
+      </section>
+
       <section id="tab-leveling" class="tab">
         <div class="logs-hero">
           <div class="logs-hero-copy">
@@ -631,6 +662,6 @@
 
   <div id="toast" class="toast hidden" role="status"></div>
 
-  <script src="/static/app.js?v=26"></script>
+  <script src="/static/app.js?v=27"></script>
 </body>
 </html>
