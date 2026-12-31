@@ -9,6 +9,9 @@ const state = {
   roleStatus: "idle",
   rolesError: "",
   channelStatus: "idle",
+  channelsError: "",
+  automodStatus: "idle",
+  automodError: "",
   editingName: null,
   aliasesDraft: [],
   pickers: {},
@@ -314,28 +317,21 @@ createMultiPicker("pickerDisabledChannels", "channel");
 
 /* ---------- Guilds / roles / channels ---------- */
 
-async function loadGuildRolesAndChannels() {
-  if (!state.guildId) {
-    state.roles = [];
-    state.channels = [];
-    state.roleStatus = "idle";
-    state.rolesError = "";
-    state.channelStatus = "idle";
-    Object.values(state.pickers).forEach((p) => p.render());
-    renderSettings();
-    return;
-  }
+// Loads the roles and channels of the selected server and tracks loading/error state.
+async function fetchGuildDirectory() {
+  if (!state.guildId) return;
   state.roleStatus = "loading";
   state.rolesError = "";
   state.channelStatus = "loading";
+  state.channelsError = "";
   try {
     const id = encodeURIComponent(String(state.guildId));
     const [roles, channels] = await Promise.all([
       apiFetch(`/api/discord/guilds/${id}/roles`),
       apiFetch(`/api/discord/guilds/${id}/channels`),
     ]);
-    state.roles = roles;
-    state.channels = channels;
+    state.roles = Array.isArray(roles) ? roles : [];
+    state.channels = Array.isArray(channels) ? channels : [];
     state.roleStatus = "ready";
     state.channelStatus = "ready";
   } catch (err) {
@@ -344,9 +340,26 @@ async function loadGuildRolesAndChannels() {
     state.roleStatus = "error";
     state.rolesError = err.message || "Server fetch failed.";
     state.channelStatus = "error";
+    state.channelsError = state.rolesError;
     notify(`Server fetch failed: ${err.message}`, true);
   }
   Object.values(state.pickers).forEach((p) => p.render());
+  renderSettings();
+}
+
+async function loadGuildRolesAndChannels() {
+  if (!state.guildId) {
+    state.roles = [];
+    state.channels = [];
+    state.roleStatus = "idle";
+    state.rolesError = "";
+    state.channelStatus = "idle";
+    state.channelsError = "";
+    Object.values(state.pickers).forEach((p) => p.render());
+    renderSettings();
+    return;
+  }
+  await fetchGuildDirectory();
   await loadGuildSettings();
   await loadAutomod();
   await loadLogs();
@@ -815,8 +828,27 @@ const DASH_T = {
     "am.addDomain": "Add a domain, then press Enter",
     "am.exemptChannels": "Exempt channels",
     "am.exemptRoles": "Exempt roles",
-    "am.selectChannels": "Select channels (Ctrl for more)",
-    "am.selectRoles": "Select roles (Ctrl for more)",
+    "am.exemptChannelsHint": "Rules ignore messages in these channels.",
+    "am.exemptRolesHint": "Rules ignore members with these roles.",
+    "am.chooseChannels": "Choose channels",
+    "am.chooseRoles": "Choose roles",
+    "am.searchChannels": "Search channels…",
+    "am.searchRoles": "Search roles…",
+    "am.pickedN": "{n} selected",
+    "am.noExemptChannels": "No exempt channels.",
+    "am.noExemptRoles": "No exempt roles.",
+    "am.channelGone": "Deleted channel ({id})",
+    "am.roleGone": "Deleted role ({id})",
+    "am.noMatch": "No matches.",
+    "am.noChannels": "No text channels found in this server.",
+    "am.noRoles": "No roles found in this server.",
+    "am.dirLoading": "Loading server channels and roles…",
+    "am.dirError": "Could not load server data: {msg}",
+    "am.retry": "Try again",
+    "am.saving": "Saving…",
+    "am.saveOk": "Saved.",
+    "am.saveFailed": "Save failed.",
+    "am.loadError": "Could not load AutoMod rules: {msg}",
     "am.actions": "Actions",
     "am.block": "Block Message",
     "am.alert": "Send Alert to Channel",
@@ -1189,8 +1221,27 @@ const DASH_T = {
     "am.addDomain": "اكتب نطاق واضغط Enter",
     "am.exemptChannels": "القنوات المستثناة",
     "am.exemptRoles": "الرتب المستثناة",
-    "am.selectChannels": "اختر القنوات (Ctrl لأكثر من واحد)",
-    "am.selectRoles": "اختر الرتب (Ctrl لأكثر من واحد)",
+    "am.exemptChannelsHint": "القواعد تتجاهل الرسائل في القنوات هذه.",
+    "am.exemptRolesHint": "القواعد تتجاهل الأعضاء اللي عندهم هذه الرتب.",
+    "am.chooseChannels": "اختر القنوات",
+    "am.chooseRoles": "اختر الرتب",
+    "am.searchChannels": "ابحث في القنوات…",
+    "am.searchRoles": "ابحث في الرتب…",
+    "am.pickedN": "{n} مختارة",
+    "am.noExemptChannels": "لا توجد قنوات مستثناة.",
+    "am.noExemptRoles": "لا توجد رتب مستثناة.",
+    "am.channelGone": "قناة محذوفة ({id})",
+    "am.roleGone": "رتبة محذوفة ({id})",
+    "am.noMatch": "لا توجد نتائج.",
+    "am.noChannels": "لا توجد قنوات كتابية في السيرفر.",
+    "am.noRoles": "لا توجد رتب في هذا السيرفر.",
+    "am.dirLoading": "جاري تحميل قنوات ورتب السيرفر…",
+    "am.dirError": "تعذر تحميل بيانات السيرفر: {msg}",
+    "am.retry": "حاول مرة أخرى",
+    "am.saving": "جاري الحفظ…",
+    "am.saveOk": "تم الحفظ.",
+    "am.saveFailed": "فشل الحفظ.",
+    "am.loadError": "تعذر تحميل قواعد AutoMod: {msg}",
     "am.actions": "الإجراءات",
     "am.block": "حظر الرسالة",
     "am.alert": "إرسال تنبيه لقناة",
@@ -1563,8 +1614,27 @@ const DASH_T = {
     "am.addDomain": "Domain eingeben, dann Enter",
     "am.exemptChannels": "Ausgenommene Kanäle",
     "am.exemptRoles": "Ausgenommene Rollen",
-    "am.selectChannels": "Kanäle wählen (Strg für mehrere)",
-    "am.selectRoles": "Rollen wählen (Strg für mehrere)",
+    "am.exemptChannelsHint": "Regeln ignorieren Nachrichten in diesen Kanälen.",
+    "am.exemptRolesHint": "Regeln ignorieren Mitglieder mit diesen Rollen.",
+    "am.chooseChannels": "Kanäle wählen",
+    "am.chooseRoles": "Rollen wählen",
+    "am.searchChannels": "Kanäle suchen…",
+    "am.searchRoles": "Rollen suchen…",
+    "am.pickedN": "{n} ausgewählt",
+    "am.noExemptChannels": "Keine ausgenommenen Kanäle.",
+    "am.noExemptRoles": "Keine ausgenommenen Rollen.",
+    "am.channelGone": "Gelöschter Kanal ({id})",
+    "am.roleGone": "Gelöschte Rolle ({id})",
+    "am.noMatch": "Keine Treffer.",
+    "am.noChannels": "Keine Textkanäle in diesem Server gefunden.",
+    "am.noRoles": "Keine Rollen in diesem Server gefunden.",
+    "am.dirLoading": "Kanäle und Rollen des Servers werden geladen…",
+    "am.dirError": "Serverdaten konnten nicht geladen werden: {msg}",
+    "am.retry": "Erneut versuchen",
+    "am.saving": "Speichern…",
+    "am.saveOk": "Gespeichert.",
+    "am.saveFailed": "Speichern fehlgeschlagen.",
+    "am.loadError": "AutoMod-Regeln konnten nicht geladen werden: {msg}",
     "am.actions": "Aktionen",
     "am.block": "Nachricht blockieren",
     "am.alert": "Benachrichtigung an Kanal senden",
@@ -1774,6 +1844,22 @@ function automodDraftFromRule(rule) {
   };
 }
 
+// Keeps only IDs that still exist in the loaded server directory, so Discord does not reject removed roles or channels.
+// AutoMod uses exempt channels only for text and announcement channels.
+function automodExistingIds(list, kind) {
+  const ids = [...new Set((list || []).map(String).filter((id) => /^\d{1,25}$/.test(id)))];
+  if (kind === "role") {
+    if (state.roleStatus !== "ready") return ids.slice(0, 50);
+    const known = new Set((state.roles || []).map((r) => String(r.id)));
+    return ids.filter((id) => known.has(id)).slice(0, 50);
+  }
+  if (state.channelStatus !== "ready") return ids.slice(0, 50);
+  const known = new Set(
+    (state.channels || []).filter((c) => c.type === 0 || c.type === 5).map((c) => String(c.id)),
+  );
+  return ids.filter((id) => known.has(id)).slice(0, 50);
+}
+
 function automodPayload(feature, draft) {
   const meta = {};
   if (feature.triggerType === 1) {
@@ -1806,8 +1892,8 @@ function automodPayload(feature, draft) {
     trigger_metadata: meta,
     actions,
     enabled: Boolean(draft.enabled),
-    exempt_roles: (draft.exemptRoles || []).map(String).filter((id) => /^\d{1,25}$/.test(id)),
-    exempt_channels: (draft.exemptChannels || []).map(String).filter((id) => /^\d{1,25}$/.test(id)),
+    exempt_roles: automodExistingIds(draft.exemptRoles, "role"),
+    exempt_channels: automodExistingIds(draft.exemptChannels, "channel"),
   };
 }
 
@@ -1828,9 +1914,19 @@ async function saveAutomodFeature(feature, draft) {
     const created = await apiFetch(base, { method: "POST", body: JSON.stringify(payload) });
     if (created) state.automod.push(created);
   }
+  // Keep the picker in sync with what Discord accepted.
+  draft.exemptRoles = [...payload.exempt_roles];
+  draft.exemptChannels = [...payload.exempt_channels];
 }
 
-async function commitAutomod(key) {
+// Saves one AutoMod card. keepOpen keeps the channel/role picker panel and the card on screen.
+async function commitAutomod(key, { keepOpen = false } = {}) {
+  const statusEl = keepOpen ? document.querySelector(`[data-am-save="${key}"]`) : null;
+  const setStatus = (text, cls) => {
+    if (!statusEl) return;
+    statusEl.textContent = text || "";
+    statusEl.className = cls ? `am-save ${cls}` : "am-save";
+  };
   if (!state.me?.authenticated) {
     renderAutomod();
     return;
@@ -1838,10 +1934,25 @@ async function commitAutomod(key) {
   const feature = AUTOMOD_FEATURES.find((f) => f.key === key);
   const draft = state.automodDraft[key];
   if (!feature || !draft) return;
+  if (keepOpen) setStatus(dt("am.saving"), "");
   try {
     await saveAutomodFeature(feature, draft);
+    if (keepOpen) {
+      setStatus(dt("am.saveOk"), "ok");
+      pushRecent(`${dt(feature.nameKey)}: ${dt("am.saved")}`);
+      syncAutomodPickUi(key, "exemptChannels");
+      syncAutomodPickUi(key, "exemptRoles");
+      return;
+    }
     notify(`${dt(feature.nameKey)}: ${dt("am.saved")}`);
   } catch (err) {
+    if (keepOpen) {
+      setStatus(err.message || dt("am.saveFailed"), "err");
+      state.automodDraft[key] = automodDraftFromRule(automodRuleFor(key));
+      notify(err.message, true);
+      renderAutomod();
+      return;
+    }
     notify(err.message, true);
   }
   renderAutomod();
@@ -1891,6 +2002,114 @@ function automodTagsHtml(kind, list, placeholder, disabled) {
   return `<div class="am-tags">${chips}<input type="text" data-am-add="${kind}" placeholder="${escapeHtml(placeholder)}" ${disabled} autocomplete="off" /></div>`;
 }
 
+function automodPickItems(kind) {
+  if (kind === "exemptChannels") {
+    return (state.channels || [])
+      .filter((c) => c.type === 0 || c.type === 5)
+      .map((c) => ({
+        id: String(c.id),
+        name: `${channelPrefix(c.type)} ${c.name}`,
+        hay: String(c.name).toLowerCase(),
+      }));
+  }
+  return (state.roles || []).map((r) => ({
+    id: String(r.id),
+    name: `@${r.name}`,
+    hay: String(r.name).toLowerCase(),
+    color: r.color,
+  }));
+}
+
+// Returns loading, error, empty or ready for the channel/role picker of an AutoMod card.
+function automodPickState(kind) {
+  const isCh = kind === "exemptChannels";
+  const status = isCh ? state.channelStatus : state.roleStatus;
+  const items = automodPickItems(kind);
+  if (status === "error") return { status: "error", items, msg: isCh ? state.channelsError : state.rolesError };
+  if (status === "loading" || (status === "idle" && state.guildId)) return { status: "loading", items };
+  if (status === "ready" && !items.length) return { status: "empty", items };
+  return { status: "ready", items };
+}
+
+function automodPickChipsHtml(kind, selected, readOnly, key) {
+  const ids = (selected || []).map(String);
+  if (!ids.length) {
+    return `<span class="am-pick-none">${escapeHtml(dt(kind === "exemptChannels" ? "am.noExemptChannels" : "am.noExemptRoles"))}</span>`;
+  }
+  const isRole = kind === "exemptRoles";
+  return ids
+    .map((id) => {
+      const item = isRole
+        ? (state.roles || []).find((r) => String(r.id) === id)
+        : (state.channels || []).find((c) => String(c.id) === id && (c.type === 0 || c.type === 5));
+      const label = item
+        ? isRole
+          ? `@${item.name}`
+          : `${channelPrefix(item.type)} ${item.name}`
+        : dt(isRole ? "am.roleGone" : "am.channelGone", { id });
+      const dot = isRole
+        ? `<span class="role-dot ${item ? "" : "missing"}"${item ? ` style="background:${hexColor(item.color)}"` : ""}></span>`
+        : "";
+      const remove = readOnly
+        ? ""
+        : `<button type="button" data-am-pick-remove data-am-key="${key}" data-kind="${kind}" data-id="${escapeHtml(id)}" aria-label="Remove">×</button>`;
+      return `<span class="am-pick-chip ${item ? "" : "missing"}">${dot}${escapeHtml(label)}${remove}</span>`;
+    })
+    .join("");
+}
+
+// Searchable checkbox picker for exempt channels and roles. Keeps the panel open across saves.
+function automodPickHtml(kind, draft, readOnly, key) {
+  const isCh = kind === "exemptChannels";
+  const selected = new Set(((isCh ? draft.exemptChannels : draft.exemptRoles) || []).map(String));
+  const chips = `<div class="am-pick-chips" data-am-pick-chips="${kind}">${automodPickChipsHtml(kind, [...selected], readOnly, key)}</div>`;
+  const info = automodPickState(kind);
+  const hint = escapeHtml(dt(isCh ? "am.exemptChannelsHint" : "am.exemptRolesHint"));
+  if (info.status === "loading") {
+    return `<div class="am-pick">${chips}<div class="am-pick-state"><span class="tk-spinner"></span>${escapeHtml(dt("am.dirLoading"))}</div></div>`;
+  }
+  if (info.status === "error") {
+    return `<div class="am-pick">${chips}<div class="am-pick-state error"><span>${escapeHtml(dt("am.dirError", { msg: info.msg || "" }))}</span><button class="btn secondary small" type="button" data-am-pick-retry>${escapeHtml(dt("am.retry"))}</button></div></div>`;
+  }
+  if (info.status === "empty") {
+    return `<div class="am-pick">${chips}<div class="am-pick-state"><span>${escapeHtml(dt(isCh ? "am.noChannels" : "am.noRoles"))}</span><button class="btn secondary small" type="button" data-am-pick-retry>${escapeHtml(dt("am.retry"))}</button></div></div>`;
+  }
+  const controls = readOnly
+    ? ""
+    : `<div class="am-pick-controls">
+        <button class="btn secondary small" type="button" data-am-pick-toggle="${kind}">${escapeHtml(dt(isCh ? "am.chooseChannels" : "am.chooseRoles"))}</button>
+        <span class="am-hint" data-am-pick-count="${kind}">${escapeHtml(dt("am.pickedN", { n: selected.size }))}</span>
+        <span class="am-hint">${hint}</span>
+      </div>
+      <div class="am-pick-panel hidden" data-am-pick-panel="${kind}">
+        <input class="picker-search" type="search" data-am-pick-search="${kind}" placeholder="${escapeHtml(dt(isCh ? "am.searchChannels" : "am.searchRoles"))}" autocomplete="off" />
+        <div class="am-pick-list">
+          ${info.items
+            .map(
+              (it) => `<label class="am-pick-item" data-am-pick-name="${escapeHtml(it.hay)}">
+                <input type="checkbox" data-am-pick-check data-am-key="${key}" data-kind="${kind}" value="${escapeHtml(it.id)}" ${selected.has(it.id) ? "checked" : ""} />
+                ${it.color !== undefined ? `<span class="role-dot" style="background:${hexColor(it.color)}"></span>` : ""}
+                <span>${escapeHtml(it.name)}</span>
+              </label>`,
+            )
+            .join("")}
+        </div>
+        <p class="am-pick-nomatch hidden" data-am-pick-nomatch="${kind}">${escapeHtml(dt("am.noMatch"))}</p>
+      </div>`;
+  return `<div class="am-pick">${chips}${controls}</div>`;
+}
+
+function syncAutomodPickUi(key, kind) {
+  const card = document.querySelector(`.am-card[data-am-key="${key}"]`);
+  const draft = state.automodDraft[key];
+  if (!card || !draft) return;
+  const list = kind === "exemptChannels" ? draft.exemptChannels : draft.exemptRoles;
+  const chips = card.querySelector(`[data-am-pick-chips="${kind}"]`);
+  if (chips) chips.innerHTML = automodPickChipsHtml(kind, list, !state.me?.authenticated, key);
+  const count = card.querySelector(`[data-am-pick-count="${kind}"]`);
+  if (count) count.textContent = dt("am.pickedN", { n: (list || []).length });
+}
+
 function automodFeatureCard(feature) {
   const draft = state.automodDraft[feature.key] || (state.automodDraft[feature.key] = defaultAutomodDraft());
   const open = state.automodOpen.has(feature.key);
@@ -1907,12 +2126,6 @@ function automodFeatureCard(feature) {
         return `<option value="${escapeHtml(id)}" ${selected.includes(id) ? "selected" : ""}>${channelPrefix(c.type)} ${escapeHtml(c.name)}</option>`;
       })
       .join("");
-  const roleOptions = (state.roles || [])
-    .map((r) => {
-      const id = String(r.id);
-      return `<option value="${escapeHtml(id)}" ${draft.exemptRoles.includes(id) ? "selected" : ""}>@${escapeHtml(r.name)}</option>`;
-    })
-    .join("");
 
   const fields = [];
   if (feature.keywords) {
@@ -1937,15 +2150,11 @@ function automodFeatureCard(feature) {
     <div class="am-grid2">
       <div>
         <div class="am-label">${escapeHtml(dt("am.exemptChannels"))}</div>
-        <select multiple class="am-multi" data-am-exempt-channels="${key}" ${dis} title="${escapeHtml(dt("am.selectChannels"))}">
-          ${channelOptions(state.channels || [], draft.exemptChannels)}
-        </select>
+        ${automodPickHtml("exemptChannels", draft, readOnly, key)}
       </div>
       <div>
         <div class="am-label">${escapeHtml(dt("am.exemptRoles"))}</div>
-        <select multiple class="am-multi" data-am-exempt-roles="${key}" ${dis} title="${escapeHtml(dt("am.selectRoles"))}">
-          ${roleOptions}
-        </select>
+        ${automodPickHtml("exemptRoles", draft, readOnly, key)}
       </div>
     </div>
     <div>
@@ -1986,6 +2195,7 @@ function automodFeatureCard(feature) {
     <div class="am-body ${open ? "" : "hidden"}">
       ${fields.join("")}
       ${actionsHtml}
+      <div class="am-save-line"><span class="am-save" data-am-save="${key}"></span></div>
     </div>
   </div>`;
 }
@@ -2003,6 +2213,14 @@ function renderAutomod() {
 
   if (!state.guildId) {
     el.innerHTML = `<div class="empty-state small">${escapeHtml(readOnly ? dt("am.loginNeeded") : dt("am.selectServer"))}</div>`;
+    return;
+  }
+  if (state.automodStatus === "loading") {
+    el.innerHTML = `<div class="empty-state small"><span class="tk-spinner"></span>${escapeHtml(dt("am.loading"))}</div>`;
+    return;
+  }
+  if (state.automodStatus === "error") {
+    el.innerHTML = `<div class="am-load-error"><span>${escapeHtml(dt("am.loadError", { msg: state.automodError || "" }))}</span><button class="btn secondary small" type="button" data-am-reload>${escapeHtml(dt("am.retry"))}</button></div>`;
     return;
   }
 
@@ -2031,6 +2249,8 @@ function renderAutomod() {
 }
 
 function resetAutomodDrafts() {
+  state.automodStatus = "idle";
+  state.automodError = "";
   state.automodDraft = {};
   AUTOMOD_FEATURES.forEach((f) => {
     state.automodDraft[f.key] = defaultAutomodDraft();
@@ -2044,11 +2264,17 @@ async function loadAutomod() {
     renderAutomod();
     return;
   }
-  $("automodList").innerHTML = `<div class="empty-state small">${escapeHtml(dt("am.loading"))}</div>`;
+  state.automodStatus = "loading";
+  state.automodError = "";
+  renderAutomod();
   try {
-    state.automod = await apiFetch(`/api/discord/guilds/${encodeURIComponent(String(state.guildId))}/automod`);
+    const rules = await apiFetch(`/api/discord/guilds/${encodeURIComponent(String(state.guildId))}/automod`);
+    state.automod = Array.isArray(rules) ? rules : [];
+    state.automodStatus = "ready";
   } catch (err) {
     state.automod = [];
+    state.automodStatus = "error";
+    state.automodError = err.message || "";
     notify(`AutoMod: ${err.message}`, true);
   }
   AUTOMOD_FEATURES.forEach((f) => {
@@ -2057,7 +2283,65 @@ async function loadAutomod() {
   renderAutomod();
 }
 
+// Reloads the server channel/role directory after a failed load or an empty result.
+async function retryAutomodDirectory() {
+  if (!state.guildId) return;
+  await fetchGuildDirectory();
+  renderAutomod();
+}
+
 $("automodList").addEventListener("click", async (e) => {
+  const pickToggle = e.target.closest("[data-am-pick-toggle]");
+  if (pickToggle) {
+    e.preventDefault();
+    const card = pickToggle.closest("[data-am-key]");
+    const panel = card?.querySelector(`[data-am-pick-panel="${pickToggle.dataset.amPickToggle}"]`);
+    if (!panel) return;
+    const willOpen = panel.classList.contains("hidden");
+    panel.classList.toggle("hidden", !willOpen);
+    if (willOpen) {
+      const search = panel.querySelector("[data-am-pick-search]");
+      if (search) {
+        search.value = "";
+        search.dispatchEvent(new Event("input", { bubbles: true }));
+        search.focus();
+      }
+    }
+    return;
+  }
+
+  const pickRemove = e.target.closest("[data-am-pick-remove]");
+  if (pickRemove) {
+    e.preventDefault();
+    if (!state.me?.authenticated) return;
+    const kind = pickRemove.dataset.kind === "exemptChannels" ? "exemptChannels" : "exemptRoles";
+    const key = pickRemove.dataset.amKey;
+    const id = String(pickRemove.dataset.id);
+    const draft = state.automodDraft[key];
+    if (!draft) return;
+    draft[kind] = (draft[kind] || []).filter((x) => String(x) !== id);
+    const card = pickRemove.closest("[data-am-key]");
+    const box = card?.querySelector(`[data-am-pick-check][data-kind="${kind}"][value="${id}"]`);
+    if (box) box.checked = false;
+    syncAutomodPickUi(key, kind);
+    await commitAutomod(key, { keepOpen: true });
+    return;
+  }
+
+  const pickRetry = e.target.closest("[data-am-pick-retry]");
+  if (pickRetry) {
+    e.preventDefault();
+    await retryAutomodDirectory();
+    return;
+  }
+
+  const reload = e.target.closest("[data-am-reload]");
+  if (reload) {
+    e.preventDefault();
+    await loadAutomod();
+    return;
+  }
+
   const remove = e.target.closest("[data-am-remove]");
   if (remove) {
     e.preventDefault();
@@ -2137,6 +2421,9 @@ $("automodList").addEventListener("change", async (e) => {
     return;
   }
 
+  // Exempt channel/role checkboxes are handled by the picker listener below (keeps the panel open).
+  if (t.hasAttribute("data-am-pick-check")) return;
+
   const card = t.closest("[data-am-key]");
   if (!card) return;
   const key = card.dataset.amKey;
@@ -2147,9 +2434,44 @@ $("automodList").addEventListener("change", async (e) => {
   if ("amRaid" in t.dataset) draft.raid = t.checked;
   if ("amAlert" in t.dataset) draft.alertChannel = t.value;
   if ("amTimeout" in t.dataset) draft.timeoutMin = Math.max(0, Math.min(40320, Number(t.value) || 0));
-  if ("amExemptChannels" in t.dataset) draft.exemptChannels = Array.from(t.selectedOptions).map((o) => o.value);
-  if ("amExemptRoles" in t.dataset) draft.exemptRoles = Array.from(t.selectedOptions).map((o) => o.value);
   await commitAutomod(key);
+});
+
+$("automodList").addEventListener("change", async (e) => {
+  const t = e.target;
+  if (!t || !t.dataset || !t.hasAttribute("data-am-pick-check")) return;
+  if (!state.me?.authenticated) {
+    t.checked = !t.checked;
+    notify(dt("msg.loginNeeded"), true);
+    return;
+  }
+  const kind = t.dataset.kind === "exemptChannels" ? "exemptChannels" : "exemptRoles";
+  const key = t.dataset.amKey;
+  const draft = state.automodDraft[key];
+  if (!draft) return;
+  const id = String(t.value);
+  const set = new Set((draft[kind] || []).map(String));
+  if (t.checked) set.add(id);
+  else set.delete(id);
+  draft[kind] = [...set];
+  syncAutomodPickUi(key, kind);
+  await commitAutomod(key, { keepOpen: true });
+});
+
+$("automodList").addEventListener("input", (e) => {
+  const search = e.target?.closest?.("[data-am-pick-search]");
+  if (!search) return;
+  const panel = search.closest("[data-am-pick-panel]");
+  if (!panel) return;
+  const q = String(search.value || "").trim().toLowerCase();
+  let shown = 0;
+  panel.querySelectorAll(".am-pick-item").forEach((row) => {
+    const hit = !q || String(row.dataset.amPickName || "").includes(q);
+    row.classList.toggle("is-hidden", !hit);
+    if (hit) shown += 1;
+  });
+  const nomatch = panel.querySelector("[data-am-pick-nomatch]");
+  if (nomatch) nomatch.classList.toggle("hidden", shown > 0);
 });
 
 $("automodList").addEventListener("keydown", async (e) => {
@@ -2600,6 +2922,10 @@ async function loadGuilds() {
       guildSelect.disabled = true;
       state.roles = [];
       state.channels = [];
+      state.roleStatus = "idle";
+      state.rolesError = "";
+      state.channelStatus = "idle";
+      state.channelsError = "";
       state.settings = { auto_role_id: "", language: state.dashLang };
       Object.values(state.pickers).forEach((p) => p.render());
       renderSettings();

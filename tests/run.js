@@ -581,6 +581,20 @@ try {
       body: JSON.stringify({ name: "Links", trigger_type: 1, trigger_metadata: {}, actions: [{ type: 1 }] }),
     });
     assert.equal(badFullPatch.status, 400);
+    // Exempt roles/channels pass validation and reach Discord; invalid IDs are dropped on the server.
+    const withExempt = await fetch(url, {
+      method: "POST",
+      headers: keyHeaders,
+      body: JSON.stringify({
+        name: "Rule",
+        trigger_type: 3,
+        actions: [{ type: 1 }],
+        enabled: true,
+        exempt_roles: ["123456789012345678", "not-an-id"],
+        exempt_channels: ["234567890123456789"],
+      }),
+    });
+    assert.equal(withExempt.status, 500);
   });
 
   await test("AutoMod cards, dashboard language, and single slash command registration", async () => {
@@ -593,6 +607,14 @@ try {
       assert.ok(appJs.includes(`"${key}"`), `missing feature ${key}`);
     }
     assert.ok(appJs.includes("function automodFeatureCard"));
+    // AutoMod exempt channels and roles use a searchable checkbox picker, not a native multi-select.
+    assert.ok(appJs.includes("function automodPickHtml"));
+    assert.ok(appJs.includes("function automodExistingIds"));
+    assert.ok(appJs.includes("data-am-pick-check"));
+    assert.ok(appJs.includes("keepOpen: true"));
+    assert.ok(!appJs.includes("am-multi"));
+    assert.ok(!appJs.includes("amExemptChannels"));
+    assert.ok(!appJs.includes("amExemptRoles"));
     assert.ok(appJs.includes("applyDashboardLanguage"));
     assert.ok(appJs.includes("ar: {") && appJs.includes("de: {"));
     assert.ok(html.includes('data-i18n="general.language"'));
@@ -687,8 +709,8 @@ try {
     const statusRes = await fetch(`${base}/api/status`);
     assert.equal(statusRes.headers.get("cache-control"), "no-store");
     const html = await page.text();
-    assert.match(html, /app\.js\?v=14/);
-    assert.match(html, /styles\.css\?v=14/);
+    assert.match(html, /app\.js\?v=15/);
+    assert.match(html, /styles\.css\?v=15/);
     assert.match(html, /DevBot/);
     assert.match(html, /id="landing"/);
     assert.match(html, /id="tab-general"/);
