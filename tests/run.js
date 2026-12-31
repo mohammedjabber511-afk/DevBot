@@ -24,7 +24,6 @@ const { createApp } = await import("../src/server/app.js");
 const { sanitizeNextPath, BOT_PERMISSIONS, AuthService } = await import("../src/server/oauth.js");
 const { APPLICATION_CONFIG_PATH, AUTOMOD_CONFIG_PATH, COMMAND_CONFIG_PATH, GUILD_SETTINGS_PATH, LEVELING_CONFIG_PATH, LEVELS_PATH, LOG_CONFIG_PATH, STATUS_PATH, TICKET_CONFIG_PATH, WELCOME_CONFIG_PATH, WELCOME_BACKGROUND_DIR } = await import("../src/config.js");
 const {
-  DEFAULT_QUESTION_MAX_LENGTH,
   APPLICATION_LIMITS,
   DEFAULT_ACCEPT_MESSAGE,
   applyQuestionOrder,
@@ -1668,8 +1667,8 @@ try {
     const statusRes = await fetch(`${base}/api/status`);
     assert.equal(statusRes.headers.get("cache-control"), "no-store");
     const html = await page.text();
-    assert.match(html, /app\.js\?v=30/);
-    assert.match(html, /styles\.css\?v=30/);
+    assert.match(html, /app\.js\?v=31/);
+    assert.match(html, /styles\.css\?v=31/);
     // Staff applications tab and its controls exist in the dashboard.
     assert.match(html, /data-tab="applications"/);
     assert.match(html, /id="tab-applications"/);
@@ -2468,11 +2467,14 @@ try {
 
     const questions = [];
     for (let i = 0; i < 12; i += 1) {
-      questions.push(normalizeQuestion({ label: `Question ${i + 1}`, help: i === 0 ? "Tell us about you" : "", max_length: i % 2 ? 2000 : 300, required: i !== 2 }, { keepId: false }));
+      questions.push(normalizeQuestion({ label: `Question ${i + 1}`, help: i === 0 ? "Tell us about you" : "", required: i !== 2 }, { keepId: false }));
     }
     assert.equal(questions.length, 12);
-    assert.equal(questions[1].max_length, 2000);
     assert.equal(questions[2].required, false);
+    // Questions keep only text, help and the required flag. Long questions are saved in full.
+    assert.deepEqual(Object.keys(normalizeQuestion({ label: "A" })).sort(), ["help", "id", "label", "required"]);
+    assert.equal(normalizeQuestion({ label: "L".repeat(1500) }).label.length, 1500);
+    assert.equal(normalizeQuestion({ label: "Old", type: "long", max_length: 200 }).label, "Old");
     assert.match(questions[0].id, /^q_[a-f0-9]+$/);
 
     cfg.questions = questions;
@@ -2513,23 +2515,18 @@ try {
 
     // Discord form limits and bad input are rejected with clear errors.
     assert.ok(validateQuestionInput({ label: "" }).error);
-    assert.match(validateQuestionInput({ label: "x".repeat(46) }).error, /45/);
     assert.match(validateQuestionInput({ label: "Q", help: "x".repeat(101) }).error, /100/);
-    assert.ok(validateQuestionInput({ label: "Q", max_length: 0 }).error);
-    assert.ok(validateQuestionInput({ label: "Q", max_length: 4001 }).error);
-    assert.ok(validateQuestionInput({ label: "Q", max_length: 12.5 }).error);
-    assert.ok(validateQuestionInput({ label: "Q", max_length: "abc" }).error);
     assert.ok(validateQuestionInput({ label: "Q", required: "yes" }).error);
-    assert.equal(validateQuestionInput({ label: "Short", max_length: 1200, required: false }).value.max_length, 1200);
-    assert.equal(validateQuestionInput({ label: "Short", max_length: "250" }).value.max_length, 250);
-    // Each question keeps its own character limit; old questions with a type still load.
-    assert.equal(normalizeQuestion({ label: "Free", max_length: 900 }).max_length, 900);
-    assert.equal(normalizeQuestion({ label: "Free", max_length: 99999 }).max_length, 4000);
-    assert.equal(normalizeQuestion({ label: "Legacy", type: "long" }).max_length, 2000);
-    assert.equal(normalizeQuestion({ label: "Legacy", type: "short" }).max_length, DEFAULT_QUESTION_MAX_LENGTH);
-    assert.equal(validateQuestionInput({ label: "Q" }).value.max_length, undefined);
-    assert.ok(APPLICATION_LIMITS.label <= 45);
-    assert.equal(APPLICATION_LIMITS.max_length, 4000);
+    // A long question sentence is accepted in full (well past Discord's 45-character label).
+    const longQuestion = "Please tell us why you want to join our staff team, what you can bring to the server and how much time you can give every week";
+    assert.ok(longQuestion.length > 100);
+    assert.equal(validateQuestionInput({ label: longQuestion }).value.label, longQuestion);
+    assert.equal(validateQuestionInput({ label: "x".repeat(2000) }).value.label.length, 2000);
+    assert.match(validateQuestionInput({ label: "x".repeat(2001) }).error, /2000/);
+    // Answers allow Discord's maximum of 4000 characters, with no per-question limit.
+    assert.ok(APPLICATION_LIMITS.label > 45);
+    assert.equal(APPLICATION_LIMITS.modal_label, 45);
+    assert.equal(APPLICATION_LIMITS.answer, 4000);
     assert.ok(validateApplicationSettingsInput({ panel_color: "blue" }).error);
     assert.ok(validateApplicationSettingsInput({ reviewer_roles: ["abc"] }).error);
     assert.ok(validateApplicationSettingsInput({ accept_message: "" }).error);
@@ -2539,11 +2536,12 @@ try {
 
   await test("application forms split into Discord modal steps and review payloads stay in limits", () => {
     const questions = Array.from({ length: 12 }, (_, i) =>
-      normalizeQuestion({ id: `q_${(i + 10).toString(16).padStart(6, "0")}`, label: `Q${i + 1}`, max_length: i % 2 ? 1500 : 200, required: i !== 0 }),
+      normalizeQuestion({ id: `q_${(i + 10).toString(16).padStart(6, "0")}`, label: i === 0 ? "Q1 ".repeat(30).trim() : `Q${i + 1}`, required: i !== 0 }),
     );
     const steps = buildQuestionSteps(questions);
     assert.deepEqual(steps.map((s) => s.length), [5, 5, 2]);
     assert.equal(steps[2][1].label, "Q12");
+    assert.ok(steps[0][0].label.length > 45);
     assert.deepEqual(buildQuestionSteps([]), []);
 
     const settings = normalizeApplicationSettings({ panel_title: "Staff", panel_description: "Apply now", button_label: "Open form", panel_color: "#123456" });
@@ -2577,6 +2575,20 @@ try {
         }
       }
     }
+    // A long answer is split across fields instead of being cut at 1024 characters.
+    const longRecord = normalizeApplicationRecord({
+      user_id: "42",
+      username: "ali",
+      answers: [{ question_id: "q1", label: "Why us?", answer: "y".repeat(2500) }],
+    });
+    const longFields = buildReviewPayloads(longRecord, "Dev Server").flatMap((m) => m.embeds.flatMap((e) => e.fields || []));
+    const answerParts = longFields.filter((f) => f.name.startsWith("Why us?"));
+    assert.equal(answerParts.length, 3);
+    assert.equal(answerParts.map((f) => f.value).join("").length, 2500);
+    assert.ok(answerParts.every((f) => f.value.length <= 1024 && f.name.length <= 256));
+    assert.match(answerParts[0].name, /\(1\/3\)/);
+    assert.equal(normalizeApplicationRecord({ user_id: "1", answers: [{ label: "L", answer: "z".repeat(5000) }] }).answers[0].answer.length, 4000);
+
     const first = pending[0];
     assert.deepEqual(first.allowedMentions, { parse: [] });
     assert.match(first.embeds[0].fields[0].value, /<@42>/);
@@ -2852,7 +2864,8 @@ try {
     assert.equal(initial.questions.length, 0);
     assert.equal(initial.settings.panel_title, "Staff Applications");
     assert.equal(initial.panelSummary.posted, false);
-    assert.equal(initial.limits.max_length, 4000);
+    assert.equal(initial.limits.answer, 4000);
+    assert.equal(initial.limits.modal_label, 45);
     assert.ok(Array.isArray(initial.variables) && initial.variables.includes("{server}"));
     assert.equal((await fetch(`${base}/api/guilds/bad/applications`)).status, 400);
 
@@ -2885,21 +2898,21 @@ try {
 
     assert.equal((await fetch(`${url}/questions`, { method: "POST", headers, body: JSON.stringify({ label: "Name" }) })).status, 401);
     assert.equal((await fetch(`${url}/questions`, { method: "POST", headers: keyHeaders, body: JSON.stringify({ label: "" }) })).status, 400);
-    assert.equal((await fetch(`${url}/questions`, { method: "POST", headers: keyHeaders, body: JSON.stringify({ label: "x".repeat(46) }) })).status, 400);
-    assert.equal((await fetch(`${url}/questions`, { method: "POST", headers: keyHeaders, body: JSON.stringify({ label: "Q", max_length: 0 }) })).status, 400);
-    assert.equal((await fetch(`${url}/questions`, { method: "POST", headers: keyHeaders, body: JSON.stringify({ label: "Q", max_length: 5000 }) })).status, 400);
-    const q1Res = await fetch(`${url}/questions`, { method: "POST", headers: keyHeaders, body: JSON.stringify({ label: "Name", max_length: 200, required: true }) });
+    assert.equal((await fetch(`${url}/questions`, { method: "POST", headers: keyHeaders, body: JSON.stringify({ label: "x".repeat(2001) }) })).status, 400);
+    const longLabel = "Please tell us why you want to join our staff team, what you can bring to the server and how much time you can give every week";
+    assert.ok(longLabel.length > 45);
+    const q1Res = await fetch(`${url}/questions`, { method: "POST", headers: keyHeaders, body: JSON.stringify({ label: "Name", required: true }) });
     assert.equal(q1Res.status, 201);
     const q1Body = await q1Res.json();
     assert.match(q1Body.question.id, /^q_[a-f0-9]+$/);
-    assert.equal(q1Body.question.max_length, 200);
+    assert.equal(q1Body.question.label, "Name");
+    assert.equal(q1Body.question.max_length, undefined);
     const q1 = q1Body.question.id;
-    const q2Body = await (await fetch(`${url}/questions`, { method: "POST", headers: keyHeaders, body: JSON.stringify({ label: "Why us?", max_length: 1500, help: "Tell us", required: false }) })).json();
+    const q2Body = await (await fetch(`${url}/questions`, { method: "POST", headers: keyHeaders, body: JSON.stringify({ label: longLabel, help: "Tell us", required: false }) })).json();
     const q2 = q2Body.question.id;
-    assert.equal(q2Body.questions.find((q) => q.id === q2).max_length, 1500);
+    assert.equal(q2Body.questions.find((q) => q.id === q2).label, longLabel);
     const q3Body = await (await fetch(`${url}/questions`, { method: "POST", headers: keyHeaders, body: JSON.stringify({ label: "Extra" }) })).json();
     const q3 = q3Body.question.id;
-    assert.equal(q3Body.questions.find((q) => q.id === q3).max_length, DEFAULT_QUESTION_MAX_LENGTH);
 
     assert.equal((await fetch(`${url}/questions/${q2}`, { method: "PUT", headers, body: JSON.stringify({ label: "X" }) })).status, 401);
     assert.equal((await fetch(`${url}/questions/q_ffffff`, { method: "PUT", headers: keyHeaders, body: JSON.stringify({ label: "X" }) })).status, 404);
@@ -2907,10 +2920,10 @@ try {
     assert.equal(updated.questions[1].label, "Why join us?");
     assert.equal(updated.questions[1].required, true);
     assert.equal(updated.questions[1].help, "Tell us");
-    assert.equal(updated.questions[1].max_length, 1500);
-    assert.equal((await fetch(`${url}/questions/${q2}`, { method: "PUT", headers: keyHeaders, body: JSON.stringify({ max_length: 0 }) })).status, 400);
-    const limitEdited = await (await fetch(`${url}/questions/${q2}`, { method: "PUT", headers: keyHeaders, body: JSON.stringify({ max_length: 3200 }) })).json();
-    assert.equal(limitEdited.questions[1].max_length, 3200);
+    assert.equal((await fetch(`${url}/questions/${q2}`, { method: "PUT", headers: keyHeaders, body: JSON.stringify({ label: "x".repeat(2001) }) })).status, 400);
+    const edited = await (await fetch(`${url}/questions/${q2}`, { method: "PUT", headers: keyHeaders, body: JSON.stringify({ label: longLabel, help: "Tell us more" }) })).json();
+    assert.equal(edited.questions[1].label, longLabel);
+    assert.equal(edited.questions[1].help, "Tell us more");
 
     const badOrder = await fetch(`${url}/questions/order`, { method: "PUT", headers: keyHeaders, body: JSON.stringify({ order: [q1] }) });
     assert.equal(badOrder.status, 400);

@@ -13,7 +13,6 @@ import {
 import { logger } from "../lib/logger.js";
 import {
   APPLICATION_LIMITS,
-  DEFAULT_QUESTION_MAX_LENGTH,
   QUESTIONS_PER_MODAL,
   findApplication,
   loadApplicationConfig,
@@ -306,14 +305,6 @@ async function refreshReviewMessages(guild, application, cfg) {
   }
 }
 
-// Each question sets its own character limit (1 to 4000). Answers longer than
-// 400 characters open in a paragraph box so they get room to type.
-function questionMaxLength(q) {
-  const n = Number(q?.max_length);
-  if (!Number.isFinite(n) || n < 1) return DEFAULT_QUESTION_MAX_LENGTH;
-  return Math.min(Math.round(n), APPLICATION_LIMITS.max_length);
-}
-
 function modalForStep(draft, cfg) {
   const steps = buildQuestionSteps(cfg.questions);
   const step = steps[draft.step] || [];
@@ -321,14 +312,17 @@ function modalForStep(draft, cfg) {
     .setCustomId(`app:step:${draft.token}:${draft.step}`)
     .setTitle(trim(`Application ${draft.step + 1}/${steps.length}`, 45));
   for (const q of step) {
-    const max = questionMaxLength(q);
+    // Discord limits a text input label to 45 characters, so a long question
+    // shows its first 45 characters here. The full text is kept and shown to
+    // staff in the review channel. Answers allow up to 4000 characters.
+    const max = APPLICATION_LIMITS.answer;
     const input = new TextInputBuilder()
       .setCustomId(`q:${q.id}`)
-      .setLabel(trim(q.label, 45))
-      .setStyle(max > 400 ? TextInputStyle.Paragraph : TextInputStyle.Short)
+      .setLabel(trim(q.label, APPLICATION_LIMITS.modal_label))
+      .setStyle(TextInputStyle.Paragraph)
       .setRequired(Boolean(q.required))
       .setMaxLength(max);
-    if (q.help) input.setPlaceholder(trim(q.help, 100));
+    if (q.help) input.setPlaceholder(trim(q.help, APPLICATION_LIMITS.help));
     const prev = draft.answers[q.id];
     if (prev) input.setValue(String(prev).slice(0, max));
     modal.addComponents(new ActionRowBuilder().addComponents(input));
@@ -409,7 +403,7 @@ async function handleStepSubmit(interaction, parts) {
     } catch {
       value = "";
     }
-    const max = questionMaxLength(q);
+    const max = APPLICATION_LIMITS.answer;
     if (value.length > max) tooLong.push(q.label);
     if (q.required && !value) missing.push(q.label);
     if (value) draft.answers[q.id] = value.slice(0, max);

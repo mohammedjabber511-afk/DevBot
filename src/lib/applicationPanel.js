@@ -144,11 +144,20 @@ function answerEmbeds(application) {
     chars = 0;
   };
   for (const item of answers) {
+    // Long answers are split into several fields so no text is cut at Discord's
+    // 1024-character field limit. The full question text stays in the field name.
     const name = trim(item.label || "Question", 256);
-    const value = trim(item.answer || "—", 1024);
-    if (fields.length >= 25 || chars + name.length + value.length > 5200) flush();
-    fields.push({ name, value, inline: false });
-    chars += name.length + value.length;
+    const texts = [];
+    const answer = String(item.answer || "—");
+    for (let i = 0; i < answer.length; i += 1000) texts.push(answer.slice(i, i + 1000));
+    if (!texts.length) texts.push("—");
+    texts.forEach((text, index) => {
+      const partName = texts.length > 1 ? trim(`${name} (${index + 1}/${texts.length})`, 256) : name;
+      const value = text || "—";
+      if (fields.length >= 25 || chars + partName.length + value.length > 5200) flush();
+      fields.push({ name: partName, value, inline: false });
+      chars += partName.length + value.length;
+    });
   }
   flush();
   return embeds;
