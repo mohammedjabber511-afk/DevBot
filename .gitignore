@@ -35,3 +35,5 @@ venv/
 Thumbs.db
 .freebuff/
 .cloud-attachments/
+# Local upload package for the host (contains .env)
+host-upload/
