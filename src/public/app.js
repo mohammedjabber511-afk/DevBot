@@ -4559,6 +4559,16 @@ function renderStatus(status) {
     landingDot.className = `status-dot ${dotClass}`;
     $("landingStatus").textContent = online ? "Online" : "Offline";
     $("landingServers").textContent = online ? String(bot.guilds ?? 0) : "—";
+    // Total members across the servers the bot is in, from the bot status heartbeat.
+    const membersTotal = Number.isFinite(Number(bot.users))
+      ? Number(bot.users)
+      : Object.values(bot.guildMembers || {}).reduce((sum, n) => sum + (Number(n) || 0), 0);
+    const landingMembers = $("landingMembers");
+    if (landingMembers) {
+      landingMembers.textContent = online && Number.isFinite(membersTotal) && membersTotal >= 0
+        ? membersTotal.toLocaleString("en-US")
+        : "—";
+    }
     if (panel.commandCount) $("landingCommands").textContent = String(panel.commandCount);
   }
 }

@@ -814,8 +814,11 @@ try {
     const statusRes = await fetch(`${base}/api/status`);
     assert.equal(statusRes.headers.get("cache-control"), "no-store");
     const html = await page.text();
-    assert.match(html, /app\.js\?v=20/);
-    assert.match(html, /styles\.css\?v=20/);
+    assert.match(html, /app\.js\?v=21/);
+    assert.match(html, /styles\.css\?v=21/);
+    // Guest landing page shows the real server count and total member count.
+    assert.match(html, /id="landingServers"/);
+    assert.match(html, /id="landingMembers"/);
     // Overview shows the real member count of the selected server instead of the command total.
     assert.match(html, /id="statMembers"/);
     assert.ok(!html.includes("id=\"statCommands\""));
@@ -849,6 +852,7 @@ try {
     assert.match(jsText, /\/members\/count/);
     assert.ok(jsText.includes("\"stat.members\": \"الأعضاء\"") && jsText.includes("\"stat.members\": \"Mitglieder\""));
     assert.match(jsText, /function urlWantsDashboard\(\)/);
+    assert.ok(jsText.includes('$("landingMembers")'));
     // The old Commands card is gone, so no script may write to it (that threw and blanked the page).
     assert.ok(!jsText.includes("statCommands"));
     assert.match(jsText, /function renderTickets/);
