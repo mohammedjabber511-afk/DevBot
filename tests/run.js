@@ -22,7 +22,27 @@ const { generalCommands } = await import("../src/bot/commands/general.js");
 const { moderationCommands } = await import("../src/bot/commands/moderation.js");
 const { createApp } = await import("../src/server/app.js");
 const { sanitizeNextPath, BOT_PERMISSIONS, AuthService } = await import("../src/server/oauth.js");
-const { AUTOMOD_CONFIG_PATH, COMMAND_CONFIG_PATH, GUILD_SETTINGS_PATH, LOG_CONFIG_PATH, STATUS_PATH, TICKET_CONFIG_PATH } = await import("../src/config.js");
+const { AUTOMOD_CONFIG_PATH, COMMAND_CONFIG_PATH, GUILD_SETTINGS_PATH, LEVELING_CONFIG_PATH, LEVELS_PATH, LOG_CONFIG_PATH, STATUS_PATH, TICKET_CONFIG_PATH } = await import("../src/config.js");
+const {
+  DEFAULT_LEVELUP_MESSAGE,
+  loadLevelingConfig,
+  normalizeLevelingSettings,
+  saveLevelingConfig,
+  validateLevelingInput,
+} = await import("../src/lib/levelingConfig.js");
+const {
+  addMessageXp,
+  getGuildMemberCount,
+  getLeaderboard,
+  getUserLevel,
+  getUserRank,
+  levelFromXp,
+  progressFromXp,
+  resetLevelStoreCache,
+  totalXpForLevel,
+  xpForLevel,
+} = await import("../src/lib/levelStore.js");
+const { handleLevelingMessage, renderLevelupMessage, resetLevelingRuntime } = await import("../src/bot/leveling.js");
 const {
   TICKET_ACTIONS,
   loadTicketConfig,
@@ -186,11 +206,12 @@ await test("migrates legacy Python warnings database and keeps data", async () =
 });
 
 console.log("\nSlash commands");
-await test("all 20 commands are defined with unique names matching the catalog", () => {
+await test("all 22 commands are defined with unique names matching the catalog", () => {
   const all = [...generalCommands, ...moderationCommands];
   const names = all.map((c) => c.data.toJSON().name);
-  assert.equal(names.length, 20);
-  assert.equal(new Set(names).size, 20);
+  assert.equal(names.length, 22);
+  assert.equal(new Set(names).size, 22);
+  assert.ok(names.includes("rank") && names.includes("leaderboard"));
   assert.deepEqual([...names].sort(), Object.keys(DEFAULT_COMMANDS).sort());
   for (const cmd of all) assert.equal(typeof cmd.execute, "function");
   const modNames = moderationCommands.map((c) => c.data.toJSON().name);
@@ -298,8 +319,252 @@ await test("saves log settings per server and keeps them after reload", () => {
   }
 });
 
+console.log("\nLeveling");
+const backupLevelingConfig = fs.existsSync(LEVELING_CONFIG_PATH) ? fs.readFileSync(LEVELING_CONFIG_PATH) : null;
+const backupLevels = fs.existsSync(LEVELS_PATH) ? fs.readFileSync(LEVELS_PATH) : null;
+const lvGuild = "777777777777777777";
+const lvOther = "888888888888888888";
+const roleReward = "300000000000000001";
+const roleExempt = "300000000000000002";
+const channelExempt = "200000000000000009";
+
+function levelingMessage(opts = {}) {
+  const guildId = opts.guildId || lvGuild;
+  const userId = opts.userId || "100000000000000001";
+  const channelId = opts.channelId || "200000000000000001";
+  const sent = [];
+  const addedRoles = [];
+  const makeChannel = (id) => ({
+    id,
+    isTextBased: () => true,
+    send: async (payload) => {
+      sent.push({ channelId: id, ...payload });
+      return {};
+    },
+  });
+  const channel = makeChannel(channelId);
+  const levelupChannel = makeChannel("200000000000000002");
+  const member = {
+    id: userId,
+    user: { id: userId, username: opts.username || "tester", bot: Boolean(opts.bot) },
+    displayName: opts.username || "Tester",
+    roles: {
+      cache: new Map((opts.roleIds || []).map((id) => [String(id), { id: String(id) }])),
+      add: async (id, reason) => {
+        addedRoles.push({ id: String(id), reason });
+      },
+    },
+  };
+  return {
+    sent,
+    addedRoles,
+    message: {
+      guild: {
+        id: guildId,
+        name: "Test Server",
+        channels: { cache: new Map([["200000000000000002", levelupChannel], [channelId, channel]]) },
+        roles: { cache: new Map([[roleReward, { id: roleReward }]]) },
+      },
+      guildId,
+      channel,
+      channelId,
+      author: { id: userId, username: opts.username || "tester", bot: Boolean(opts.bot) },
+      member,
+      content: opts.content === undefined ? "hello there" : opts.content,
+      webhookId: opts.webhookId || null,
+      system: Boolean(opts.system),
+    },
+  };
+}
+
+try {
+  await test("leveling math: XP curve, level and progress", () => {
+    assert.equal(xpForLevel(0), 100);
+    assert.equal(xpForLevel(1), 155);
+    assert.equal(totalXpForLevel(0), 0);
+    assert.equal(totalXpForLevel(1), 100);
+    assert.equal(totalXpForLevel(2), 255);
+    assert.equal(levelFromXp(99), 0);
+    assert.equal(levelFromXp(100), 1);
+    assert.equal(levelFromXp(255), 2);
+    const p = progressFromXp(155);
+    assert.equal(p.level, 1);
+    assert.equal(p.current, 55);
+    assert.equal(p.needed, 155);
+    assert.equal(p.percent, 35);
+  });
+
+  await test("leveling settings normalize, validate and save per server", () => {
+    const d = normalizeLevelingSettings({});
+    assert.equal(d.enabled, false);
+    assert.equal(d.xp_min, 15);
+    assert.equal(d.xp_max, 25);
+    assert.equal(d.cooldown_seconds, 60);
+    assert.equal(d.levelup_message, DEFAULT_LEVELUP_MESSAGE);
+    assert.ok(validateLevelingInput({ xp_min: 20, xp_max: 10 }).error);
+    assert.ok(validateLevelingInput({ reward_roles: [{ level: 1, role_id: "abc" }] }).error);
+    assert.ok(validateLevelingInput({ reward_roles: [{ level: 5, role_id: "123" }, { level: 5, role_id: "456" }] }).error);
+    assert.ok(validateLevelingInput({ levelup_channel_id: "nope" }).error);
+    const good = validateLevelingInput({
+      enabled: true,
+      xp_min: 10,
+      xp_max: 20,
+      cooldown_seconds: 30,
+      anti_spam: false,
+      levelup_enabled: true,
+      spam_window_seconds: 10,
+      spam_max_messages: 5,
+      exempt_channels: ["10", "10", "11"],
+      exempt_roles: ["20"],
+      reward_roles: [{ level: 5, role_id: "300" }, { level: 1, role_id: "200" }],
+      levelup_message: "Hi {user} L{level}",
+      levelup_channel_id: "",
+    });
+    assert.equal(good.error, undefined);
+    saveLevelingConfig(lvGuild, good.value);
+    const loaded = loadLevelingConfig(lvGuild);
+    assert.equal(loaded.enabled, true);
+    assert.deepEqual(loaded.exempt_channels, ["10", "11"]);
+    assert.deepEqual(loaded.reward_roles, [{ level: 1, role_id: "200" }, { level: 5, role_id: "300" }]);
+    assert.equal(loaded.levelup_message, "Hi {user} L{level}");
+    assert.equal(loadLevelingConfig(lvOther).enabled, false);
+  });
+
+  await test("message XP, level-up message and reward roles work and persist", async () => {
+    saveLevelingConfig(lvGuild, {
+      enabled: true,
+      xp_min: 100,
+      xp_max: 100,
+      cooldown_seconds: 0,
+      anti_spam: false,
+      levelup_enabled: true,
+      levelup_message: "GG {user} reached level {level} in {server}",
+      levelup_channel_id: "",
+      exempt_channels: [channelExempt],
+      exempt_roles: [roleExempt],
+      reward_roles: [{ level: 1, role_id: roleReward }],
+    });
+    resetLevelingRuntime();
+    resetLevelStoreCache();
+
+    const bot = levelingMessage({ userId: "100000000000000002", bot: true });
+    assert.equal((await handleLevelingMessage(bot.message)).status, "ignored");
+    assert.equal((await handleLevelingMessage({ guild: null, author: { id: "100000000000000003", bot: false }, content: "dm" })).status, "ignored");
+    const cmd = levelingMessage({ userId: "100000000000000003", content: "!ping" });
+    assert.equal((await handleLevelingMessage(cmd.message)).status, "command");
+    const exemptChannel = levelingMessage({ userId: "100000000000000003", channelId: channelExempt });
+    assert.equal((await handleLevelingMessage(exemptChannel.message)).status, "exempt");
+    const exemptRole = levelingMessage({ userId: "100000000000000003", roleIds: [roleExempt] });
+    assert.equal((await handleLevelingMessage(exemptRole.message)).status, "exempt");
+    assert.equal(getUserLevel(lvGuild, "100000000000000003"), null);
+
+    const first = levelingMessage({ userId: "100000000000000001", username: "tester" });
+    const res = await handleLevelingMessage(first.message, { random: () => 0 });
+    assert.equal(res.status, "xp");
+    assert.equal(res.gain, 100);
+    assert.equal(res.leveledUp, true);
+    assert.deepEqual(res.rewards, [roleReward]);
+    assert.equal(first.addedRoles[0].id, roleReward);
+    assert.equal(res.levelupSent, true);
+    assert.equal(first.sent.length, 1);
+    assert.match(first.sent[0].content, /<@100000000000000001>/);
+    assert.match(first.sent[0].content, /level 1/);
+    assert.match(first.sent[0].content, /Test Server/);
+
+    const user = getUserLevel(lvGuild, "100000000000000001");
+    assert.equal(user.xp, 100);
+    assert.equal(user.level, 1);
+    assert.equal(user.messages, 1);
+    // Saved on disk and restored after a restart.
+    resetLevelStoreCache();
+    const reloaded = getUserLevel(lvGuild, "100000000000000001");
+    assert.equal(reloaded.xp, 100);
+    assert.equal(reloaded.level, 1);
+    assert.ok(fs.readFileSync(LEVELS_PATH, "utf8").includes("100000000000000001"));
+    // Changing server settings never wipes member progress.
+    saveLevelingConfig(lvGuild, { ...loadLevelingConfig(lvGuild), enabled: false, xp_min: 5, xp_max: 9 });
+    resetLevelStoreCache();
+    assert.equal(getUserLevel(lvGuild, "100000000000000001").xp, 100);
+    // Rank and leaderboard read the same saved data.
+    assert.equal(getUserRank(lvGuild, "100000000000000001"), 1);
+    assert.equal(getGuildMemberCount(lvGuild), 1);
+    assert.equal(getLeaderboard(lvGuild, 10)[0].userId, "100000000000000001");
+    // A disabled server gives no more XP.
+    const off = levelingMessage({ userId: "100000000000000004" });
+    assert.equal((await handleLevelingMessage(off.message)).status, "disabled");
+  });
+
+  await test("cooldown and anti-spam guard block extra XP and survive a restart", async () => {
+    resetLevelingRuntime();
+    resetLevelStoreCache();
+    const settings = { ...normalizeLevelingSettings({}), enabled: true, xp_min: 10, xp_max: 10, cooldown_seconds: 60, anti_spam: false };
+    const u = "100000000000000010";
+    const t0 = 1_700_000_000_000;
+    assert.equal((await handleLevelingMessage(levelingMessage({ userId: u }).message, { now: t0, settings })).status, "xp");
+    assert.equal((await handleLevelingMessage(levelingMessage({ userId: u }).message, { now: t0 + 5_000, settings })).status, "cooldown");
+    assert.equal(getUserLevel(lvGuild, u).xp, 10);
+    assert.equal((await handleLevelingMessage(levelingMessage({ userId: u }).message, { now: t0 + 61_000, settings })).status, "xp");
+    assert.equal(getUserLevel(lvGuild, u).xp, 20);
+    // Cooldown timestamp is saved, so a restart does not reset it.
+    resetLevelStoreCache();
+    assert.equal((await handleLevelingMessage(levelingMessage({ userId: u }).message, { now: t0 + 62_000, settings })).status, "cooldown");
+
+    resetLevelingRuntime();
+    const spamSettings = { ...settings, cooldown_seconds: 0, anti_spam: true, spam_window_seconds: 10, spam_max_messages: 3 };
+    const s = "100000000000000011";
+    const statuses = [];
+    for (let i = 0; i < 5; i += 1) {
+      statuses.push((await handleLevelingMessage(levelingMessage({ userId: s }).message, { now: t0 + i * 100, settings: spamSettings })).status);
+    }
+    assert.deepEqual(statuses, ["xp", "xp", "xp", "spam", "spam"]);
+    assert.equal(getUserLevel(lvGuild, s).xp, 30);
+  });
+
+  await test("level-up message uses the chosen channel and message variables", async () => {
+    resetLevelingRuntime();
+    resetLevelStoreCache();
+    const settings = {
+      ...normalizeLevelingSettings({}),
+      enabled: true,
+      xp_min: 100,
+      xp_max: 100,
+      cooldown_seconds: 0,
+      anti_spam: false,
+      levelup_enabled: true,
+      levelup_channel_id: "200000000000000002",
+      levelup_message: "{username} ({user}) hit {level} on {server} [{xp} XP]",
+    };
+    const m = levelingMessage({ userId: "100000000000000020", username: "zaza" });
+    const res = await handleLevelingMessage(m.message, { now: 1_700_000_100_000, settings });
+    assert.equal(res.leveledUp, true);
+    assert.equal(m.sent.length, 1);
+    assert.equal(m.sent[0].channelId, "200000000000000002");
+    assert.equal(m.sent[0].content, "zaza (<@100000000000000020>) hit 1 on Test Server [100 XP]");
+    assert.equal(
+      renderLevelupMessage("Hi {user} {level}", { member: { id: "5", user: { username: "n" } }, guild: { name: "G" }, level: 3, xp: 9 }),
+      "Hi <@5> 3",
+    );
+  });
+} finally {
+  for (const file of [LEVELING_CONFIG_PATH, LEVELS_PATH]) {
+    const backup = file === LEVELING_CONFIG_PATH ? backupLevelingConfig : backupLevels;
+    if (backup) fs.writeFileSync(file, backup);
+    else if (fs.existsSync(file)) {
+      const cleaned = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (cleaned.guilds) {
+        delete cleaned.guilds[lvGuild];
+        delete cleaned.guilds[lvOther];
+      }
+      fs.writeFileSync(file, JSON.stringify(cleaned, null, 2));
+    }
+  }
+  resetLevelStoreCache();
+}
+
 console.log("\nDashboard API");
 const backupConfig = fs.existsSync(COMMAND_CONFIG_PATH) ? fs.readFileSync(COMMAND_CONFIG_PATH) : null;
+const backupLevelingApi = fs.existsSync(LEVELING_CONFIG_PATH) ? fs.readFileSync(LEVELING_CONFIG_PATH) : null;
+const backupLevelsApi = fs.existsSync(LEVELS_PATH) ? fs.readFileSync(LEVELS_PATH) : null;
 const backupGuildSettings = fs.existsSync(GUILD_SETTINGS_PATH) ? fs.readFileSync(GUILD_SETTINGS_PATH) : null;
 const backupLogConfig = fs.existsSync(LOG_CONFIG_PATH) ? fs.readFileSync(LOG_CONFIG_PATH) : null;
 const backupTicketConfig = fs.existsSync(TICKET_CONFIG_PATH) ? fs.readFileSync(TICKET_CONFIG_PATH) : null;
@@ -335,8 +600,9 @@ try {
     const r = await fetch(`${base}/api/commands?guildId=${testGuildId}`, { headers: { "X-Panel-Key": key } });
     assert.equal(r.status, 200);
     const body = await r.json();
-    assert.equal(body.length, 20);
+    assert.equal(body.length, 22);
     assert.ok(body.find((c) => c.name === "ping"));
+    assert.ok(body.find((c) => c.name === "rank"));
     assert.equal((await fetch(`${base}/api/commands?guildId=bad`)).status, 400);
   });
 
@@ -814,8 +1080,13 @@ try {
     const statusRes = await fetch(`${base}/api/status`);
     assert.equal(statusRes.headers.get("cache-control"), "no-store");
     const html = await page.text();
-    assert.match(html, /app\.js\?v=25/);
-    assert.match(html, /styles\.css\?v=25/);
+    assert.match(html, /app\.js\?v=26/);
+    assert.match(html, /styles\.css\?v=26/);
+    // Leveling tab and its controls exist in the dashboard.
+    assert.match(html, /data-tab="leveling"/);
+    assert.match(html, /id="tab-leveling"/);
+    assert.match(html, /id="levelingBody"/);
+    assert.match(html, /id="ovGlanceLeveling"/);
     // Overview shows the selected server's bot language instead of the global bot server count.
     assert.match(html, /id="statLanguage"/);
     assert.match(html, /data-i18n="stat\.language"/);
@@ -1332,6 +1603,83 @@ try {
     assert.equal((await fetch(`${url}/categories/${catId}`, { method: "DELETE", headers: keyHeaders })).status, 404);
   });
 
+  await test("leveling routes: public read, guarded write, validation, persistence and leaderboard", async () => {
+    const url = `${base}/api/guilds/${testGuildId}/leveling`;
+    const headers = { "Content-Type": "application/json" };
+    const keyHeaders = { ...headers, "X-Panel-Key": key };
+    assert.equal((await fetch(`${base}/api/guilds/bad-id/leveling`)).status, 400);
+    const initial = await (await fetch(url)).json();
+    assert.equal(initial.enabled, false);
+    assert.equal(initial.guildId, testGuildId);
+    assert.equal(initial.levelup_message, DEFAULT_LEVELUP_MESSAGE);
+    assert.ok(initial.limits && initial.limits.xp_min);
+
+    assert.equal((await fetch(url, { method: "PUT", headers, body: JSON.stringify({ enabled: true }) })).status, 401);
+    for (const bad of [
+      { xp_min: 30, xp_max: 10 },
+      { xp_min: 0 },
+      { cooldown_seconds: -1 },
+      { levelup_channel_id: "abc" },
+      { levelup_message: "x".repeat(301) },
+      { reward_roles: [{ level: 0, role_id: "123" }] },
+      { reward_roles: [{ level: 2, role_id: "bad" }] },
+      { reward_roles: [{ level: 2, role_id: "123" }, { level: 2, role_id: "456" }] },
+      { exempt_channels: ["bad"] },
+      { spam_max_messages: 1 },
+    ]) {
+      const r = await fetch(url, { method: "PUT", headers: keyHeaders, body: JSON.stringify(bad) });
+      assert.equal(r.status, 400, JSON.stringify(bad));
+    }
+
+    resetLevelStoreCache();
+    addMessageXp(testGuildId, "42", 100, { now: 1_700_000_000_000 });
+    addMessageXp(testGuildId, "43", 300, { now: 1_700_000_000_000 });
+    const save = await fetch(url, {
+      method: "PUT",
+      headers: keyHeaders,
+      body: JSON.stringify({
+        enabled: true,
+        xp_min: 10,
+        xp_max: 20,
+        cooldown_seconds: 45,
+        anti_spam: true,
+        spam_window_seconds: 12,
+        spam_max_messages: 6,
+        levelup_enabled: true,
+        levelup_channel_id: "555",
+        levelup_message: "GG {user} -> L{level}",
+        exempt_channels: ["10", "10", "11"],
+        exempt_roles: ["20"],
+        reward_roles: [{ level: 10, role_id: "300" }, { level: 5, role_id: "200" }],
+      }),
+    });
+    assert.equal(save.status, 200);
+    const saved = await save.json();
+    assert.equal(saved.enabled, true);
+    assert.equal(saved.xp_min, 10);
+    assert.equal(saved.levelup_channel_id, "555");
+    assert.deepEqual(saved.exempt_channels, ["10", "11"]);
+    assert.deepEqual(saved.reward_roles, [{ level: 5, role_id: "200" }, { level: 10, role_id: "300" }]);
+    const again = await (await fetch(url)).json();
+    assert.equal(again.xp_max, 20);
+    assert.equal(again.levelup_message, "GG {user} -> L{level}");
+    assert.ok(fs.readFileSync(LEVELING_CONFIG_PATH, "utf8").includes(testGuildId));
+    const otherGuild = await (await fetch(`${base}/api/guilds/444444444444444444/leveling`)).json();
+    assert.equal(otherGuild.enabled, false);
+    // Saving settings never touches member XP.
+    assert.equal(getUserLevel(testGuildId, "43").xp, 300);
+    resetLevelStoreCache();
+    assert.equal(getUserLevel(testGuildId, "43").level, 2);
+
+    const board = await (await fetch(`${url}/leaderboard?limit=10`)).json();
+    assert.equal(board.total, 2);
+    assert.equal(board.users[0].userId, "43");
+    assert.equal(board.users[0].rank, 1);
+    assert.equal(board.users[0].level, 2);
+    assert.equal(board.users[1].xp, 100);
+    assert.equal((await fetch(`${base}/api/guilds/bad-id/leveling/leaderboard`)).status, 400);
+  });
+
   await test("unknown API route returns JSON 404", async () => {
     const r = await fetch(`${base}/api/nope`, { headers: { "X-Panel-Key": key } });
     assert.equal(r.status, 404);
@@ -1372,6 +1720,16 @@ try {
       fs.writeFileSync(LOG_CONFIG_PATH, JSON.stringify(cleaned, null, 2));
     }
   }
+  for (const [file, backup] of [[LEVELING_CONFIG_PATH, backupLevelingApi], [LEVELS_PATH, backupLevelsApi]]) {
+    if (backup) {
+      fs.writeFileSync(file, backup);
+    } else if (fs.existsSync(file)) {
+      const cleaned = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (cleaned.guilds) delete cleaned.guilds[testGuildId];
+      fs.writeFileSync(file, JSON.stringify(cleaned, null, 2));
+    }
+  }
+  resetLevelStoreCache();
   if (backupGuildSettings) {
     fs.writeFileSync(GUILD_SETTINGS_PATH, backupGuildSettings);
   } else {

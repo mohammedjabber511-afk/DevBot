@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#070a12" />
   <title>DevBot — Discord Control Panel</title>
-  <link rel="stylesheet" href="/static/styles.css?v=25" />
+  <link rel="stylesheet" href="/static/styles.css?v=26" />
 </head>
 <body>
   <!-- Guest landing page: the first thing a visitor sees. -->
@@ -221,6 +221,10 @@
           <span class="nav-ico">🎫</span> <span data-i18n="nav.tickets">Tickets</span>
           <span class="nav-count" id="countTickets">0</span>
         </button>
+        <button class="nav-btn" data-tab="leveling">
+          <span class="nav-ico">★</span> <span data-i18n="nav.leveling">Leveling</span>
+          <span class="nav-count" id="countLeveling">0</span>
+        </button>
       </nav>
 
       <div class="sidebar-footer">
@@ -330,6 +334,12 @@
                 <span class="quick-status" id="ovQuickTickets">—</span>
                 <span class="arrow">→</span>
               </button>
+              <button class="quick-item" data-open-tab="leveling">
+                <span class="quick-ico">★</span>
+                <span><b data-i18n="quick.leveling">Leveling</b><small data-i18n="quick.levelingSub">XP, levels, level-up messages and reward roles.</small></span>
+                <span class="quick-status" id="ovQuickLeveling">—</span>
+                <span class="arrow">→</span>
+              </button>
             </div>
           </div>
 
@@ -361,6 +371,10 @@
               <button class="glance-item" data-open-tab="general-cmds">
                 <span data-i18n="glance.commands">Commands</span>
                 <b id="ovGlanceCommands">—</b>
+              </button>
+              <button class="glance-item" data-open-tab="leveling">
+                <span data-i18n="glance.leveling">Leveling</span>
+                <b id="ovGlanceLeveling">—</b>
               </button>
             </div>
           </div>
@@ -501,6 +515,23 @@
         </div>
       </section>
 
+      <section id="tab-leveling" class="tab">
+        <div class="logs-hero">
+          <div class="logs-hero-copy">
+            <span class="logs-kicker" data-i18n="leveling.kicker">Member progress</span>
+            <p class="panel-desc" data-i18n="leveling.intro">Give XP for member messages, set level-up messages and reward roles. Free for every server.</p>
+          </div>
+          <div class="logs-summary">
+            <span class="badge brand" id="levelingBadge">—</span>
+            <span class="badge" id="levelingRewardBadge">—</span>
+            <span class="badge" id="levelingReadOnly"></span>
+          </div>
+        </div>
+        <div id="levelingBody" class="leveling-stack">
+          <div class="empty-state small" data-i18n="leveling.loading">Loading leveling settings…</div>
+        </div>
+      </section>
+
       <section id="tab-mod-cmds" class="tab">
         <div class="toolbar">
           <div class="search-box">
@@ -600,6 +631,6 @@
 
   <div id="toast" class="toast hidden" role="status"></div>
 
-  <script src="/static/app.js?v=25"></script>
+  <script src="/static/app.js?v=26"></script>
 </body>
 </html>

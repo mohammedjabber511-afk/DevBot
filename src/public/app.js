@@ -29,6 +29,15 @@ const state = {
   logSearch: "",
   logFilter: "all",
   tickets: emptyTickets(),
+  leveling: {
+    status: "idle",
+    error: "",
+    saving: false,
+    message: "",
+    messageKind: "",
+    settings: null,
+    board: { status: "idle", error: "", users: [], total: 0 },
+  },
   members: null,
   membersGuildId: "",
   dashLang: localStorage.getItem("devbot_dash_lang") || "en",
@@ -49,6 +58,7 @@ const TAB_META = {
   "mod-cmds": { titleKey: "tab.modCmds.title", subKey: "tab.modCmds.sub" },
   logs: { titleKey: "tab.logs.title", subKey: "tab.logs.sub" },
   tickets: { titleKey: "tab.tickets.title", subKey: "tab.tickets.sub" },
+  leveling: { titleKey: "tab.leveling.title", subKey: "tab.leveling.sub" },
 };
 
 /* ---------- Utilities ---------- */
@@ -155,6 +165,10 @@ function renderOverview() {
   setText("ovGlanceLogs", hasServer && logKeys.length ? dt("glance.logsN", { n: logActive }) : dash);
   setText("ovGlanceTickets", hasServer && tk.loaded ? dt("glance.ticketsN", { n: tk.ticketsCount || 0, c: (tk.categories || []).length }) : dash);
   setText("ovGlanceCommands", cmds.length ? dt("glance.commandsN", { n: cmdOn, t: cmds.length }) : dash);
+  const lvReady = hasServer && state.leveling.status === "ready" && state.leveling.settings;
+  const lvState = lvReady ? (state.leveling.settings.enabled ? dt("glance.on") : dt("glance.off")) : dash;
+  setText("ovQuickLeveling", lvState);
+  setText("ovGlanceLeveling", lvState);
   const memberCount =
     hasServer && state.membersGuildId === String(state.guildId) && Number.isFinite(state.members)
       ? state.members
@@ -482,6 +496,7 @@ async function fetchGuildDirectory() {
   Object.values(state.pickers).forEach((p) => p.render());
   renderSettings();
   renderOverview();
+  renderLeveling();
 }
 
 async function loadGuildRolesAndChannels() {
@@ -497,6 +512,8 @@ async function loadGuildRolesAndChannels() {
     Object.values(state.pickers).forEach((p) => p.render());
     renderSettings();
     renderOverview();
+    resetLevelingState();
+    renderLeveling();
     return;
   }
   await fetchGuildDirectory();
@@ -505,6 +522,7 @@ async function loadGuildRolesAndChannels() {
   await loadAutomod();
   await loadLogs();
   await loadTickets();
+  await loadLeveling();
 }
 
 // Real member count of the server picked in the sidebar. No saved or made-up number.
@@ -949,6 +967,78 @@ const DASH_T = {
     "glance.commands": "Commands",
     "glance.on": "On",
     "glance.off": "Off",
+    "nav.leveling": "Leveling",
+    "tab.leveling.title": "Leveling",
+    "tab.leveling.sub": "XP, levels, level-up messages and reward roles.",
+    "quick.leveling": "Leveling",
+    "quick.levelingSub": "XP, levels, level-up messages and reward roles.",
+    "glance.leveling": "Leveling",
+    "leveling.kicker": "Member progress",
+    "leveling.intro": "Give XP for member messages, set level-up messages and reward roles. Free for every server.",
+    "leveling.loading": "Loading leveling settings…",
+    "leveling.on": "On",
+    "leveling.off": "Off",
+    "leveling.rewardsBadge": "{n} reward role(s)",
+    "leveling.readOnly": "Login to change settings",
+    "leveling.needServer": "Select a server to manage leveling.",
+    "leveling.loadError": "Could not load leveling settings: {msg}",
+    "leveling.retry": "Try again",
+    "leveling.enabled": "Leveling system",
+    "leveling.enabledDesc": "Give XP for messages and show levels, /rank and /leaderboard.",
+    "leveling.xpSection": "XP rules",
+    "leveling.xpMin": "Minimum XP per message",
+    "leveling.xpMax": "Maximum XP per message",
+    "leveling.cooldown": "Cooldown (seconds)",
+    "leveling.cooldownHint": "0 = no wait between messages",
+    "leveling.antiSpam": "Spam protection",
+    "leveling.antiSpamDesc": "Members who send too many messages in a short time get no XP for that burst.",
+    "leveling.spamWindow": "Spam window (seconds)",
+    "leveling.spamMax": "Max messages in window",
+    "leveling.levelupSection": "Level-up message",
+    "leveling.levelupEnabled": "Send a level-up message",
+    "leveling.levelupEnabledDesc": "Post a message when a member reaches a new level.",
+    "leveling.levelupChannel": "Channel",
+    "leveling.sameChannel": "Same channel as the message",
+    "leveling.levelupMessage": "Message",
+    "leveling.levelupMessageHint": "Variables: {user} mention, {username}, {level}, {server}, {xp}.",
+    "leveling.exemptSection": "Exemptions",
+    "leveling.exemptChannels": "Channels with no XP",
+    "leveling.exemptRoles": "Roles with no XP",
+    "leveling.noChannels": "No text channels in this server yet.",
+    "leveling.noRoles": "No roles in this server yet.",
+    "leveling.missingChannel": "Removed channel ({id})",
+    "leveling.missingRole": "Removed role ({id})",
+    "leveling.rewardsSection": "Level rewards",
+    "leveling.rewardsDesc": "Give a role when a member reaches a certain level. The bot role must be above it.",
+    "leveling.rewardLevel": "Level",
+    "leveling.rewardRole": "Role",
+    "leveling.addReward": "Add reward",
+    "leveling.noRewards": "No reward roles yet.",
+    "leveling.remove": "Remove",
+    "leveling.save": "Save leveling settings",
+    "leveling.saving": "Saving…",
+    "leveling.saved": "Leveling settings saved.",
+    "leveling.saveError": "Could not save: {msg}",
+    "leveling.errorRewardRole": "Choose a role for every level reward.",
+    "leveling.errorRewardLevel": "Reward level must be between 1 and 1000.",
+    "leveling.errorRewardDup": "Each level can have only one reward role.",
+    "leveling.errorNumbers": "Check the numbers: XP max must be at least XP min.",
+    "leveling.boardTitle": "Leaderboard",
+    "leveling.boardDesc": "Top members by XP. Progress is saved for this server and survives bot restarts.",
+    "leveling.boardRefresh": "Refresh",
+    "leveling.boardLoading": "Loading leaderboard…",
+    "leveling.boardError": "Could not load leaderboard: {msg}",
+    "leveling.boardEmpty": "No XP yet. Members earn XP when they send messages.",
+    "leveling.boardMembers": "Members with XP: {n}",
+    "leveling.colRank": "Rank",
+    "leveling.colMember": "Member",
+    "leveling.colLevel": "Level",
+    "leveling.colXp": "XP",
+    "leveling.colMessages": "Messages",
+    "leveling.member": "User {id}",
+    "leveling.xpValue": "{xp} XP",
+    "leveling.levelValue": "Lv {level}",
+    "leveling.messagesValue": "{n} messages",
     "glance.none": "Not set",
     "glance.automodN": "{n} of {t} on",
     "glance.logsN": "{n} events on",
@@ -1364,6 +1454,78 @@ const DASH_T = {
     "glance.commands": "الأوامر",
     "glance.on": "مفعّل",
     "glance.off": "موقوف",
+    "nav.leveling": "المستويات",
+    "tab.leveling.title": "المستويات",
+    "tab.leveling.sub": "XP والمستويات ورسالة الترقية ورتب المكافآت.",
+    "quick.leveling": "المستويات",
+    "quick.levelingSub": "XP والمستويات ورسالة الترقية ورتب المكافآت.",
+    "glance.leveling": "المستويات",
+    "leveling.kicker": "تقدم الأعضاء",
+    "leveling.intro": "أضف XP لرسائل الأعضاء، واضبط رسالة الترقية ورتب المكافآت. مجاني لكل سيرفر.",
+    "leveling.loading": "جاري تحميل إعدادات المستويات…",
+    "leveling.on": "مفعّل",
+    "leveling.off": "موقوف",
+    "leveling.rewardsBadge": "{n} رتبة مكافأة",
+    "leveling.readOnly": "سجل الدخول لتعديل الإعدادات",
+    "leveling.needServer": "اختر سيرفر لإدارة نظام المستويات.",
+    "leveling.loadError": "تعذر تحميل إعدادات المستويات: {msg}",
+    "leveling.retry": "حاول مرة تانية",
+    "leveling.enabled": "نظام المستويات",
+    "leveling.enabledDesc": "يمنح XP على الرسائل ويعرض المستوى وأوامر /rank و /leaderboard.",
+    "leveling.xpSection": "قواعد XP",
+    "leveling.xpMin": "أقل XP لكل رسالة",
+    "leveling.xpMax": "أكبر XP لكل رسالة",
+    "leveling.cooldown": "انتظار بين الرسائل (ثانية)",
+    "leveling.cooldownHint": "0 = بدون انتظار بين الرسائل",
+    "leveling.antiSpam": "حماية من السبام",
+    "leveling.antiSpamDesc": "الأعضاء اللي يرسلوا رسائل كتير في وقت قصير مفيش XP لهم في الفترة دي.",
+    "leveling.spamWindow": "مدة نافذة السبام (ثانية)",
+    "leveling.spamMax": "أقصى عدد رسائل في النافذة",
+    "leveling.levelupSection": "رسالة الترقية",
+    "leveling.levelupEnabled": "إرسال رسالة ترقية",
+    "leveling.levelupEnabledDesc": "ترسل رسالة لما العضو يوصل لمستوى جديد.",
+    "leveling.levelupChannel": "الروم",
+    "leveling.sameChannel": "نفس روم الرسالة",
+    "leveling.levelupMessage": "الرسالة",
+    "leveling.levelupMessageHint": "المتغيرات: {user} منشن، {username}، {level}، {server}، {xp}.",
+    "leveling.exemptSection": "الاستثناءات",
+    "leveling.exemptChannels": "رومات بدون XP",
+    "leveling.exemptRoles": "رتب بدون XP",
+    "leveling.noChannels": "لا توجد رومات نصية في السيرفر.",
+    "leveling.noRoles": "لا توجد رتب في السيرفر.",
+    "leveling.missingChannel": "روم محذوف ({id})",
+    "leveling.missingRole": "رتبة محذوفة ({id})",
+    "leveling.rewardsSection": "رتب المكافآت",
+    "leveling.rewardsDesc": "يمنح رتبة لما العضو يوصل لمستوى معين. لازم رتبة البوت تكون أعلى منها.",
+    "leveling.rewardLevel": "المستوى",
+    "leveling.rewardRole": "الرتبة",
+    "leveling.addReward": "أضف مكافأة",
+    "leveling.noRewards": "لا توجد رتب مكافآت بعد.",
+    "leveling.remove": "حذف",
+    "leveling.save": "حفظ إعدادات المستويات",
+    "leveling.saving": "جاري الحفظ…",
+    "leveling.saved": "تم حفظ إعدادات المستويات.",
+    "leveling.saveError": "تعذر الحفظ: {msg}",
+    "leveling.errorRewardRole": "اختر رتبة لكل مكافأة مستوى.",
+    "leveling.errorRewardLevel": "مستوى المكافأة يجب أن يكون بين 1 و 1000.",
+    "leveling.errorRewardDup": "كل مستوى يقدر يكون له رتبة مكافأة واحدة.",
+    "leveling.errorNumbers": "تأكد من الأرقام: أكبر XP لازم يكون أكبر من أو يساوي أقل XP.",
+    "leveling.boardTitle": "المتصدرون",
+    "leveling.boardDesc": "أعلى الأعضاء في XP. التقدم محفوظ لهذا السيرفر ولا يضيع بعد إعادة تشغيل البوت.",
+    "leveling.boardRefresh": "تحديث",
+    "leveling.boardLoading": "جاري تحميل المتصدرين…",
+    "leveling.boardError": "تعذر تحميل المتصدرين: {msg}",
+    "leveling.boardEmpty": "لا يوجد XP بعد. الأعضاء يكسبون XP لما يرسلوا رسائل.",
+    "leveling.boardMembers": "أعضاء لديهم XP: {n}",
+    "leveling.colRank": "الترتيب",
+    "leveling.colMember": "العضو",
+    "leveling.colLevel": "المستوى",
+    "leveling.colXp": "XP",
+    "leveling.colMessages": "الرسائل",
+    "leveling.member": "مستخدم {id}",
+    "leveling.xpValue": "{xp} XP",
+    "leveling.levelValue": "مستوى {level}",
+    "leveling.messagesValue": "{n} رسالة",
     "glance.none": "غير محدد",
     "glance.automodN": "{n} من {t} مفعّل",
     "glance.logsN": "{n} حدث مفعّل",
@@ -1779,6 +1941,78 @@ const DASH_T = {
     "glance.commands": "Befehle",
     "glance.on": "An",
     "glance.off": "Aus",
+    "nav.leveling": "Leveling",
+    "tab.leveling.title": "Leveling",
+    "tab.leveling.sub": "XP, Level, Level-up-Nachrichten und Belohnungsrollen.",
+    "quick.leveling": "Leveling",
+    "quick.levelingSub": "XP, Level, Level-up-Nachrichten und Belohnungsrollen.",
+    "glance.leveling": "Leveling",
+    "leveling.kicker": "Mitglieder-Fortschritt",
+    "leveling.intro": "Gib XP für Nachrichten, setze Level-up-Nachrichten und Belohnungsrollen. Kostenlos für jeden Server.",
+    "leveling.loading": "Leveling-Einstellungen werden geladen…",
+    "leveling.on": "An",
+    "leveling.off": "Aus",
+    "leveling.rewardsBadge": "{n} Belohnungsrolle(n)",
+    "leveling.readOnly": "Zum Ändern anmelden",
+    "leveling.needServer": "Wähle einen Server, um Leveling zu verwalten.",
+    "leveling.loadError": "Leveling-Einstellungen konnten nicht geladen werden: {msg}",
+    "leveling.retry": "Erneut versuchen",
+    "leveling.enabled": "Leveling-System",
+    "leveling.enabledDesc": "Gibt XP für Nachrichten und zeigt Level, /rank und /leaderboard.",
+    "leveling.xpSection": "XP-Regeln",
+    "leveling.xpMin": "Min. XP pro Nachricht",
+    "leveling.xpMax": "Max. XP pro Nachricht",
+    "leveling.cooldown": "Cooldown (Sekunden)",
+    "leveling.cooldownHint": "0 = keine Wartezeit zwischen Nachrichten",
+    "leveling.antiSpam": "Spam-Schutz",
+    "leveling.antiSpamDesc": "Mitglieder, die zu viele Nachrichten in kurzer Zeit senden, bekommen dafür kein XP.",
+    "leveling.spamWindow": "Spam-Fenster (Sekunden)",
+    "leveling.spamMax": "Max. Nachrichten im Fenster",
+    "leveling.levelupSection": "Level-up-Nachricht",
+    "leveling.levelupEnabled": "Level-up-Nachricht senden",
+    "leveling.levelupEnabledDesc": "Sendet eine Nachricht, wenn ein Mitglied ein neues Level erreicht.",
+    "leveling.levelupChannel": "Kanal",
+    "leveling.sameChannel": "Gleicher Kanal wie die Nachricht",
+    "leveling.levelupMessage": "Nachricht",
+    "leveling.levelupMessageHint": "Variablen: {user} Erwähnung, {username}, {level}, {server}, {xp}.",
+    "leveling.exemptSection": "Ausnahmen",
+    "leveling.exemptChannels": "Kanäle ohne XP",
+    "leveling.exemptRoles": "Rollen ohne XP",
+    "leveling.noChannels": "Noch keine Textkanäle auf diesem Server.",
+    "leveling.noRoles": "Noch keine Rollen auf diesem Server.",
+    "leveling.missingChannel": "Gelöschter Kanal ({id})",
+    "leveling.missingRole": "Gelöschte Rolle ({id})",
+    "leveling.rewardsSection": "Level-Belohnungen",
+    "leveling.rewardsDesc": "Gibt eine Rolle, wenn ein Mitglied ein Level erreicht. Die Bot-Rolle muss darüber stehen.",
+    "leveling.rewardLevel": "Level",
+    "leveling.rewardRole": "Rolle",
+    "leveling.addReward": "Belohnung hinzufügen",
+    "leveling.noRewards": "Noch keine Belohnungsrollen.",
+    "leveling.remove": "Entfernen",
+    "leveling.save": "Leveling-Einstellungen speichern",
+    "leveling.saving": "Speichern…",
+    "leveling.saved": "Leveling-Einstellungen gespeichert.",
+    "leveling.saveError": "Speichern fehlgeschlagen: {msg}",
+    "leveling.errorRewardRole": "Wähle für jede Level-Belohnung eine Rolle.",
+    "leveling.errorRewardLevel": "Das Belohnungslevel muss zwischen 1 und 1000 liegen.",
+    "leveling.errorRewardDup": "Pro Level ist nur eine Belohnungsrolle erlaubt.",
+    "leveling.errorNumbers": "Prüfe die Zahlen: Max. XP muss mindestens Min. XP sein.",
+    "leveling.boardTitle": "Bestenliste",
+    "leveling.boardDesc": "Top-Mitglieder nach XP. Der Fortschritt bleibt pro Server gespeichert und überlebt Bot-Neustarts.",
+    "leveling.boardRefresh": "Aktualisieren",
+    "leveling.boardLoading": "Bestenliste wird geladen…",
+    "leveling.boardError": "Bestenliste konnte nicht geladen werden: {msg}",
+    "leveling.boardEmpty": "Noch keine XP. Mitglieder verdienen XP, wenn sie Nachrichten senden.",
+    "leveling.boardMembers": "Mitglieder mit XP: {n}",
+    "leveling.colRank": "Rang",
+    "leveling.colMember": "Mitglied",
+    "leveling.colLevel": "Level",
+    "leveling.colXp": "XP",
+    "leveling.colMessages": "Nachrichten",
+    "leveling.member": "Benutzer {id}",
+    "leveling.xpValue": "{xp} XP",
+    "leveling.levelValue": "Lv {level}",
+    "leveling.messagesValue": "{n} Nachrichten",
     "glance.none": "Nicht gesetzt",
     "glance.automodN": "{n} von {t} an",
     "glance.logsN": "{n} Ereignisse an",
@@ -2017,6 +2251,7 @@ function applyDashboardLanguage(lang, { persist = false } = {}) {
   renderAutomod();
   renderLogs();
   renderTickets();
+  renderLeveling();
   renderOverview();
   renderMyGuilds();
   if (state.lastStatus) renderStatus(state.lastStatus);
@@ -3192,6 +3427,8 @@ async function loadGuilds() {
     renderLogs();
     state.tickets = emptyTickets();
     renderTickets();
+    resetLevelingState();
+    renderLeveling();
     return;
   }
   try {
@@ -4537,6 +4774,497 @@ $("ticketsBody").addEventListener("click", (e) => {
   }
 });
 
+/* ---------- Leveling ---------- */
+
+const LEVELING_TEXT_TYPES = [0, 5, 15];
+
+function emptyLevelingState() {
+  return {
+    status: "idle",
+    error: "",
+    saving: false,
+    message: "",
+    messageKind: "",
+    guildId: "",
+    settings: null,
+    board: { status: "idle", error: "", users: [], total: 0 },
+  };
+}
+
+function resetLevelingState() {
+  state.leveling = emptyLevelingState();
+}
+
+function levelingTextChannels() {
+  return (state.channels || []).filter((c) => LEVELING_TEXT_TYPES.includes(Number(c.type)));
+}
+
+function applyLevelingPayload(data, guildId = "") {
+  const src = data && typeof data === "object" ? data : {};
+  state.leveling.guildId = String(guildId || state.guildId || "");
+  state.leveling.settings = {
+    enabled: Boolean(src.enabled),
+    xp_min: Number.isFinite(Number(src.xp_min)) ? Number(src.xp_min) : 15,
+    xp_max: Number.isFinite(Number(src.xp_max)) ? Number(src.xp_max) : 25,
+    cooldown_seconds: Number.isFinite(Number(src.cooldown_seconds)) ? Number(src.cooldown_seconds) : 60,
+    anti_spam: src.anti_spam === undefined ? true : Boolean(src.anti_spam),
+    spam_window_seconds: Number.isFinite(Number(src.spam_window_seconds)) ? Number(src.spam_window_seconds) : 10,
+    spam_max_messages: Number.isFinite(Number(src.spam_max_messages)) ? Number(src.spam_max_messages) : 5,
+    levelup_enabled: src.levelup_enabled === undefined ? true : Boolean(src.levelup_enabled),
+    levelup_channel_id: String(src.levelup_channel_id || ""),
+    levelup_message: String(src.levelup_message || ""),
+    exempt_channels: Array.isArray(src.exempt_channels) ? src.exempt_channels.map(String) : [],
+    exempt_roles: Array.isArray(src.exempt_roles) ? src.exempt_roles.map(String) : [],
+    reward_roles: Array.isArray(src.reward_roles)
+      ? src.reward_roles.map((r) => ({ level: Number(r.level), role_id: String(r.role_id || "") }))
+      : [],
+  };
+  state.leveling.status = "ready";
+  state.leveling.error = "";
+}
+
+async function loadLeveling({ board = true } = {}) {
+  const guildId = state.guildId ? String(state.guildId) : "";
+  if (!guildId) {
+    resetLevelingState();
+    renderLeveling();
+    return;
+  }
+  // Keep the old form data visible while reloading only if the server did not change.
+  if (state.leveling.status !== "ready" || state.leveling.guildId !== guildId) {
+    resetLevelingState();
+    state.leveling.status = "loading";
+    renderLeveling();
+  }
+  try {
+    const data = await apiFetch(`/api/guilds/${encodeURIComponent(guildId)}/leveling`);
+    if (String(state.guildId) !== guildId) return;
+    applyLevelingPayload(data, guildId);
+  } catch (err) {
+    if (String(state.guildId) !== guildId) return;
+    state.leveling.status = "error";
+    state.leveling.error = err.message || "Load failed";
+    state.leveling.settings = null;
+  }
+  renderLeveling();
+  renderOverview();
+  if (board) await loadLevelingBoard();
+}
+
+async function loadLevelingBoard() {
+  const guildId = state.guildId ? String(state.guildId) : "";
+  if (!guildId) return;
+  state.leveling.board = { ...state.leveling.board, status: "loading", error: "" };
+  renderLeveling();
+  try {
+    const data = await apiFetch(`/api/guilds/${encodeURIComponent(guildId)}/leveling/leaderboard?limit=50`);
+    if (String(state.guildId) !== guildId) return;
+    state.leveling.board = {
+      status: "ready",
+      error: "",
+      users: Array.isArray(data.users) ? data.users : [],
+      total: Number.isFinite(Number(data.total)) ? Number(data.total) : 0,
+    };
+  } catch (err) {
+    if (String(state.guildId) !== guildId) return;
+    state.leveling.board = { status: "error", error: err.message || "Load failed", users: [], total: 0 };
+  }
+  renderLeveling();
+}
+
+function lvChannelLabel(c) {
+  return `${channelPrefix(Number(c.type))} ${c.name}`;
+}
+
+function lvChannelOptions(selected) {
+  const id = String(selected || "");
+  const channels = levelingTextChannels();
+  let html = `<option value="">${escapeHtml(dt("leveling.sameChannel"))}</option>`;
+  html += channels
+    .map((c) => `<option value="${escapeHtml(String(c.id))}"${String(c.id) === id ? " selected" : ""}>${escapeHtml(lvChannelLabel(c))}</option>`)
+    .join("");
+  if (id && !channels.some((c) => String(c.id) === id)) {
+    html += `<option value="${escapeHtml(id)}" selected>${escapeHtml(dt("leveling.missingChannel", { id }))}</option>`;
+  }
+  return html;
+}
+
+function lvRoleOptions(selected) {
+  const id = String(selected || "");
+  const roles = state.roles || [];
+  let html = `<option value="">${escapeHtml(dt("leveling.rewardRole"))}…</option>`;
+  html += roles
+    .map((r) => `<option value="${escapeHtml(String(r.id))}"${String(r.id) === id ? " selected" : ""}>@${escapeHtml(r.name)}</option>`)
+    .join("");
+  if (id && !roles.some((r) => String(r.id) === id)) {
+    html += `<option value="${escapeHtml(id)}" selected>${escapeHtml(dt("leveling.missingRole", { id }))}</option>`;
+  }
+  return html;
+}
+
+function lvExemptChannelsHtml(selected) {
+  const chosen = selected || [];
+  const channels = levelingTextChannels();
+  const rows = channels.map((c) => ({ id: String(c.id), label: lvChannelLabel(c) }));
+  for (const id of chosen) {
+    if (!rows.some((r) => r.id === String(id))) rows.push({ id: String(id), label: dt("leveling.missingChannel", { id: String(id) }) });
+  }
+  if (!rows.length) return `<p class="hint">${escapeHtml(dt("leveling.noChannels"))}</p>`;
+  return `<div class="lv-checks">${rows
+    .map(
+      (r) =>
+        `<label class="lv-check"><input type="checkbox" data-lv-exempt="channels" value="${escapeHtml(r.id)}"${chosen.map(String).includes(r.id) ? " checked" : ""} /><span>${escapeHtml(r.label)}</span></label>`,
+    )
+    .join("")}</div>`;
+}
+
+function lvExemptRolesHtml(selected) {
+  const chosen = selected || [];
+  const roles = state.roles || [];
+  const rows = roles.map((r) => ({ id: String(r.id), label: `@${r.name}`, color: hexColor(r.color) }));
+  for (const id of chosen) {
+    if (!rows.some((r) => r.id === String(id))) rows.push({ id: String(id), label: dt("leveling.missingRole", { id: String(id) }), color: "#f59e0b" });
+  }
+  if (!rows.length) return `<p class="hint">${escapeHtml(dt("leveling.noRoles"))}</p>`;
+  return `<div class="lv-checks">${rows
+    .map(
+      (r) =>
+        `<label class="lv-check"><input type="checkbox" data-lv-exempt="roles" value="${escapeHtml(r.id)}"${chosen.map(String).includes(r.id) ? " checked" : ""} /><span class="lv-role-dot" style="background:${escapeHtml(r.color)}"></span><span>${escapeHtml(r.label)}</span></label>`,
+    )
+    .join("")}</div>`;
+}
+
+function renderLeveling() {
+  const body = $("levelingBody");
+  if (!body) return;
+  const lv = state.leveling;
+  const setText = (id, text) => {
+    const el = $(id);
+    if (el) el.textContent = text;
+  };
+  const ready = lv.status === "ready" && lv.settings;
+  const rewardsCount = ready ? (lv.settings.reward_roles || []).length : 0;
+  setText("levelingBadge", ready ? dt(lv.settings.enabled ? "leveling.on" : "leveling.off") : "—");
+  setText("levelingRewardBadge", ready ? dt("leveling.rewardsBadge", { n: rewardsCount }) : "—");
+  const roBadge = $("levelingReadOnly");
+  if (roBadge) roBadge.textContent = state.me?.authenticated ? "" : dt("leveling.readOnly");
+  setText("countLeveling", ready ? String(rewardsCount) : "0");
+
+  if (!state.guildId) {
+    body.innerHTML = `<div class="empty-state small">${escapeHtml(dt("leveling.needServer"))}</div>`;
+    return;
+  }
+  if (lv.status === "loading" && !lv.settings) {
+    body.innerHTML = `<div class="empty-state small">${escapeHtml(dt("leveling.loading"))}</div>`;
+    return;
+  }
+  if (lv.status === "error" && !lv.settings) {
+    body.innerHTML = `<div class="panel-card"><div class="empty-state small">${escapeHtml(dt("leveling.loadError", { msg: lv.error || "?" }))}</div><div class="settings-actions"><button class="btn secondary small" type="button" data-lv-retry>${escapeHtml(dt("leveling.retry"))}</button></div></div>`;
+    return;
+  }
+  if (!ready) {
+    body.innerHTML = `<div class="empty-state small">${escapeHtml(dt("leveling.loading"))}</div>`;
+    return;
+  }
+
+  const s = lv.settings;
+  const ro = state.me?.authenticated ? "" : " disabled";
+  const switchRow = (field, titleKey, descKey) => `
+    <div class="lv-option-row">
+      <div><b>${escapeHtml(dt(titleKey))}</b><small>${escapeHtml(dt(descKey))}</small></div>
+      <label class="switch"><input type="checkbox" data-lv-toggle="${field}"${s[field] ? " checked" : ""}${ro} /><span class="slider"></span></label>
+    </div>`;
+
+  const rewards = s.reward_roles || [];
+  const rewardRows = rewards.length
+    ? rewards
+        .map(
+          (r, i) => `
+        <div class="lv-reward-row">
+          <input type="number" min="1" max="1000" step="1" data-lv-reward-level="${i}" value="${escapeHtml(String(r.level))}" aria-label="${escapeHtml(dt("leveling.rewardLevel"))}"${ro} />
+          <select data-lv-reward-role="${i}" aria-label="${escapeHtml(dt("leveling.rewardRole"))}"${ro}>${lvRoleOptions(r.role_id)}</select>
+          <button class="btn ghost small danger-text" type="button" data-lv-reward-remove="${i}" title="${escapeHtml(dt("leveling.remove"))}"${ro}>✕</button>
+        </div>`,
+        )
+        .join("")
+    : `<p class="hint">${escapeHtml(dt("leveling.noRewards"))}</p>`;
+
+  let boardHtml = "";
+  const board = lv.board || {};
+  if (board.status === "loading") {
+    boardHtml = `<div class="empty-state small">${escapeHtml(dt("leveling.boardLoading"))}</div>`;
+  } else if (board.status === "error") {
+    boardHtml = `<div class="empty-state small">${escapeHtml(dt("leveling.boardError", { msg: board.error || "?" }))}</div>`;
+  } else if (!board.users || !board.users.length) {
+    boardHtml = `<div class="empty-state small">${escapeHtml(dt("leveling.boardEmpty"))}</div>`;
+  } else {
+    boardHtml = `<div class="lv-board">
+      <div class="lv-board-head"><span>${escapeHtml(dt("leveling.colRank"))}</span><span>${escapeHtml(dt("leveling.colMember"))}</span><span>${escapeHtml(dt("leveling.colLevel"))}</span><span>${escapeHtml(dt("leveling.colXp"))}</span><span>${escapeHtml(dt("leveling.colMessages"))}</span></div>
+      ${board.users
+        .map(
+          (u) => `<div class="lv-board-row">
+          <span class="lv-rank">#${escapeHtml(String(u.rank))}</span>
+          <span class="lv-user">${escapeHtml(dt("leveling.member", { id: String(u.userId) }))}</span>
+          <span class="lv-lv">${escapeHtml(dt("leveling.levelValue", { level: u.level }))}</span>
+          <span class="lv-xp">${escapeHtml(dt("leveling.xpValue", { xp: Number(u.xp || 0).toLocaleString("en-US") }))}</span>
+          <span class="lv-msgs">${escapeHtml(dt("leveling.messagesValue", { n: u.messages || 0 }))}</span>
+        </div>`,
+        )
+        .join("")}
+    </div>`;
+  }
+
+  const statusText = lv.saving
+    ? dt("leveling.saving")
+    : lv.message || (board.status === "ready" ? dt("leveling.boardMembers", { n: board.total || 0 }) : "");
+  const statusKind = lv.saving ? "saving" : lv.messageKind || "";
+
+  body.innerHTML = `
+    <div class="panel-card">
+      <div class="panel-head">
+        <h3>${escapeHtml(dt("leveling.enabled"))}</h3>
+        <span class="badge ${s.enabled ? "ok" : ""}">${escapeHtml(dt(s.enabled ? "leveling.on" : "leveling.off"))}</span>
+      </div>
+      ${switchRow("enabled", "leveling.enabled", "leveling.enabledDesc")}
+      <div class="lv-section-title">${escapeHtml(dt("leveling.xpSection"))}</div>
+      <div class="lv-grid">
+        <div class="field">
+          <label for="lvXpMin">${escapeHtml(dt("leveling.xpMin"))}</label>
+          <input id="lvXpMin" type="number" min="1" max="500" step="1" data-lv-num="xp_min" value="${escapeHtml(String(s.xp_min))}"${ro} />
+        </div>
+        <div class="field">
+          <label for="lvXpMax">${escapeHtml(dt("leveling.xpMax"))}</label>
+          <input id="lvXpMax" type="number" min="1" max="1000" step="1" data-lv-num="xp_max" value="${escapeHtml(String(s.xp_max))}"${ro} />
+        </div>
+        <div class="field">
+          <label for="lvCooldown">${escapeHtml(dt("leveling.cooldown"))}</label>
+          <input id="lvCooldown" type="number" min="0" max="86400" step="1" data-lv-num="cooldown_seconds" value="${escapeHtml(String(s.cooldown_seconds))}"${ro} />
+          <p class="hint">${escapeHtml(dt("leveling.cooldownHint"))}</p>
+        </div>
+      </div>
+      <div class="lv-section-title">${escapeHtml(dt("leveling.antiSpam"))}</div>
+      ${switchRow("anti_spam", "leveling.antiSpam", "leveling.antiSpamDesc")}
+      <div class="lv-grid-2">
+        <div class="field">
+          <label for="lvSpamWindow">${escapeHtml(dt("leveling.spamWindow"))}</label>
+          <input id="lvSpamWindow" type="number" min="3" max="120" step="1" data-lv-num="spam_window_seconds" value="${escapeHtml(String(s.spam_window_seconds))}"${ro} />
+        </div>
+        <div class="field">
+          <label for="lvSpamMax">${escapeHtml(dt("leveling.spamMax"))}</label>
+          <input id="lvSpamMax" type="number" min="2" max="50" step="1" data-lv-num="spam_max_messages" value="${escapeHtml(String(s.spam_max_messages))}"${ro} />
+        </div>
+      </div>
+      <div class="lv-section-title">${escapeHtml(dt("leveling.levelupSection"))}</div>
+      ${switchRow("levelup_enabled", "leveling.levelupEnabled", "leveling.levelupEnabledDesc")}
+      <div class="lv-grid-2">
+        <div class="field">
+          <label for="lvLevelupChannel">${escapeHtml(dt("leveling.levelupChannel"))}</label>
+          <select id="lvLevelupChannel" data-lv-select="levelup_channel_id"${ro}>${lvChannelOptions(s.levelup_channel_id)}</select>
+        </div>
+        <div class="field">
+          <label for="lvLevelupMessage">${escapeHtml(dt("leveling.levelupMessage"))}</label>
+          <input id="lvLevelupMessage" type="text" maxlength="300" data-lv-text="levelup_message" value="${escapeHtml(s.levelup_message)}"${ro} />
+          <p class="hint">${escapeHtml(dt("leveling.levelupMessageHint"))}</p>
+        </div>
+      </div>
+      <div class="lv-section-title">${escapeHtml(dt("leveling.exemptSection"))}</div>
+      <div class="lv-grid-2">
+        <div class="field">
+          <label>${escapeHtml(dt("leveling.exemptChannels"))}</label>
+          ${lvExemptChannelsHtml(s.exempt_channels)}
+        </div>
+        <div class="field">
+          <label>${escapeHtml(dt("leveling.exemptRoles"))}</label>
+          ${lvExemptRolesHtml(s.exempt_roles)}
+        </div>
+      </div>
+      <div class="lv-section-title">${escapeHtml(dt("leveling.rewardsSection"))}</div>
+      <p class="hint">${escapeHtml(dt("leveling.rewardsDesc"))}</p>
+      <div class="lv-rewards" id="lvRewards">${rewardRows}</div>
+      <button class="btn secondary small" type="button" data-lv-add-reward${ro}>+ ${escapeHtml(dt("leveling.addReward"))}</button>
+      <div class="lv-actions">
+        <button class="btn primary small" type="button" data-lv-save${ro || lv.saving ? " disabled" : ""}>${escapeHtml(dt("leveling.save"))}</button>
+        <span class="lv-status ${escapeHtml(statusKind)}" id="lvStatus">${escapeHtml(statusText)}</span>
+      </div>
+    </div>
+    <div class="panel-card">
+      <div class="panel-head">
+        <h3>${escapeHtml(dt("leveling.boardTitle"))}</h3>
+        <button class="btn secondary small" type="button" data-lv-board-refresh>${escapeHtml(dt("leveling.boardRefresh"))}</button>
+      </div>
+      <p class="panel-desc">${escapeHtml(dt("leveling.boardDesc"))}</p>
+      ${boardHtml}
+    </div>`;
+}
+
+async function saveLeveling() {
+  const lv = state.leveling;
+  const s = lv.settings;
+  const guildId = state.guildId ? String(state.guildId) : "";
+  if (!s || !guildId || lv.saving) return;
+  if (!state.me?.authenticated) {
+    notify(dt("msg.loginNeeded"), true);
+    return;
+  }
+  const fail = (text) => {
+    lv.saving = false;
+    lv.message = text;
+    lv.messageKind = "error";
+    notify(text, true);
+    renderLeveling();
+  };
+  const isInt = (v) => Number.isInteger(v);
+  if (
+    !isInt(s.xp_min) || s.xp_min < 1 || s.xp_min > 500 ||
+    !isInt(s.xp_max) || s.xp_max < 1 || s.xp_max > 1000 || s.xp_max < s.xp_min ||
+    !isInt(s.cooldown_seconds) || s.cooldown_seconds < 0 || s.cooldown_seconds > 86400 ||
+    !isInt(s.spam_window_seconds) || s.spam_window_seconds < 3 || s.spam_window_seconds > 120 ||
+    !isInt(s.spam_max_messages) || s.spam_max_messages < 2 || s.spam_max_messages > 50
+  ) {
+    return fail(dt("leveling.errorNumbers"));
+  }
+  const seenLevels = new Set();
+  for (const r of s.reward_roles || []) {
+    if (!isInt(r.level) || r.level < 1 || r.level > 1000) return fail(dt("leveling.errorRewardLevel"));
+    if (!r.role_id) return fail(dt("leveling.errorRewardRole"));
+    if (seenLevels.has(r.level)) return fail(dt("leveling.errorRewardDup"));
+    seenLevels.add(r.level);
+  }
+  lv.saving = true;
+  lv.message = "";
+  lv.messageKind = "saving";
+  renderLeveling();
+  try {
+    const saved = await apiFetch(`/api/guilds/${encodeURIComponent(guildId)}/leveling`, {
+      method: "PUT",
+      body: JSON.stringify({
+        enabled: s.enabled,
+        xp_min: s.xp_min,
+        xp_max: s.xp_max,
+        cooldown_seconds: s.cooldown_seconds,
+        anti_spam: s.anti_spam,
+        spam_window_seconds: s.spam_window_seconds,
+        spam_max_messages: s.spam_max_messages,
+        levelup_enabled: s.levelup_enabled,
+        levelup_channel_id: s.levelup_channel_id,
+        levelup_message: s.levelup_message,
+        exempt_channels: s.exempt_channels,
+        exempt_roles: s.exempt_roles,
+        reward_roles: s.reward_roles,
+      }),
+    });
+    if (String(state.guildId) !== guildId) return;
+    applyLevelingPayload(saved, guildId);
+    lv.saving = false;
+    lv.message = dt("leveling.saved");
+    lv.messageKind = "ok";
+    pushRecent(dt("leveling.saved"));
+    notify(dt("leveling.saved"));
+  } catch (err) {
+    if (String(state.guildId) !== guildId) return;
+    lv.saving = false;
+    lv.message = dt("leveling.saveError", { msg: err.message || "Save failed" });
+    lv.messageKind = "error";
+    notify(lv.message, true);
+  }
+  renderLeveling();
+  renderOverview();
+}
+
+const levelingBodyEl = $("levelingBody");
+if (levelingBodyEl) {
+  levelingBodyEl.addEventListener("click", (e) => {
+    const t = e.target.closest?.("[data-lv-retry],[data-lv-board-refresh],[data-lv-add-reward],[data-lv-reward-remove],[data-lv-save]");
+    if (!t) return;
+    const s = state.leveling.settings;
+    if (t.hasAttribute("data-lv-retry")) {
+      loadLeveling();
+      return;
+    }
+    if (t.hasAttribute("data-lv-board-refresh")) {
+      loadLevelingBoard();
+      return;
+    }
+    if (!s || !state.me?.authenticated) {
+      if (t.hasAttribute("data-lv-save")) notify(dt("msg.loginNeeded"), true);
+      return;
+    }
+    if (t.hasAttribute("data-lv-add-reward")) {
+      const rewards = s.reward_roles || [];
+      const nextLevel = rewards.length ? Math.max(...rewards.map((r) => Number(r.level) || 0)) + 1 : 1;
+      s.reward_roles = [...rewards, { level: Math.min(1000, nextLevel), role_id: "" }];
+      renderLeveling();
+      return;
+    }
+    if (t.hasAttribute("data-lv-reward-remove")) {
+      const index = Number(t.getAttribute("data-lv-reward-remove"));
+      s.reward_roles = (s.reward_roles || []).filter((_, i) => i !== index);
+      renderLeveling();
+      return;
+    }
+    if (t.hasAttribute("data-lv-save")) saveLeveling();
+  });
+
+  const onFieldChange = (e) => {
+    const t = e.target;
+    const s = state.leveling.settings;
+    if (!t?.dataset || !s) return;
+    if (t.dataset.lvToggle) {
+      if (!state.me?.authenticated) {
+        t.checked = !t.checked;
+        notify(dt("msg.loginNeeded"), true);
+        return;
+      }
+      s[t.dataset.lvToggle] = Boolean(t.checked);
+      return;
+    }
+    if (t.dataset.lvNum) {
+      const n = Number.parseInt(t.value, 10);
+      s[t.dataset.lvNum] = Number.isFinite(n) ? n : 0;
+      return;
+    }
+    if (t.dataset.lvText) {
+      s[t.dataset.lvText] = String(t.value || "");
+      return;
+    }
+    if (t.dataset.lvSelect) {
+      s[t.dataset.lvSelect] = String(t.value || "");
+      return;
+    }
+    if (t.dataset.lvExempt) {
+      if (!state.me?.authenticated) {
+        t.checked = !t.checked;
+        notify(dt("msg.loginNeeded"), true);
+        return;
+      }
+      const key = t.dataset.lvExempt === "roles" ? "exempt_roles" : "exempt_channels";
+      const id = String(t.value || "");
+      const list = new Set((s[key] || []).map(String));
+      if (t.checked) list.add(id);
+      else list.delete(id);
+      s[key] = [...list];
+      return;
+    }
+    if (t.dataset.lvRewardLevel !== undefined && t.dataset.lvRewardLevel !== "") {
+      const index = Number(t.dataset.lvRewardLevel);
+      const n = Number.parseInt(t.value, 10);
+      if (s.reward_roles?.[index]) s.reward_roles[index].level = Number.isFinite(n) ? n : 0;
+      return;
+    }
+    if (t.dataset.lvRewardRole !== undefined && t.dataset.lvRewardRole !== "") {
+      const index = Number(t.dataset.lvRewardRole);
+      if (s.reward_roles?.[index]) s.reward_roles[index].role_id = String(t.value || "");
+    }
+  };
+  levelingBodyEl.addEventListener("change", onFieldChange);
+  levelingBodyEl.addEventListener("input", (e) => {
+    // Text and number editing must not re-render the form and lose focus.
+    if (e.target?.dataset?.lvText || e.target?.dataset?.lvNum || e.target?.dataset?.lvRewardLevel !== undefined) {
+      onFieldChange(e);
+    }
+  });
+}
+
 /* ---------- Status ---------- */
 
 function renderStatus(status) {
@@ -4609,6 +5337,7 @@ async function loadStatus() {
 
 $("refreshBtn").addEventListener("click", async () => {
   await Promise.all([loadCommands(), loadGuilds(), loadStatus(), loadMembers()]);
+  await loadLeveling();
   notify("Dashboard refreshed.");
 });
 

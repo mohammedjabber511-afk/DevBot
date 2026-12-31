@@ -21,6 +21,8 @@ export const DEFAULT_COMMANDS = {
   serverinfo: entry("general", "Display server information", false),
   userbanner: entry("general", "Display user profile banner", false),
   serverbanner: entry("general", "Display server banner", false),
+  rank: entry("general", "Show a member's level and rank", false),
+  leaderboard: entry("general", "Show the server XP leaderboard", false),
   // Moderation
   ban: entry("moderation", "Ban a member from the server", true),
   unban: entry("moderation", "Unban a user by Discord ID", true),

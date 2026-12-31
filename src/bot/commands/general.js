@@ -2,6 +2,8 @@ import { SlashCommandBuilder, EmbedBuilder } from "discord.js";
 import { Colors, EPHEMERAL, formatTimestamp, truncate } from "../helpers.js";
 import { t } from "../../lib/i18n.js";
 import { languageForGuild } from "../../lib/guildSettings.js";
+import { loadLevelingConfig } from "../../lib/levelingConfig.js";
+import { getUserLevel, getLeaderboard, getUserRank } from "../../lib/levelStore.js";
 
 const langOf = (interaction) => languageForGuild(interaction.guildId);
 
@@ -153,4 +155,81 @@ const serverbanner = {
   },
 };
 
-export const generalCommands = [ping, userinfo, serverinfo, userbanner, serverbanner];
+const rank = {
+  data: new SlashCommandBuilder()
+    .setName("rank")
+    .setDescription("Show a member's level and XP progress")
+    .setDMPermission(false)
+    .addUserOption((o) => o.setName("member").setDescription("Member to check (defaults to you)")),
+  async execute(interaction) {
+    const lang = langOf(interaction);
+    if (!interaction.guild) {
+      return interaction.reply({ content: t(lang, "common.onlyInServer"), flags: EPHEMERAL });
+    }
+    const target = interaction.options.getMember("member") || interaction.member;
+    if (!target || !target.id) {
+      return interaction.reply({ content: t(lang, "userinfo.resolve"), flags: EPHEMERAL });
+    }
+    const settings = loadLevelingConfig(interaction.guild.id);
+    const saved = getUserLevel(interaction.guild.id, target.id);
+    if (!settings.enabled && !saved) {
+      return interaction.reply({ content: t(lang, "level.disabled"), flags: EPHEMERAL });
+    }
+    const data = saved || { level: 0, xp: 0, current: 0, needed: 100, percent: 0, messages: 0 };
+    const position = getUserRank(interaction.guild.id, target.id);
+    const filled = Math.round((data.percent / 100) * 12);
+    const bar = "▰".repeat(filled) + "▱".repeat(12 - filled);
+    const embed = new EmbedBuilder()
+      .setColor(target.displayColor || Colors.brand)
+      .setTitle(t(lang, "level.rankTitle", { name: target.displayName || target.user?.username || target.id }))
+      .addFields(
+        { name: t(lang, "level.rank"), value: position ? `#${position}` : "—", inline: true },
+        { name: t(lang, "level.level"), value: `**${data.level}**`, inline: true },
+        { name: t(lang, "level.messages"), value: String(data.messages ?? 0), inline: true },
+        {
+          name: t(lang, "level.progress"),
+          value: `${bar} ${data.percent}%\n\`${data.current} / ${data.needed} XP\` · ${t(lang, "level.totalXp", { xp: data.xp })}`,
+        },
+      );
+    if (typeof target.displayAvatarURL === "function") embed.setThumbnail(target.displayAvatarURL({ size: 128 }));
+    await interaction.reply({ embeds: [embed] });
+  },
+};
+
+const leaderboard = {
+  data: new SlashCommandBuilder()
+    .setName("leaderboard")
+    .setDescription("Show the server XP leaderboard")
+    .setDMPermission(false),
+  async execute(interaction) {
+    const lang = langOf(interaction);
+    if (!interaction.guild) {
+      return interaction.reply({ content: t(lang, "common.onlyInServer"), flags: EPHEMERAL });
+    }
+    const settings = loadLevelingConfig(interaction.guild.id);
+    const top = getLeaderboard(interaction.guild.id, 10);
+    if (!top.length) {
+      return interaction.reply({
+        content: t(lang, settings.enabled ? "level.empty" : "level.disabled"),
+        flags: EPHEMERAL,
+      });
+    }
+    const medals = ["🥇", "🥈", "🥉"];
+    const lines = top.map(
+      (u) =>
+        `${medals[u.rank - 1] || `**#${u.rank}**`} <@${u.userId}> — ${t(lang, "level.levelShort", { level: u.level })} · ${t(lang, "level.xpShort", { xp: u.xp })}`,
+    );
+    const embed = new EmbedBuilder()
+      .setColor(Colors.brand)
+      .setTitle(t(lang, "level.boardTitle", { server: interaction.guild.name }))
+      .setDescription(lines.join("\n"));
+    const mine = getUserLevel(interaction.guild.id, interaction.user.id);
+    const position = getUserRank(interaction.guild.id, interaction.user.id);
+    if (mine && position) {
+      embed.setFooter({ text: t(lang, "level.yourRank", { rank: position, level: mine.level, xp: mine.xp }) });
+    }
+    await interaction.reply({ embeds: [embed] });
+  },
+};
+
+export const generalCommands = [ping, userinfo, serverinfo, userbanner, serverbanner, rank, leaderboard];

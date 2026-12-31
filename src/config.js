@@ -15,6 +15,8 @@ export const GUILD_SETTINGS_PATH = path.join(DATA_DIR, "guild_settings.json");
 export const LOG_CONFIG_PATH = path.join(DATA_DIR, "log_config.json");
 export const TICKET_CONFIG_PATH = path.join(DATA_DIR, "ticket_config.json");
 export const AUTOMOD_CONFIG_PATH = path.join(DATA_DIR, "automod_config.json");
+export const LEVELING_CONFIG_PATH = path.join(DATA_DIR, "leveling_config.json");
+export const LEVELS_PATH = path.join(DATA_DIR, "levels.json");
 export const MOD_DB_PATH = path.join(DATA_DIR, "mod.db");
 export const STATUS_PATH = path.join(DATA_DIR, "status.json");
 

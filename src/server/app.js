@@ -6,6 +6,14 @@ import { loadCommandConfig, saveCommandConfig, normalizeCommandConfig } from "..
 import { getGuildSettings, updateGuildSettings, normalizeGuildSettings } from "../lib/guildSettings.js";
 import { LOG_EVENTS, isLogType, loadLogConfig, normalizeLogColor, updateLogConfig } from "../lib/logConfig.js";
 import { isAutomodFeatureKey, loadAutomodPending, saveAutomodPending } from "../lib/automodConfig.js";
+import {
+  DEFAULT_LEVELUP_MESSAGE,
+  LEVELING_LIMITS,
+  loadLevelingConfig,
+  saveLevelingConfig,
+  validateLevelingInput,
+} from "../lib/levelingConfig.js";
+import { getGuildMemberCount, getLeaderboard } from "../lib/levelStore.js";
 import { LANGUAGES } from "../lib/i18n.js";
 import {
   MAX_TICKET_CATEGORIES,
@@ -467,6 +475,43 @@ export function createApp() {
       logger.error("Saving log settings failed:", err);
       return res.status(500).json({ detail: err.message || "Could not save log settings." });
     }
+  });
+
+  app.get("/api/guilds/:guildId/leveling", requireRead, (req, res) => {
+    const guildId = String(req.params.guildId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    return res.json({
+      guildId,
+      ...loadLevelingConfig(guildId),
+      limits: LEVELING_LIMITS,
+      defaultMessage: DEFAULT_LEVELUP_MESSAGE,
+    });
+  });
+
+  app.put("/api/guilds/:guildId/leveling", requireWrite, (req, res) => {
+    const guildId = String(req.params.guildId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    const { value, error } = validateLevelingInput(req.body);
+    if (error) return res.status(400).json({ detail: error });
+    try {
+      const saved = saveLevelingConfig(guildId, value);
+      return res.json({ guildId, ...saved });
+    } catch (err) {
+      logger.error("Saving leveling settings failed:", err);
+      return res.status(500).json({ detail: err.message || "Could not save leveling settings." });
+    }
+  });
+
+  app.get("/api/guilds/:guildId/leveling/leaderboard", requireRead, (req, res) => {
+    const guildId = String(req.params.guildId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    const rawLimit = Number.parseInt(String(req.query.limit ?? "50"), 10);
+    const limit = Number.isFinite(rawLimit) ? Math.min(100, Math.max(1, rawLimit)) : 50;
+    return res.json({
+      guildId,
+      users: getLeaderboard(guildId, limit),
+      total: getGuildMemberCount(guildId),
+    });
   });
 
   function ticketResponse(guildId) {
