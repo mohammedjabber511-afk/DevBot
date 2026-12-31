@@ -55,7 +55,6 @@ import { workingHoursState } from "../lib/workingHours.js";
 import {
   APPLICATION_DM_VARIABLES,
   APPLICATION_LIMITS,
-  APPLICATION_QUESTION_TYPES,
   DEFAULT_ACCEPT_MESSAGE,
   DEFAULT_BUTTON_LABEL,
   DEFAULT_PANEL_COLOR,
@@ -652,7 +651,6 @@ export function createApp() {
       panelSummary: applicationPanelSummary(cfg.settings, guildId),
       limits: APPLICATION_LIMITS,
       variables: APPLICATION_DM_VARIABLES,
-      questionTypes: APPLICATION_QUESTION_TYPES,
       defaults: {
         panel_title: DEFAULT_PANEL_TITLE,
         panel_description: DEFAULT_PANEL_DESCRIPTION,

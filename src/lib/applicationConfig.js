@@ -7,17 +7,17 @@ import { normalizeLogColor } from "./logConfig.js";
 // Staff application settings, questions and submitted applications for one server.
 // Saved on disk as data/application_config.json, one entry per server.
 
-export const APPLICATION_QUESTION_TYPES = ["short", "long"];
 export const APPLICATION_STATUSES = ["pending", "accepted", "rejected"];
 export const QUESTIONS_PER_MODAL = 5;
 
-// Discord text input limits: short answers and paragraphs both allow 4000 characters,
-// but shorter limits keep answers readable in the review channel.
+// Discord text input limits: each question sets its own character limit (max_length)
+// from 1 to 4000, which is the most Discord accepts for one text input.
+export const DEFAULT_QUESTION_MAX_LENGTH = 400;
 export const APPLICATION_LIMITS = {
   label: 45,
   help: 100,
-  short: 400,
-  long: 2000,
+  max_length: 4000,
+  answer: 4000,
   panel_title: 256,
   panel_description: 2000,
   button_label: 80,
@@ -75,12 +75,15 @@ export function normalizeQuestion(raw, { keepId = true } = {}) {
   const src = raw && typeof raw === "object" ? raw : {};
   const srcId = String(src.id ?? "");
   const id = keepId && QUESTION_ID_RE.test(srcId) ? srcId : newQuestionId();
-  const type = APPLICATION_QUESTION_TYPES.includes(src.type) ? src.type : "short";
+  const rawMax = Number(src.max_length);
+  let maxLength = Number.isFinite(rawMax) && rawMax >= 1 ? Math.min(Math.round(rawMax), APPLICATION_LIMITS.max_length) : 0;
+  // Old questions saved with a type keep a sensible limit: long answers 2000, short 400.
+  if (!maxLength) maxLength = src.type === "long" ? 2000 : DEFAULT_QUESTION_MAX_LENGTH;
   return {
     id,
     label: cleanOneLine(src.label, APPLICATION_LIMITS.label) || "Question",
     help: cleanText(src.help, APPLICATION_LIMITS.help),
-    type,
+    max_length: maxLength,
     required: src.required === undefined ? true : Boolean(src.required),
   };
 }
@@ -108,12 +111,10 @@ export function normalizeApplicationSettings(raw) {
 
 function normalizeAnswer(raw) {
   const src = raw && typeof raw === "object" ? raw : {};
-  const type = APPLICATION_QUESTION_TYPES.includes(src.type) ? src.type : "short";
   return {
     question_id: String(src.question_id ?? ""),
     label: cleanOneLine(src.label, 100) || "Question",
-    type,
-    answer: String(src.answer ?? "").replace(/\r\n/g, "\n").trim().slice(0, APPLICATION_LIMITS.long),
+    answer: String(src.answer ?? "").replace(/\r\n/g, "\n").trim().slice(0, APPLICATION_LIMITS.answer),
   };
 }
 
@@ -329,9 +330,13 @@ export function validateQuestionInput(body, { partial = false } = {}) {
     }
     out.help = raw;
   }
-  if (has("type")) {
-    if (!APPLICATION_QUESTION_TYPES.includes(body.type)) return { error: "Question type must be short or long." };
-    out.type = body.type;
+  if (has("max_length")) {
+    const raw = body.max_length;
+    const n = typeof raw === "number" ? raw : typeof raw === "string" && raw.trim() !== "" ? Number(raw) : Number.NaN;
+    if (!Number.isInteger(n) || n < 1 || n > APPLICATION_LIMITS.max_length) {
+      return { error: `Character limit must be a whole number from 1 to ${APPLICATION_LIMITS.max_length}.` };
+    }
+    out.max_length = n;
   }
   if (has("required")) {
     if (typeof body.required !== "boolean") return { error: "required must be true or false." };

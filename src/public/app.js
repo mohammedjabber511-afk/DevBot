@@ -1402,14 +1402,15 @@ const DASH_T = {
     "applications.review.saving": "Saving…",
     "applications.review.saved": "Application settings saved.",
     "applications.q.title": "Form questions",
-    "applications.q.desc": "Add any number of questions. Short and long answers are supported. Discord shows 5 questions per form step, so longer forms open in steps.",
+    "applications.q.desc": "Add any number of questions. Set how many characters each answer can have (up to 4000). Discord shows 5 questions per form step, so longer forms open in steps.",
     "applications.q.label": "Question",
     "applications.q.labelPh": "Question text (up to 45 characters)",
     "applications.q.help": "Help text",
     "applications.q.helpPh": "Optional hint under the question (up to 100 characters)",
-    "applications.q.type": "Answer type",
-    "applications.q.short": "Short answer",
-    "applications.q.long": "Long answer",
+    "applications.q.maxLength": "Character limit",
+    "applications.q.maxLengthPh": "Max characters (1–4000)",
+    "applications.q.maxLengthBadge": "{n} characters max",
+    "applications.q.badMaxLength": "Character limit must be a whole number from 1 to 4000.",
     "applications.q.required": "Required",
     "applications.q.optional": "Optional",
     "applications.q.add": "Add question",
@@ -1424,7 +1425,7 @@ const DASH_T = {
     "applications.q.moveDown": "Move down",
     "applications.q.reordered": "Question order saved.",
     "applications.q.empty": "No questions yet. Add the first question above.",
-    "applications.q.limitNote": "Discord limits: 45 characters for a question and 100 for help text.",
+    "applications.q.limitNote": "Discord limits: 45 characters for a question, 100 for help text, and up to 4000 characters per answer.",
     "applications.list.title": "Submitted applications",
     "applications.list.desc": "Saved requests for this server. Accept or reject them in the review channel in Discord.",
     "applications.list.empty": "No applications yet.",
@@ -2052,14 +2053,15 @@ const DASH_T = {
     "applications.review.saving": "جاري الحفظ…",
     "applications.review.saved": "تم حفظ إعدادات التقديم.",
     "applications.q.title": "أسئلة النموذج",
-    "applications.q.desc": "أضف أي عدد من الأسئلة. يدعم إجابة قصيرة وطويلة. ديسكورد يعرض 5 أسئلة في كل خطوة، فالنموذج الطويل يفتح على خطوات.",
+    "applications.q.desc": "أضف أي عدد من الأسئلة وحدد عدد الحروف المسموح لكل إجابة (حتى 4000). ديسكورد يعرض 5 أسئلة في كل خطوة، فالنموذج الطويل يفتح على خطوات.",
     "applications.q.label": "السؤال",
     "applications.q.labelPh": "نص السؤال (حتى 45 حرف)",
     "applications.q.help": "نص مساعد",
     "applications.q.helpPh": "تلميح اختياري تحت السؤال (حتى 100 حرف)",
-    "applications.q.type": "نوع الإجابة",
-    "applications.q.short": "إجابة قصيرة",
-    "applications.q.long": "إجابة طويلة",
+    "applications.q.maxLength": "عدد الحروف",
+    "applications.q.maxLengthPh": "أقصى عدد حروف (1–4000)",
+    "applications.q.maxLengthBadge": "حتى {n} حرف",
+    "applications.q.badMaxLength": "عدد الحروف لازم يكون رقم صحيح من 1 لـ 4000.",
     "applications.q.required": "إجباري",
     "applications.q.optional": "اختياري",
     "applications.q.add": "إضافة سؤال",
@@ -2074,7 +2076,7 @@ const DASH_T = {
     "applications.q.moveDown": "تحريك لأسفل",
     "applications.q.reordered": "تم حفظ ترتيب الأسئلة.",
     "applications.q.empty": "لا توجد أسئلة بعد. أضف أول سؤال من الأعلى.",
-    "applications.q.limitNote": "قيود ديسكورد: 45 حرف للسؤال و100 للنص المساعد.",
+    "applications.q.limitNote": "قيود ديسكورد: 45 حرف للسؤال، 100 للنص المساعد، وحتى 4000 حرف للإجابة.",
     "applications.list.title": "الطلبات المرسلة",
     "applications.list.desc": "الطلبات المحفوظة لهذا السيرفر. اقبلها أو ارفضها من روم المراجعة في ديسكورد.",
     "applications.list.empty": "لا توجد طلبات بعد.",
@@ -2702,14 +2704,15 @@ const DASH_T = {
     "applications.review.saving": "Wird gespeichert…",
     "applications.review.saved": "Bewerbungseinstellungen gespeichert.",
     "applications.q.title": "Formularfragen",
-    "applications.q.desc": "Füge beliebig viele Fragen hinzu. Kurze und lange Antworten werden unterstützt. Discord zeigt 5 Fragen pro Schritt, daher öffnen sich längere Formulare in Schritten.",
+    "applications.q.desc": "Füge beliebig viele Fragen hinzu und lege fest, wie viele Zeichen jede Antwort haben darf (bis 4000). Discord zeigt 5 Fragen pro Schritt, daher öffnen sich längere Formulare in Schritten.",
     "applications.q.label": "Frage",
     "applications.q.labelPh": "Fragetext (bis 45 Zeichen)",
     "applications.q.help": "Hilfetext",
     "applications.q.helpPh": "Optionaler Hinweis unter der Frage (bis 100 Zeichen)",
-    "applications.q.type": "Antworttyp",
-    "applications.q.short": "Kurze Antwort",
-    "applications.q.long": "Lange Antwort",
+    "applications.q.maxLength": "Zeichenlimit",
+    "applications.q.maxLengthPh": "Max. Zeichen (1–4000)",
+    "applications.q.maxLengthBadge": "Max. {n} Zeichen",
+    "applications.q.badMaxLength": "Das Zeichenlimit muss eine ganze Zahl von 1 bis 4000 sein.",
     "applications.q.required": "Pflicht",
     "applications.q.optional": "Optional",
     "applications.q.add": "Frage hinzufügen",
@@ -2724,7 +2727,7 @@ const DASH_T = {
     "applications.q.moveDown": "Nach unten",
     "applications.q.reordered": "Fragenreihenfolge gespeichert.",
     "applications.q.empty": "Noch keine Fragen. Füge oben die erste Frage hinzu.",
-    "applications.q.limitNote": "Discord-Limits: 45 Zeichen für die Frage und 100 für den Hilfetext.",
+    "applications.q.limitNote": "Discord-Limits: 45 Zeichen für die Frage, 100 für den Hilfetext und bis zu 4000 Zeichen pro Antwort.",
     "applications.list.title": "Eingereichte Bewerbungen",
     "applications.list.desc": "Gespeicherte Anfragen für diesen Server. Annahme oder Ablehnung erfolgt im Prüfkanal in Discord.",
     "applications.list.empty": "Noch keine Bewerbungen.",
@@ -6446,7 +6449,7 @@ function emptyApplicationsState() {
     saving: false,
     message: "",
     messageKind: "",
-    newQuestion: { label: "", help: "", type: "short", required: true },
+    newQuestion: { label: "", help: "", max_length: 400, required: true },
   };
 }
 
@@ -6476,7 +6479,7 @@ function applicationsFromServer(data) {
       id: String(q.id || ""),
       label: String(q.label || ""),
       help: String(q.help || ""),
-      type: q.type === "long" ? "long" : "short",
+      max_length: Number.isFinite(Number(q.max_length)) && Number(q.max_length) >= 1 ? Math.min(Math.round(Number(q.max_length)), 4000) : 400,
       required: Boolean(q.required),
     })),
     applications: (Array.isArray(src.applications) ? src.applications : []).map((a) => ({
@@ -6759,7 +6762,7 @@ function renderApplications() {
           <div class="tk-cat-main">
             <span class="ap-q-num">#${i + 1}</span>
             <b class="tk-cat-title">${escapeHtml(q.label || "—")}</b>
-            <span class="badge brand">${escapeHtml(dt(q.type === "long" ? "applications.q.long" : "applications.q.short"))}</span>
+            <span class="badge brand">${escapeHtml(dt("applications.q.maxLengthBadge", { n: q.max_length }))}</span>
             <span class="badge ${q.required ? "admin" : ""}">${escapeHtml(dt(q.required ? "applications.q.required" : "applications.q.optional"))}</span>
           </div>
           <div class="tk-cat-actions">
@@ -6774,11 +6777,8 @@ function renderApplications() {
             <input type="text" maxlength="45" data-ap-q-field="label" data-q="${qid}" value="${escapeHtml(q.label)}"${dis} />
           </div>
           <div class="field">
-            <label>${escapeHtml(dt("applications.q.type"))}</label>
-            <select data-ap-q-field="type" data-q="${qid}"${dis}>
-              <option value="short"${q.type !== "long" ? " selected" : ""}>${escapeHtml(dt("applications.q.short"))}</option>
-              <option value="long"${q.type === "long" ? " selected" : ""}>${escapeHtml(dt("applications.q.long"))}</option>
-            </select>
+            <label>${escapeHtml(dt("applications.q.maxLength"))}</label>
+            <input type="number" min="1" max="4000" step="1" data-ap-q-field="max_length" data-q="${qid}" value="${escapeHtml(String(q.max_length))}" placeholder="${escapeHtml(dt("applications.q.maxLengthPh"))}"${dis} />
           </div>
           <div class="field">
             <label>${escapeHtml(dt("applications.q.help"))}</label>
@@ -6813,11 +6813,8 @@ function renderApplications() {
         <input type="text" maxlength="100" data-ap-new="help" value="${escapeHtml(nq.help)}" placeholder="${escapeHtml(dt("applications.q.helpPh"))}"${ro} />
       </div>
       <div class="field">
-        <label>${escapeHtml(dt("applications.q.type"))}</label>
-        <select data-ap-new="type"${ro}>
-          <option value="short"${nq.type !== "long" ? " selected" : ""}>${escapeHtml(dt("applications.q.short"))}</option>
-          <option value="long"${nq.type === "long" ? " selected" : ""}>${escapeHtml(dt("applications.q.long"))}</option>
-        </select>
+        <label>${escapeHtml(dt("applications.q.maxLength"))}</label>
+        <input type="number" min="1" max="4000" step="1" data-ap-new="max_length" value="${escapeHtml(String(nq.max_length))}" placeholder="${escapeHtml(dt("applications.q.maxLengthPh"))}"${ro} />
       </div>
       <div class="field">
         <label>${escapeHtml(dt("applications.q.required"))}</label>
@@ -6932,21 +6929,27 @@ async function publishApplicationPanel() {
   renderOverview();
 }
 
+function applicationValidMaxLength(value) {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1 && n <= 4000;
+}
+
 async function addApplicationQuestion() {
   const ap = state.applications;
   if (!ap.data || ap.saving || !applicationGuard()) return;
   const nq = ap.newQuestion;
   if (!String(nq.label || "").trim()) return notify(dt("applications.q.needLabel"), true);
+  if (!applicationValidMaxLength(nq.max_length)) return notify(dt("applications.q.badMaxLength"), true);
   ap.saving = true;
   renderApplications();
   const data = await applicationRequest("/questions", {
     method: "POST",
-    body: JSON.stringify({ label: nq.label, help: nq.help, type: nq.type, required: Boolean(nq.required) }),
+    body: JSON.stringify({ label: nq.label, help: nq.help, max_length: Number(nq.max_length), required: Boolean(nq.required) }),
   });
   if (!data) return;
   ap.saving = false;
   applyApplicationsPayload(data, { keepSettings: true });
-  ap.newQuestion = { label: "", help: "", type: nq.type, required: nq.required };
+  ap.newQuestion = { label: "", help: "", max_length: nq.max_length, required: nq.required };
   pushRecent(dt("applications.q.saved"));
   notify(dt("applications.q.saved"));
   renderApplications();
@@ -6959,11 +6962,12 @@ async function saveApplicationQuestion(qId) {
   const q = d.questions.find((x) => x.id === qId);
   if (!q) return;
   if (!String(q.label || "").trim()) return notify(dt("applications.q.needLabel"), true);
+  if (!applicationValidMaxLength(q.max_length)) return notify(dt("applications.q.badMaxLength"), true);
   ap.saving = true;
   renderApplications();
   const data = await applicationRequest(`/questions/${encodeURIComponent(qId)}`, {
     method: "PUT",
-    body: JSON.stringify({ label: q.label, help: q.help, type: q.type, required: Boolean(q.required) }),
+    body: JSON.stringify({ label: q.label, help: q.help, max_length: Number(q.max_length), required: Boolean(q.required) }),
   });
   if (!data) return;
   ap.saving = false;
@@ -7035,7 +7039,12 @@ if (applicationsBodyEl) {
     const ap = state.applications;
     const d = ap.data;
     if (!t?.dataset || !d) return;
-    if (t.dataset.apNew && t.dataset.apNew !== "required" && t.dataset.apNew !== "type") {
+    if (t.dataset.apNew && t.dataset.apNew !== "required") {
+      if (t.dataset.apNew === "max_length") {
+        const n = Number.parseInt(t.value, 10);
+        ap.newQuestion.max_length = Number.isFinite(n) ? n : 0;
+        return;
+      }
       ap.newQuestion[t.dataset.apNew] = String(t.value || "");
       return;
     }
@@ -7052,6 +7061,9 @@ if (applicationsBodyEl) {
         const card = t.closest(".ap-question");
         const title = card?.querySelector(".tk-cat-title");
         if (field === "label" && title) title.textContent = q.label || "—";
+      } else if (field === "max_length") {
+        const n = Number.parseInt(t.value, 10);
+        q.max_length = Number.isFinite(n) ? n : 0;
       }
     }
   });
@@ -7063,10 +7075,6 @@ if (applicationsBodyEl) {
     if (!t?.dataset || !d) return;
     if (t.dataset.apNew === "required") {
       ap.newQuestion.required = Boolean(t.checked);
-      return;
-    }
-    if (t.dataset.apNew === "type") {
-      ap.newQuestion.type = t.value === "long" ? "long" : "short";
       return;
     }
     if (t.dataset.apSelect) {
@@ -7091,9 +7099,7 @@ if (applicationsBodyEl) {
       const q = d.questions.find((x) => x.id === t.dataset.q);
       if (!q) return;
       const field = t.dataset.apQField;
-      if (field === "type") {
-        q.type = t.value === "long" ? "long" : "short";
-      } else if (field === "required") {
+      if (field === "required") {
         q.required = Boolean(t.checked);
       }
     }
