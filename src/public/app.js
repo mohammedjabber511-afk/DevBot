@@ -4557,8 +4557,7 @@ function renderStatus(status) {
   if (landingDot) {
     landingDot.className = `status-dot ${dotClass}`;
     $("landingStatus").textContent = online ? "Online" : "Offline";
-    // Real usage counters from the bot: unique servers and users that ran a command.
-    const usage = bot.usage || {};
+    // Real numbers from the bot status heartbeat: servers the bot is in and their members.
     const setLandingNumber = (id, value) => {
       const el = $(id);
       if (!el) return;
@@ -4567,13 +4566,21 @@ function renderStatus(status) {
         ? n.toLocaleString("en-US")
         : "—";
     };
-    setLandingNumber("landingServers", usage.servers);
-    setLandingNumber("landingUsers", usage.users);
-    // Total members across the servers the bot is in, from the bot status heartbeat.
+    const guildsCount = Number(bot.guilds);
     const membersTotal = Number.isFinite(Number(bot.users))
       ? Number(bot.users)
       : Object.values(bot.guildMembers || {}).reduce((sum, n) => sum + (Number(n) || 0), 0);
+    setLandingNumber("landingServers", guildsCount);
     setLandingNumber("landingMembers", membersTotal);
+    // The preview window on the right shows the same live numbers, not fixed demo values.
+    setLandingNumber("artServers", guildsCount);
+    setLandingNumber("artUsers", membersTotal);
+    const artStatus = $("artStatus");
+    if (artStatus) artStatus.textContent = online ? "Online" : "Offline";
+    const artBotName = $("artBotName");
+    if (artBotName) artBotName.textContent = bot.username || "DevBot";
+    const artLatency = $("artLatency");
+    if (artLatency) artLatency.textContent = online && Number.isFinite(bot.latencyMs) ? `${bot.latencyMs} ms` : "—";
   }
 }
 

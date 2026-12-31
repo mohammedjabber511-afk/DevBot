@@ -4,7 +4,6 @@ import { checkCommandAccess } from "../lib/guard.js";
 import { t } from "../lib/i18n.js";
 import { languageForGuild } from "../lib/guildSettings.js";
 import { loadCommandConfig } from "../lib/commandConfig.js";
-import { recordBotUsage } from "../lib/usage.js";
 
 function parseSnowflake(token) {
   if (!token) return null;
@@ -212,7 +211,6 @@ export async function handlePrefixMessage(message, client) {
     return;
   }
 
-  recordBotUsage({ guildId: message.guildId, userId: message.author.id });
   const optionDefs = command.data.toJSON().options || [];
   const { parsed, error, errorKey } = parseOptions(rest, optionDefs);
   if (error) {

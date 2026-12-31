@@ -22,8 +22,7 @@ const { generalCommands } = await import("../src/bot/commands/general.js");
 const { moderationCommands } = await import("../src/bot/commands/moderation.js");
 const { createApp } = await import("../src/server/app.js");
 const { sanitizeNextPath, BOT_PERMISSIONS, AuthService } = await import("../src/server/oauth.js");
-const { AUTOMOD_CONFIG_PATH, COMMAND_CONFIG_PATH, GUILD_SETTINGS_PATH, LOG_CONFIG_PATH, STATUS_PATH, TICKET_CONFIG_PATH, USAGE_PATH } = await import("../src/config.js");
-const { recordBotUsage, getUsageCounts, resetUsageMemory } = await import("../src/lib/usage.js");
+const { AUTOMOD_CONFIG_PATH, COMMAND_CONFIG_PATH, GUILD_SETTINGS_PATH, LOG_CONFIG_PATH, STATUS_PATH, TICKET_CONFIG_PATH } = await import("../src/config.js");
 const {
   TICKET_ACTIONS,
   loadTicketConfig,
@@ -815,12 +814,15 @@ try {
     const statusRes = await fetch(`${base}/api/status`);
     assert.equal(statusRes.headers.get("cache-control"), "no-store");
     const html = await page.text();
-    assert.match(html, /app\.js\?v=22/);
-    assert.match(html, /styles\.css\?v=22/);
-    // Guest landing page shows real usage: servers and users that used DevBot, plus members reached.
+    assert.match(html, /app\.js\?v=23/);
+    assert.match(html, /styles\.css\?v=23/);
+    // Guest landing page shows real server and user counts, and no fixed demo numbers.
     assert.match(html, /id="landingServers"/);
-    assert.match(html, /id="landingUsers"/);
     assert.match(html, /id="landingMembers"/);
+    assert.match(html, /id="artServers"/);
+    assert.match(html, /id="artUsers"/);
+    assert.ok(!html.includes("20 / 20"));
+    assert.ok(!html.includes("<b>12</b>"));
     // Overview shows the real member count of the selected server instead of the command total.
     assert.match(html, /id="statMembers"/);
     assert.ok(!html.includes("id=\"statCommands\""));
@@ -854,8 +856,9 @@ try {
     assert.match(jsText, /\/members\/count/);
     assert.ok(jsText.includes("\"stat.members\": \"الأعضاء\"") && jsText.includes("\"stat.members\": \"Mitglieder\""));
     assert.match(jsText, /function urlWantsDashboard\(\)/);
-    assert.ok(jsText.includes('setLandingNumber("landingServers", usage.servers)'));
-    assert.ok(jsText.includes('setLandingNumber("landingUsers", usage.users)'));
+    assert.ok(jsText.includes('setLandingNumber("landingServers", guildsCount)'));
+    assert.ok(jsText.includes('setLandingNumber("artServers", guildsCount)'));
+    assert.ok(jsText.includes('setLandingNumber("artUsers", membersTotal)'));
     // The old Commands card is gone, so no script may write to it (that threw and blanked the page).
     assert.ok(!jsText.includes("statCommands"));
     assert.match(jsText, /function renderTickets/);
@@ -1031,34 +1034,6 @@ try {
       resetBotStatusMemory();
       if (backup === null) fs.rmSync(STATUS_PATH, { force: true });
       else fs.writeFileSync(STATUS_PATH, backup);
-    }
-  });
-
-  await test("bot usage counts unique servers and users who ran a command", async () => {
-    const backup = fs.existsSync(USAGE_PATH) ? fs.readFileSync(USAGE_PATH, "utf8") : null;
-    try {
-      resetUsageMemory();
-      fs.rmSync(USAGE_PATH, { force: true });
-      assert.deepEqual(getUsageCounts(), { servers: 0, users: 0 });
-
-      recordBotUsage({ guildId: "g1", userId: "u1" });
-      recordBotUsage({ guildId: "g1", userId: "u2" });
-      recordBotUsage({ guildId: "g2", userId: "u1" });
-      // Repeats by the same server or user must not increase the counts.
-      recordBotUsage({ guildId: "g1", userId: "u1" });
-      assert.deepEqual(getUsageCounts(), { servers: 2, users: 2 });
-
-      // Counts survive a restart (file reload).
-      resetUsageMemory();
-      assert.deepEqual(getUsageCounts(), { servers: 2, users: 2 });
-      // Missing ids are ignored.
-      recordBotUsage({});
-      recordBotUsage({ guildId: "g3" });
-      assert.deepEqual(getUsageCounts(), { servers: 3, users: 2 });
-    } finally {
-      resetUsageMemory();
-      if (backup === null) fs.rmSync(USAGE_PATH, { force: true });
-      else fs.writeFileSync(USAGE_PATH, backup);
     }
   });
 
