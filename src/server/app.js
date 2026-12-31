@@ -249,7 +249,7 @@ export function createApp() {
 
   app.get("/auth/login", async (req, res) => {
     try {
-      const url = await auth.buildAuthorizeUrl(req);
+      const url = await auth.buildAuthorizeUrl(req, req.query.next);
       return res.redirect(307, url);
     } catch (err) {
       const code = err instanceof OAuthError ? err.code : "oauth_failed";
@@ -263,9 +263,15 @@ export function createApp() {
     try {
       if (error) throw new OAuthError(String(error), "Discord login was cancelled.");
       if (!code) throw new OAuthError("missing_code", "Login failed: missing code.");
-      const session = await auth.handleCallback(String(code), String(state || ""), req);
+      const { session, next } = await auth.handleCallback(String(code), String(state || ""), req);
       res.setHeader("Set-Cookie", auth.cookieHeader(session.id, req, Math.floor(SESSION_TTL_MS / 1000)));
-      return res.redirect(307, "/?login=ok");
+      let target = "/?login=ok";
+      if (next) {
+        const url = new URL(next, "http://panel.local");
+        url.searchParams.set("login", "ok");
+        target = `${url.pathname}${url.search}${url.hash}`;
+      }
+      return res.redirect(307, target);
     } catch (err) {
       if (!(err instanceof OAuthError)) logger.error("OAuth callback failed:", err.message);
       const code = err instanceof OAuthError ? err.code : "oauth_failed";

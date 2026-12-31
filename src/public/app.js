@@ -111,13 +111,78 @@ function renderRecent() {
 
 /* ---------- Navigation ---------- */
 
-function setTab(tab) {
-  state.tab = tab;
-  document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
-  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === `tab-${tab}`));
-  const meta = TAB_META[tab] || TAB_META.overview;
+const TAB_IDS = Object.keys(TAB_META);
+
+// Tabs live in the URL hash (#/automod) so a refresh reopens the same page.
+function readRouteTab(hash) {
+  const match = /^#\/([\w-]+)$/.exec(String(hash || ""));
+  return match && TAB_IDS.includes(match[1]) ? match[1] : "";
+}
+
+function initialTab() {
+  const fromHash = readRouteTab(window.location.hash);
+  if (fromHash) return fromHash;
+  const fromQuery = new URLSearchParams(window.location.search).get("tab");
+  if (fromQuery && TAB_IDS.includes(fromQuery)) return fromQuery;
+  const saved = localStorage.getItem("devbot_tab");
+  return TAB_IDS.includes(saved) ? saved : "overview";
+}
+
+function syncTabUrl() {
+  if (state.view !== "app") return;
+  const url = new URL(window.location.href);
+  url.searchParams.delete("tab");
+  const hash = `#/${state.tab}`;
+  const next = `${url.pathname}${url.search}${hash}`;
+  if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== next) {
+    window.history.replaceState(window.history.state, "", next);
+  }
+}
+
+function currentReturnPath() {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("login");
+  url.searchParams.delete("auth_error");
+  let hash = url.hash;
+  if (state.view === "app" || readRouteTab(hash)) hash = `#/${state.tab}`;
+  return `${url.pathname}${url.search}${hash}`;
+}
+
+// Login links carry the current page so the user comes back after Discord login.
+function decorateLoginLinks() {
+  const next = currentReturnPath();
+  document.querySelectorAll('a[href^="/auth/login"]').forEach((a) => {
+    const url = new URL(a.getAttribute("href"), window.location.origin);
+    if (url.origin !== window.location.origin || url.pathname !== "/auth/login") return;
+    url.searchParams.set("next", next);
+    a.setAttribute("href", `${url.pathname}${url.search}`);
+  });
+}
+
+document.addEventListener(
+  "click",
+  (e) => {
+    const a = e.target.closest?.('a[href^="/auth/login"]');
+    if (!a) return;
+    const url = new URL(a.getAttribute("href"), window.location.origin);
+    if (url.origin !== window.location.origin || url.pathname !== "/auth/login") return;
+    url.searchParams.set("next", currentReturnPath());
+    a.setAttribute("href", `${url.pathname}${url.search}`);
+  },
+  true,
+);
+
+function setTab(tab, { updateUrl = true } = {}) {
+  const next = TAB_IDS.includes(tab) ? tab : "overview";
+  state.tab = next;
+  localStorage.setItem("devbot_tab", next);
+  document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === next));
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === `tab-${next}`));
+  const meta = TAB_META[next];
   $("pageTitle").textContent = dt(meta.titleKey);
   $("pageSubtitle").textContent = dt(meta.subKey);
+  if (updateUrl) syncTabUrl();
+  decorateLoginLinks();
   closeSidebar();
 }
 
@@ -127,6 +192,11 @@ document.querySelectorAll(".nav-btn").forEach((btn) => {
 
 document.querySelectorAll("[data-open-tab]").forEach((btn) => {
   btn.addEventListener("click", () => setTab(btn.dataset.openTab));
+});
+
+window.addEventListener("hashchange", () => {
+  const tab = readRouteTab(window.location.hash);
+  if (tab && state.view === "app") setTab(tab, { updateUrl: false });
 });
 
 function openSidebar() {
@@ -148,6 +218,8 @@ function showView(view) {
   $("landing").classList.toggle("hidden", view !== "landing");
   $("app").classList.toggle("hidden", view !== "app");
   $("guestHomeBtn").classList.toggle("hidden", view !== "app" || Boolean(state.me?.authenticated));
+  syncTabUrl();
+  decorateLoginLinks();
   window.scrollTo(0, 0);
 }
 
@@ -562,7 +634,11 @@ function handleAuthRedirect() {
   } else {
     notify("Logged in with Discord.");
   }
-  window.history.replaceState({}, "", window.location.pathname);
+  const clean = new URL(window.location.href);
+  clean.searchParams.delete("login");
+  clean.searchParams.delete("auth_error");
+  window.history.replaceState({}, "", `${clean.pathname}${clean.search}${clean.hash}`);
+  decorateLoginLinks();
 }
 
 /* ---------- Dashboard language (en / ar / de) ---------- */
@@ -2938,8 +3014,7 @@ $("logsGroups").addEventListener("change", (e) => {
 async function loadGuilds() {
   if (!state.me?.authenticated) {
     state.guilds = [];
-    state.guildId = "";
-    localStorage.removeItem("devbot_guild_id");
+    state.guildId = localStorage.getItem("devbot_guild_id") || "";
     guildSelect.innerHTML = `<option value="">${escapeHtml(dt("server.login"))}</option>`;
     guildSelect.disabled = true;
     state.roles = [];
@@ -2965,7 +3040,6 @@ async function loadGuilds() {
       .map((g) => ({ id: g.id, name: g.name, icon: g.icon }));
     if (!state.guilds.length) {
       state.guildId = "";
-      localStorage.removeItem("devbot_guild_id");
       guildSelect.innerHTML = `<option value="">${escapeHtml(dt("server.none"))}</option>`;
       guildSelect.disabled = true;
       state.roles = [];
@@ -4362,6 +4436,9 @@ $("refreshBtn").addEventListener("click", async () => {
 /* ---------- Boot ---------- */
 
 (async () => {
+  // Restore the page from the URL/localStorage before any data loads, so the
+  // dashboard never falls back to Overview during a refresh.
+  setTab(initialTab(), { updateUrl: false });
   applyDashboardLanguage(state.dashLang);
   renderRecent();
   handleAuthRedirect();
@@ -4369,7 +4446,11 @@ $("refreshBtn").addEventListener("click", async () => {
   await loadStatus();
   await loadGuilds();
   await loadCommands();
-  const wantDashboard = window.location.hash === "#dashboard" || new URLSearchParams(window.location.search).get("view") === "dashboard";
+  const routeTab = readRouteTab(window.location.hash);
+  const wantDashboard =
+    Boolean(routeTab) ||
+    window.location.hash === "#dashboard" ||
+    new URLSearchParams(window.location.search).get("view") === "dashboard";
   if (state.me?.authenticated || wantDashboard) showView("app");
   else showView("landing");
 })();

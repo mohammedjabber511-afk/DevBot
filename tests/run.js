@@ -21,6 +21,7 @@ const { parseOptions } = await import("../src/bot/prefix.js");
 const { generalCommands } = await import("../src/bot/commands/general.js");
 const { moderationCommands } = await import("../src/bot/commands/moderation.js");
 const { createApp } = await import("../src/server/app.js");
+const { sanitizeNextPath } = await import("../src/server/oauth.js");
 const { AUTOMOD_CONFIG_PATH, COMMAND_CONFIG_PATH, GUILD_SETTINGS_PATH, LOG_CONFIG_PATH, STATUS_PATH, TICKET_CONFIG_PATH } = await import("../src/config.js");
 const {
   TICKET_ACTIONS,
@@ -426,6 +427,20 @@ try {
     assert.match(cancelled.headers.get("location"), /auth_error=access_denied/);
     const noCode = await fetch(`${base}/auth/callback`, { redirect: "manual" });
     assert.match(noCode.headers.get("location"), /auth_error=missing_code/);
+    // Return path after login only accepts local panel paths.
+    assert.equal(sanitizeNextPath("/#/automod"), "/#/automod");
+    assert.equal(sanitizeNextPath("/?tab=logs#/logs"), "/?tab=logs#/logs");
+    assert.equal(sanitizeNextPath("//evil.example/x"), "");
+    assert.equal(sanitizeNextPath("https://evil.example/"), "");
+    assert.equal(sanitizeNextPath("/auth/login"), "");
+    assert.equal(sanitizeNextPath("/\\evil"), "");
+    // Tab routes and return path are wired on the client.
+    const clientSource = await fs.promises.readFile("src/public/app.js", "utf8");
+    assert.ok(clientSource.includes("function readRouteTab"));
+    assert.ok(clientSource.includes("function initialTab"));
+    assert.ok(clientSource.includes("function decorateLoginLinks"));
+    assert.ok(clientSource.includes("devbot_tab"));
+    assert.ok(clientSource.includes("localStorage.setItem(\"devbot_guild_id\""));
   });
 
   await test("GET /api/me reports guest state without a session", async () => {
@@ -766,8 +781,8 @@ try {
     const statusRes = await fetch(`${base}/api/status`);
     assert.equal(statusRes.headers.get("cache-control"), "no-store");
     const html = await page.text();
-    assert.match(html, /app\.js\?v=16/);
-    assert.match(html, /styles\.css\?v=16/);
+    assert.match(html, /app\.js\?v=17/);
+    assert.match(html, /styles\.css\?v=17/);
     assert.match(html, /DevBot/);
     assert.match(html, /id="landing"/);
     assert.match(html, /id="tab-general"/);

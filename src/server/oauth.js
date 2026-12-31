@@ -36,6 +36,25 @@ export class OAuthError extends Error {
   }
 }
 
+// Only allow local panel paths (with a hash route) as a post-login return target.
+export function sanitizeNextPath(raw, fallback = "") {
+  if (typeof raw !== "string") return fallback;
+  const value = raw.trim();
+  if (!value || value.length > 500) return fallback;
+  if (!value.startsWith("/") || value.startsWith("//") || value.includes("\\") || /[\u0000-\u001f\s]/.test(value)) {
+    return fallback;
+  }
+  let url;
+  try {
+    url = new URL(value, "http://panel.local");
+  } catch {
+    return fallback;
+  }
+  if (url.origin !== "http://panel.local") return fallback;
+  if (url.pathname.startsWith("/auth/")) return fallback;
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
 export function parseCookies(req) {
   const out = {};
   const header = req.headers?.cookie || "";
@@ -89,7 +108,7 @@ export class AuthService {
   cleanup() {
     const now = Date.now();
     for (const [id, session] of this.sessions) if (session.expiresAt <= now) this.sessions.delete(id);
-    for (const [state, expiresAt] of this.states) if (expiresAt <= now) this.states.delete(state);
+    for (const [state, entry] of this.states) if (entry.expiresAt <= now) this.states.delete(state);
   }
 
   async getApplicationInfo() {
@@ -144,13 +163,14 @@ export class AuthService {
     return `https://discord.com/oauth2/authorize?${params.toString()}`;
   }
 
-  async buildAuthorizeUrl(req) {
+  async buildAuthorizeUrl(req, next = "") {
     const info = await this.getApplicationInfo();
     if (!config.clientSecret || !info.id) {
       throw new OAuthError("oauth_not_configured", "Discord login is not configured.");
     }
     const state = crypto.randomBytes(24).toString("hex");
-    this.states.set(state, Date.now() + STATE_TTL_MS);
+    const returnTo = sanitizeNextPath(next || req?.query?.next);
+    this.states.set(state, { expiresAt: Date.now() + STATE_TTL_MS, next: returnTo });
     const params = new URLSearchParams({
       client_id: info.id,
       response_type: "code",
@@ -163,11 +183,12 @@ export class AuthService {
   }
 
   async handleCallback(code, state, req) {
-    const expiresAt = this.states.get(state);
+    const entry = this.states.get(state);
     this.states.delete(state);
-    if (!expiresAt || expiresAt <= Date.now()) {
+    if (!entry || entry.expiresAt <= Date.now()) {
       throw new OAuthError("invalid_state", "Login session expired. Try again.");
     }
+    const next = sanitizeNextPath(entry.next);
     const info = await this.getApplicationInfo();
     if (!config.clientSecret || !info.id) {
       throw new OAuthError("oauth_not_configured", "Discord login is not configured.");
@@ -215,7 +236,7 @@ export class AuthService {
       expiresAt: Date.now() + SESSION_TTL_MS,
     };
     this.sessions.set(sid, session);
-    return session;
+    return { session, next };
   }
 
   getSession(req) {
