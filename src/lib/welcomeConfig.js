@@ -29,6 +29,7 @@ const DEFAULTS = {
   image_show_username: true,
   image_title: DEFAULT_WELCOME_TITLE,
   image_color: DEFAULT_WELCOME_COLOR,
+  image_background: "default",
 };
 
 function cleanSnowflake(value) {
@@ -39,6 +40,10 @@ function cleanSnowflake(value) {
 function cleanColor(value, fallback = DEFAULT_WELCOME_COLOR) {
   const s = String(value ?? "").trim();
   return COLOR_RE.test(s) ? s.toLowerCase() : fallback;
+}
+
+function cleanBackground(value) {
+  return String(value ?? "").trim().toLowerCase() === "custom" ? "custom" : "default";
 }
 
 function cleanTitle(value) {
@@ -63,6 +68,7 @@ export function normalizeWelcomeSettings(raw) {
     image_show_username: src.image_show_username === undefined ? true : Boolean(src.image_show_username),
     image_title: cleanTitle(src.image_title),
     image_color: cleanColor(src.image_color),
+    image_background: cleanBackground(src.image_background),
   };
 }
 
@@ -101,6 +107,14 @@ export function validateWelcomeInput(body) {
     const color = String(src.image_color ?? "").trim();
     if (!COLOR_RE.test(color)) return { error: "Image color must be a hex value like #5865F2." };
     out.image_color = color.toLowerCase();
+  }
+
+  if (Object.prototype.hasOwnProperty.call(src, "image_background")) {
+    const bg = src.image_background;
+    if (bg !== "default" && bg !== "custom") {
+      return { error: "Background must be default or custom." };
+    }
+    out.image_background = bg;
   }
 
   if (!out.message_enabled && !out.image_enabled) {

@@ -143,13 +143,32 @@ export async function renderWelcomeImage(options = {}) {
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext("2d");
 
-  // Background: deep navy gradient with soft accent glows.
-  const bg = ctx.createLinearGradient(0, 0, width, height);
-  bg.addColorStop(0, "#0a0f1f");
-  bg.addColorStop(0.55, "#121735");
-  bg.addColorStop(1, "#1b1240");
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, width, height);
+  // Background: a server's custom image when given, otherwise the default
+  // deep navy gradient. A broken custom image falls back to the gradient.
+  let backgroundImage = null;
+  if (options.background) {
+    try {
+      backgroundImage = await loadImage(options.background);
+    } catch {
+      backgroundImage = null;
+    }
+  }
+  if (backgroundImage) {
+    const scale = Math.max(width / backgroundImage.width, height / backgroundImage.height);
+    const drawW = backgroundImage.width * scale;
+    const drawH = backgroundImage.height * scale;
+    ctx.drawImage(backgroundImage, (width - drawW) / 2, (height - drawH) / 2, drawW, drawH);
+    // Soft dark tint keeps the text and card readable over any photo.
+    ctx.fillStyle = "rgba(5, 9, 22, 0.4)";
+    ctx.fillRect(0, 0, width, height);
+  } else {
+    const bg = ctx.createLinearGradient(0, 0, width, height);
+    bg.addColorStop(0, "#0a0f1f");
+    bg.addColorStop(0.55, "#121735");
+    bg.addColorStop(1, "#1b1240");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, width, height);
+  }
 
   const glowLeft = ctx.createRadialGradient(140, 150, 10, 140, 150, 260);
   glowLeft.addColorStop(0, rgba(accent, 0.42));

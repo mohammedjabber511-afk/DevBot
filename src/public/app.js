@@ -1032,6 +1032,20 @@ const DASH_T = {
     "welcome.imageTitleHint": "Small heading at the top of the card.",
     "welcome.imageColor": "Accent color",
     "welcome.imageFallback": "If the avatar or name is missing, a default avatar is used.",
+    "welcome.bgSection": "Background image",
+    "welcome.bgHint": "Use the default card background or upload your own image. PNG, JPG or WebP, up to 5 MB. The default stays available.",
+    "welcome.bgDefault": "Default background",
+    "welcome.bgCustom": "Custom image",
+    "welcome.bgRestore": "Restore default",
+    "welcome.bgUpload": "Upload image",
+    "welcome.bgReplace": "Replace image",
+    "welcome.bgUploading": "Uploading image…",
+    "welcome.bgUploaded": "Background image saved.",
+    "welcome.bgUploadError": "Upload failed: {msg}",
+    "welcome.bgTypeError": "Choose a PNG, JPG or WebP image.",
+    "welcome.bgSizeError": "Image is too large. Use an image up to 5 MB.",
+    "welcome.bgPreviewLabel": "Custom background preview",
+    "welcome.bgNone": "No custom background uploaded yet. Upload an image to use it.",
     "welcome.save": "Save welcome settings",
     "welcome.saving": "Saving…",
     "welcome.saved": "Welcome settings saved.",
@@ -1575,6 +1589,20 @@ const DASH_T = {
     "welcome.imageTitleHint": "عنوان صغير في أعلى الكارت.",
     "welcome.imageColor": "لون التمييز",
     "welcome.imageFallback": "لو صورة الحساب أو الاسم مش متاحين، البوت يستخدم صورة افتراضية.",
+    "welcome.bgSection": "صورة الخلفية",
+    "welcome.bgHint": "استخدم خلفية الكارت الافتراضية أو ارفع صورة خاصة بك. PNG أو JPG أو WebP، بحد أقصى 5 ميجا. الافتراضية تفضل متاحة.",
+    "welcome.bgDefault": "الخلفية الافتراضية",
+    "welcome.bgCustom": "صورة مخصصة",
+    "welcome.bgRestore": "استعادة الافتراضية",
+    "welcome.bgUpload": "رفع صورة",
+    "welcome.bgReplace": "تغيير الصورة",
+    "welcome.bgUploading": "جاري رفع الصورة…",
+    "welcome.bgUploaded": "تم حفظ صورة الخلفية.",
+    "welcome.bgUploadError": "فشل الرفع: {msg}",
+    "welcome.bgTypeError": "اختر صورة PNG أو JPG أو WebP.",
+    "welcome.bgSizeError": "الصورة كبيرة جدًا. استخدم صورة بحد أقصى 5 ميجا.",
+    "welcome.bgPreviewLabel": "معاينة الخلفية المخصصة",
+    "welcome.bgNone": "لا توجد صورة خلفية مخصصة بعد. ارفع صورة لاستخدامها.",
     "welcome.save": "حفظ إعدادات الترحيب",
     "welcome.saving": "جاري الحفظ…",
     "welcome.saved": "تم حفظ إعدادات الترحيب.",
@@ -2118,6 +2146,20 @@ const DASH_T = {
     "welcome.imageTitleHint": "Kleine Überschrift oben auf der Karte.",
     "welcome.imageColor": "Akzentfarbe",
     "welcome.imageFallback": "Fehlt Avatar oder Name, wird ein Standard-Avatar benutzt.",
+    "welcome.bgSection": "Hintergrundbild",
+    "welcome.bgHint": "Nutze den Standard-Hintergrund oder lade ein eigenes Bild hoch. PNG, JPG oder WebP, max. 5 MB. Der Standard bleibt verfügbar.",
+    "welcome.bgDefault": "Standard-Hintergrund",
+    "welcome.bgCustom": "Eigenes Bild",
+    "welcome.bgRestore": "Standard wiederherstellen",
+    "welcome.bgUpload": "Bild hochladen",
+    "welcome.bgReplace": "Bild ersetzen",
+    "welcome.bgUploading": "Bild wird hochgeladen…",
+    "welcome.bgUploaded": "Hintergrundbild gespeichert.",
+    "welcome.bgUploadError": "Hochladen fehlgeschlagen: {msg}",
+    "welcome.bgTypeError": "Wähle ein PNG-, JPG- oder WebP-Bild.",
+    "welcome.bgSizeError": "Bild ist zu groß. Nutze ein Bild bis 5 MB.",
+    "welcome.bgPreviewLabel": "Vorschau des eigenen Hintergrunds",
+    "welcome.bgNone": "Noch kein eigenes Hintergrundbild hochgeladen.",
     "welcome.save": "Willkommens-Einstellungen speichern",
     "welcome.saving": "Speichern…",
     "welcome.saved": "Willkommens-Einstellungen gespeichert.",
@@ -5473,6 +5515,9 @@ function emptyWelcomeState() {
     guildId: "",
     settings: null,
     preview: { status: "idle", url: "", error: "", key: "" },
+    uploading: false,
+    bgMessage: "",
+    bgMessageKind: "",
   };
 }
 
@@ -5502,6 +5547,9 @@ function applyWelcomePayload(data, guildId = "") {
     image_show_username: src.image_show_username === undefined ? true : Boolean(src.image_show_username),
     image_title: String(src.image_title || "Welcome"),
     image_color: /^#[0-9a-fA-F]{6}$/.test(color) ? color.toLowerCase() : "#5865f2",
+    image_background: src.image_background === "custom" ? "custom" : "default",
+    has_background: Boolean(src.has_background),
+    background_version: String(src.background_version || ""),
   };
   state.welcome.status = "ready";
   state.welcome.error = "";
@@ -5643,6 +5691,8 @@ async function refreshWelcomePreview() {
     show: s.image_show_username,
     server: sample.server,
     count: sample.count,
+    bg: s.image_background,
+    bgv: s.background_version || "",
   });
   const p = state.welcome.preview;
   if (p.status === "ready" && p.key === key && p.url) return;
@@ -5655,7 +5705,12 @@ async function refreshWelcomePreview() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        settings: { image_title: s.image_title, image_color: s.image_color, image_show_username: s.image_show_username },
+        settings: {
+          image_title: s.image_title,
+          image_color: s.image_color,
+          image_show_username: s.image_show_username,
+          image_background: s.image_background,
+        },
         sample: { username: sample.username, server_name: sample.server, member_count: sample.count },
       }),
     });
@@ -5754,6 +5809,11 @@ function renderWelcome() {
   const statusText = wl.saving ? dt("welcome.saving") : wl.message || "";
   const statusKind = wl.saving ? "saving" : wl.messageKind || "";
   const channelHint = welcomeChannelStatusHtml();
+  const bgStatus = wl.uploading ? dt("welcome.bgUploading") : wl.bgMessage || "";
+  const bgStatusKind = wl.uploading ? "saving" : wl.bgMessageKind || "";
+  const bgThumb = s.has_background
+    ? `<div class="wl-bg-thumb"><img src="/api/guilds/${encodeURIComponent(String(wl.guildId || state.guildId))}/welcome/background?v=${encodeURIComponent(s.background_version || "0")}" alt="${escapeHtml(dt("welcome.bgPreviewLabel"))}" /></div>`
+    : `<p class="hint">${escapeHtml(dt("welcome.bgNone"))}</p>`;
 
   body.innerHTML = `
     <div class="panel-card">
@@ -5810,7 +5870,20 @@ function renderWelcome() {
           <input id="wlImageColor" type="color" class="wl-color" data-wl-color="image_color" value="${escapeHtml(s.image_color)}"${ro} />
         </div>
       </div>
-      <p class="hint">${escapeHtml(dt("welcome.imageFallback"))}</p>`
+      <p class="hint">${escapeHtml(dt("welcome.imageFallback"))}</p>
+      <div class="lv-section-title">${escapeHtml(dt("welcome.bgSection"))}</div>
+      <p class="hint">${escapeHtml(dt("welcome.bgHint"))}</p>
+      <div class="wl-bg-modes">
+        <button type="button" class="btn small ${s.image_background === "default" ? "primary" : "secondary"}" data-wl-bg-mode="default"${ro}>${escapeHtml(dt("welcome.bgDefault"))}</button>
+        <button type="button" class="btn small ${s.image_background === "custom" ? "primary" : "secondary"}" data-wl-bg-mode="custom"${s.has_background ? "" : " disabled"}${ro}>${escapeHtml(dt("welcome.bgCustom"))}</button>
+        <button type="button" class="btn ghost small" data-wl-bg-restore${ro || s.image_background === "default" ? " disabled" : ""}>${escapeHtml(dt("welcome.bgRestore"))}</button>
+      </div>
+      <div class="wl-bg-upload">
+        <label class="wl-bg-upload-btn btn secondary small" for="wlBgFile">${escapeHtml(dt(s.has_background ? "welcome.bgReplace" : "welcome.bgUpload"))}</label>
+        <input id="wlBgFile" class="wl-bg-file" type="file" accept="image/png,image/jpeg,image/webp" data-wl-bg-file${ro} />
+        <span class="lv-status ${escapeHtml(bgStatusKind)}" id="wlBgStatus">${escapeHtml(bgStatus)}</span>
+      </div>
+      ${bgThumb}`
           : ""
       }
     </div>
@@ -5869,6 +5942,7 @@ async function saveWelcome() {
         image_show_username: s.image_show_username,
         image_title: s.image_title,
         image_color: s.image_color,
+        image_background: s.image_background,
       }),
     });
     if (String(state.guildId) !== guildId) return;
@@ -5891,10 +5965,85 @@ async function saveWelcome() {
   scheduleWelcomePreview({ immediate: true });
 }
 
+const WELCOME_BG_TYPES = ["image/png", "image/jpeg", "image/webp"];
+const WELCOME_BG_MAX_BYTES = 5 * 1024 * 1024;
+
+function setWelcomeBgMessage(text, kind) {
+  const wl = state.welcome;
+  wl.bgMessage = text || "";
+  wl.bgMessageKind = kind || "";
+  const el = $("wlBgStatus");
+  if (el) {
+    el.textContent = wl.bgMessage;
+    el.className = `lv-status ${wl.bgMessageKind}`;
+  }
+}
+
+// Uploads one custom background image. Type and size are checked here and
+// again on the server. The server keeps the default background too.
+async function handleWelcomeBackgroundFile(input) {
+  const file = input?.files?.[0];
+  if (input) input.value = "";
+  if (!file) return;
+  const wl = state.welcome;
+  const guildId = state.guildId ? String(state.guildId) : "";
+  if (!guildId || !wl.settings || wl.uploading) return;
+  if (!state.me?.authenticated) {
+    notify(dt("msg.loginNeeded"), true);
+    renderWelcome();
+    return;
+  }
+  const type = String(file.type || "").toLowerCase();
+  if (!WELCOME_BG_TYPES.includes(type)) {
+    setWelcomeBgMessage(dt("welcome.bgTypeError"), "error");
+    notify(dt("welcome.bgTypeError"), true);
+    return;
+  }
+  if (file.size > WELCOME_BG_MAX_BYTES) {
+    setWelcomeBgMessage(dt("welcome.bgSizeError"), "error");
+    notify(dt("welcome.bgSizeError"), true);
+    return;
+  }
+  wl.uploading = true;
+  wl.bgMessage = "";
+  wl.bgMessageKind = "saving";
+  renderWelcome();
+  try {
+    const buffer = await file.arrayBuffer();
+    const res = await fetch(`/api/guilds/${encodeURIComponent(guildId)}/welcome/background`, {
+      method: "POST",
+      headers: { "Content-Type": type },
+      body: buffer,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `Upload failed (${res.status})`);
+    if (String(state.guildId) !== guildId) return;
+    wl.uploading = false;
+    applyWelcomePayload(data, guildId);
+    invalidateWelcomePreview();
+    wl.message = "";
+    wl.messageKind = "";
+    wl.bgMessage = dt("welcome.bgUploaded");
+    wl.bgMessageKind = "ok";
+    notify(dt("welcome.bgUploaded"));
+    renderWelcome();
+    renderOverview();
+    scheduleWelcomePreview({ immediate: true });
+  } catch (err) {
+    if (String(state.guildId) !== guildId) return;
+    wl.uploading = false;
+    const msg = dt("welcome.bgUploadError", { msg: err.message || "Upload failed" });
+    wl.bgMessage = msg;
+    wl.bgMessageKind = "error";
+    notify(msg, true);
+    renderWelcome();
+  }
+}
+
 const welcomeBodyEl = $("welcomeBody");
 if (welcomeBodyEl) {
   welcomeBodyEl.addEventListener("click", (e) => {
-    const target = e.target.closest?.("[data-wl-retry],[data-wl-preview-refresh],[data-wl-save]");
+    const target = e.target.closest?.("[data-wl-retry],[data-wl-preview-refresh],[data-wl-save],[data-wl-bg-mode],[data-wl-bg-restore]");
     if (!target) return;
     if (target.hasAttribute("data-wl-retry")) {
       loadWelcome();
@@ -5904,6 +6053,27 @@ if (welcomeBodyEl) {
       invalidateWelcomePreview();
       state.welcome.preview.status = state.welcome.settings?.image_enabled ? "idle" : "off";
       renderWelcomePreview();
+      scheduleWelcomePreview({ immediate: true });
+      return;
+    }
+    if (target.hasAttribute("data-wl-bg-mode") || target.hasAttribute("data-wl-bg-restore")) {
+      if (target.disabled) return;
+      if (!state.me?.authenticated) {
+        notify(dt("msg.loginNeeded"), true);
+        return;
+      }
+      const s = state.welcome.settings;
+      if (!s) return;
+      const mode = target.hasAttribute("data-wl-bg-restore") ? "default" : target.getAttribute("data-wl-bg-mode");
+      if (mode === "custom" && !s.has_background) {
+        notify(dt("welcome.bgNone"), true);
+        return;
+      }
+      s.image_background = mode === "custom" ? "custom" : "default";
+      state.welcome.message = "";
+      state.welcome.messageKind = "";
+      invalidateWelcomePreview();
+      renderWelcome();
       scheduleWelcomePreview({ immediate: true });
       return;
     }
@@ -5950,6 +6120,10 @@ if (welcomeBodyEl) {
 
   welcomeBodyEl.addEventListener("change", (e) => {
     const t = e.target;
+    if (t?.matches?.("[data-wl-bg-file]")) {
+      handleWelcomeBackgroundFile(t);
+      return;
+    }
     const rerender = applyField(t);
     if (rerender) renderWelcome();
     else renderWelcomePreview();

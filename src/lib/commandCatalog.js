@@ -39,6 +39,9 @@ export const DEFAULT_COMMANDS = {
   unlock: entry("moderation", "Unlock a text channel", true),
   voice_mute: entry("moderation", "Server mute/unmute in voice", true),
   voice_kick: entry("moderation", "Disconnect member from voice", true),
+  // XP admin
+  addxp: entry("moderation", "Add XP to a member", true),
+  resetxp: entry("moderation", "Reset a member's XP and level", true),
 };
 
 export const CONFIG_KEYS = [

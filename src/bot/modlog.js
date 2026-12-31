@@ -29,7 +29,7 @@ export async function logModeration(client, { guild, action, targetId, targetLab
       .setTitle(`🛡️ ${humanize(action)}`)
       .addFields(
         { name: "Target", value: targetLabel ? `${targetLabel} (\`${targetId}\`)` : `\`${targetId}\``, inline: true },
-        { name: "Moderator", value: `${moderator.tag} (\`${moderator.id}\`)`, inline: true },
+        { name: "Moderator", value: `${moderator.tag || moderator.username || moderator.id} (\`${moderator.id}\`)`, inline: true },
         { name: "Reason", value: truncate(reason || "No reason provided"), inline: false },
       )
       .setTimestamp();

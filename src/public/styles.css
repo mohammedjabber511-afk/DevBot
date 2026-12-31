@@ -869,6 +869,15 @@ select[multiple]:disabled, input:disabled, textarea:disabled { opacity: 0.5; cur
 .wl-preview-text { padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: rgba(15, 22, 40, 0.75); font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; min-height: 44px; }
 .wl-preview-img { margin-top: 4px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: rgba(15, 22, 40, 0.75); display: flex; justify-content: center; align-items: center; min-height: 120px; }
 .wl-preview-img img { display: block; max-width: 100%; height: auto; border-radius: 12px; }
+.wl-bg-modes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.wl-bg-upload { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.wl-bg-upload-btn { display: inline-flex; align-items: center; cursor: pointer; }
+.wl-bg-file { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
+.wl-bg-thumb { margin-top: 10px; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: rgba(15, 22, 40, 0.75); max-width: 360px; }
+.wl-bg-thumb img { display: block; width: 100%; height: auto; border-radius: 8px; }
+@media (max-width: 560px) {
+  .wl-bg-modes .btn, .wl-bg-upload .wl-bg-upload-btn { width: 100%; justify-content: center; }
+}
 @media (max-width: 560px) {
   .wl-preview-img { padding: 6px; }
   .wl-preview-img img { border-radius: 8px; }

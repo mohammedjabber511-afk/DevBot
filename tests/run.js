@@ -22,7 +22,7 @@ const { generalCommands } = await import("../src/bot/commands/general.js");
 const { moderationCommands } = await import("../src/bot/commands/moderation.js");
 const { createApp } = await import("../src/server/app.js");
 const { sanitizeNextPath, BOT_PERMISSIONS, AuthService } = await import("../src/server/oauth.js");
-const { AUTOMOD_CONFIG_PATH, COMMAND_CONFIG_PATH, GUILD_SETTINGS_PATH, LEVELING_CONFIG_PATH, LEVELS_PATH, LOG_CONFIG_PATH, STATUS_PATH, TICKET_CONFIG_PATH, WELCOME_CONFIG_PATH } = await import("../src/config.js");
+const { AUTOMOD_CONFIG_PATH, COMMAND_CONFIG_PATH, GUILD_SETTINGS_PATH, LEVELING_CONFIG_PATH, LEVELS_PATH, LOG_CONFIG_PATH, STATUS_PATH, TICKET_CONFIG_PATH, WELCOME_CONFIG_PATH, WELCOME_BACKGROUND_DIR } = await import("../src/config.js");
 const {
   DEFAULT_WELCOME_MESSAGE,
   loadWelcomeConfig,
@@ -31,6 +31,16 @@ const {
   validateWelcomeInput,
 } = await import("../src/lib/welcomeConfig.js");
 const { renderWelcomeImage, fetchAvatarBuffer, WELCOME_IMAGE_WIDTH, WELCOME_IMAGE_HEIGHT } = await import("../src/lib/welcomeImage.js");
+const {
+  WELCOME_BACKGROUND_MAX_BYTES,
+  deleteWelcomeBackground,
+  detectImageType,
+  hasWelcomeBackground,
+  loadWelcomeBackground,
+  saveWelcomeBackground,
+  welcomeBackgroundInfo,
+  welcomeBackgroundPath,
+} = await import("../src/lib/welcomeBackground.js");
 const { handleWelcomeMember, renderWelcomeText } = await import("../src/bot/welcome.js");
 const { createCanvas } = await import("@napi-rs/canvas");
 const {
@@ -41,7 +51,10 @@ const {
   validateLevelingInput,
 } = await import("../src/lib/levelingConfig.js");
 const {
+  MAX_XP_GRANT,
   addMessageXp,
+  addXpToUser,
+  resetUserXp,
   getGuildMemberCount,
   getLeaderboard,
   getUserLevel,
@@ -216,12 +229,19 @@ await test("migrates legacy Python warnings database and keeps data", async () =
 });
 
 console.log("\nSlash commands");
-await test("all 22 commands are defined with unique names matching the catalog", () => {
+await test("all 24 commands are defined with unique names matching the catalog", () => {
   const all = [...generalCommands, ...moderationCommands];
   const names = all.map((c) => c.data.toJSON().name);
-  assert.equal(names.length, 22);
-  assert.equal(new Set(names).size, 22);
+  assert.equal(names.length, 24);
+  assert.equal(new Set(names).size, 24);
   assert.ok(names.includes("rank") && names.includes("leaderboard"));
+  assert.ok(names.includes("addxp") && names.includes("resetxp"));
+  for (const name of ["addxp", "resetxp"]) {
+    const json = all.find((c) => c.data.name === name).data.toJSON();
+    assert.equal(json.default_member_permissions, "8");
+    assert.equal(DEFAULT_COMMANDS[name].admin_only, true);
+    assert.equal(DEFAULT_COMMANDS[name].category, "moderation");
+  }
   assert.deepEqual([...names].sort(), Object.keys(DEFAULT_COMMANDS).sort());
   for (const cmd of all) assert.equal(typeof cmd.execute, "function");
   const modNames = moderationCommands.map((c) => c.data.toJSON().name);
@@ -629,6 +649,87 @@ try {
     assert.equal(broken.replies.length, 1, JSON.stringify(broken.replies));
     assert.match(broken.replies[0].content || "", /Could not resolve member/);
   });
+
+  await test("addxp and resetxp update level, progress and leaderboard and persist", async () => {
+    resetLevelStoreCache();
+    const addxp = moderationCommands.find((c) => c.data.name === "addxp");
+    const resetxp = moderationCommands.find((c) => c.data.name === "resetxp");
+    assert.ok(addxp && resetxp);
+    // Only admins can use them (slash default permission + catalog admin_only).
+    assert.equal(evaluateCommandAccess({ ...DEFAULT_COMMANDS.addxp }, { isAdmin: false, roleIds: [], channelId: null }).allowed, false);
+    assert.equal(evaluateCommandAccess({ ...DEFAULT_COMMANDS.resetxp }, { isAdmin: false, roleIds: [], channelId: null }).allowed, false);
+    assert.equal(evaluateCommandAccess({ ...DEFAULT_COMMANDS.addxp }, { isAdmin: true, roleIds: [], channelId: null }).allowed, true);
+
+    const userId = "100000000000000050";
+    const targetUser = { id: userId, username: "lucky", tag: "lucky#0001", bot: false };
+    const targetMember = { id: userId, displayName: "Lucky", user: targetUser };
+    const makeInteraction = (amount, target = targetMember) => {
+      const replies = [];
+      return {
+        replies,
+        guild: { id: lvGuild, name: "Test Server" },
+        guildId: lvGuild,
+        client: {},
+        user: { id: "900000000000000001", username: "admin", tag: "admin#0001" },
+        options: {
+          getMember: async () => target,
+          getUser: () => target?.user || null,
+          getInteger: () => amount,
+        },
+        reply: async (payload) => {
+          replies.push(payload);
+          return {};
+        },
+      };
+    };
+
+    // Bad values are rejected before anything is saved.
+    assert.throws(() => addXpToUser(lvGuild, userId, 0), /positive/);
+    assert.throws(() => addXpToUser(lvGuild, userId, -5), /positive/);
+    assert.throws(() => addXpToUser(lvGuild, userId, 1.5), /positive/);
+    assert.throws(() => addXpToUser(lvGuild, userId, MAX_XP_GRANT + 1), /or less/);
+    assert.equal(getUserLevel(lvGuild, userId), null);
+    for (const bad of [0, -10, 2.5]) {
+      const ix = makeInteraction(bad);
+      await addxp.execute(ix);
+      assert.match(ix.replies[0].content || "", /Amount must be a whole number/);
+    }
+    assert.equal(getUserLevel(lvGuild, userId), null);
+
+    // Adding XP updates level and progress, shows a clear result and logs who did it.
+    const addIx = makeInteraction(150);
+    await addxp.execute(addIx);
+    const addText = addIx.replies[0].embeds[0].toJSON().description;
+    assert.match(addText, /Lucky got 150 XP/);
+    assert.match(addText, /level 1/);
+    assert.match(addText, /50\/155/);
+    let saved = getUserLevel(lvGuild, userId);
+    assert.equal(saved.xp, 150);
+    assert.equal(saved.level, 1);
+    assert.equal(saved.current, 50);
+    assert.equal(saved.needed, 155);
+    assert.ok(getLeaderboard(lvGuild, 50).some((u) => u.userId === userId && u.xp === 150 && u.level === 1));
+    assert.ok(getUserRank(lvGuild, userId) >= 1);
+    resetLevelStoreCache();
+    assert.equal(getUserLevel(lvGuild, userId).xp, 150);
+    assert.equal(getUserLevel(lvGuild, userId).level, 1);
+
+    // Resetting XP clears level and progress, removes the member from the board and persists.
+    const resetIx = makeInteraction(0);
+    await resetxp.execute(resetIx);
+    assert.match(resetIx.replies[0].embeds[0].toJSON().description, /reset to 0/);
+    saved = getUserLevel(lvGuild, userId);
+    assert.equal(saved.xp, 0);
+    assert.equal(saved.level, 0);
+    assert.equal(saved.current, 0);
+    assert.equal(getLeaderboard(lvGuild, 50).some((u) => u.userId === userId), false);
+    assert.equal(getUserRank(lvGuild, userId), null);
+    resetLevelStoreCache();
+    assert.equal(getUserLevel(lvGuild, userId).xp, 0);
+    const againIx = makeInteraction(0);
+    await resetxp.execute(againIx);
+    assert.match(againIx.replies[0].embeds[0].toJSON().description, /already has 0 XP/);
+  });
 } finally {
   for (const file of [LEVELING_CONFIG_PATH, LEVELS_PATH]) {
     const backup = file === LEVELING_CONFIG_PATH ? backupLevelingConfig : backupLevels;
@@ -654,6 +755,11 @@ function pngSize(buffer) {
   assert.equal(buffer.slice(1, 4).toString(), "PNG");
   return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
 }
+const bgCanvas = createCanvas(32, 32);
+const bgCtx = bgCanvas.getContext("2d");
+bgCtx.fillStyle = "#ff8800";
+bgCtx.fillRect(0, 0, 32, 32);
+const bgPng = bgCanvas.toBuffer("image/png");
 try {
   await test("welcome settings normalize, validate and save per server", () => {
     const d = normalizeWelcomeSettings({});
@@ -664,6 +770,9 @@ try {
     assert.equal(d.image_show_username, true);
     assert.equal(d.message, DEFAULT_WELCOME_MESSAGE);
     assert.equal(d.image_color, "#5865f2");
+    assert.equal(d.image_background, "default");
+    assert.ok(validateWelcomeInput({ image_background: "photo" }).error);
+    assert.equal(validateWelcomeInput({ image_background: "custom" }).value.image_background, "custom");
 
     assert.ok(validateWelcomeInput({ enabled: true }).error); // channel is required when enabled
     assert.ok(validateWelcomeInput({ message_enabled: false, image_enabled: false }).error);
@@ -760,6 +869,89 @@ try {
     assert.ok(hiddenA.equals(hiddenB));
     const shown = await renderWelcomeImage({ title: "Welcome", showUsername: true, username: "Newbie", serverName: "Test Server", memberCount: 3 });
     assert.ok(!shown.equals(hiddenA));
+
+    // A custom background is drawn behind the avatar and text; a broken one falls back to the default.
+    const noBg = await renderWelcomeImage({ title: "Welcome", username: "Newbie", serverName: "Test Server", memberCount: 3 });
+    const withBg = await renderWelcomeImage({ title: "Welcome", username: "Newbie", serverName: "Test Server", memberCount: 3, background: bgPng });
+    assert.equal(pngSize(withBg).width, WELCOME_IMAGE_WIDTH);
+    assert.ok(!withBg.equals(noBg));
+    const brokenBg = await renderWelcomeImage({ title: "Welcome", username: "Newbie", serverName: "Test Server", memberCount: 3, background: Buffer.from("not an image") });
+    assert.ok(brokenBg.equals(noBg));
+  });
+
+  await test("welcome custom background validates, stores and loads per server", () => {
+    deleteWelcomeBackground(wlGuild);
+    assert.equal(hasWelcomeBackground(wlGuild), false);
+    assert.equal(loadWelcomeBackground(wlGuild), null);
+    assert.throws(() => saveWelcomeBackground(wlGuild, Buffer.alloc(0), "image/png"), /empty/);
+    assert.throws(() => saveWelcomeBackground(wlGuild, Buffer.from("not an image"), "image/png"), /Unsupported image/);
+    assert.throws(() => saveWelcomeBackground(wlGuild, Buffer.from("hello"), "text/plain"), /Unsupported file type/);
+    assert.throws(() => saveWelcomeBackground(wlGuild, Buffer.alloc(WELCOME_BACKGROUND_MAX_BYTES + 1), "image/png"), /too large/);
+    assert.equal(detectImageType(bgPng).mime, "image/png");
+
+    const stored = saveWelcomeBackground(wlGuild, bgPng, "image/png");
+    assert.equal(stored.mime, "image/png");
+    assert.equal(stored.ext, "png");
+    assert.equal(hasWelcomeBackground(wlGuild), true);
+    assert.ok(loadWelcomeBackground(wlGuild).equals(bgPng));
+    assert.equal(welcomeBackgroundInfo(wlGuild).exists, true);
+    assert.equal(welcomeBackgroundInfo(wlGuild).mime, "image/png");
+    assert.ok(welcomeBackgroundPath(wlGuild, "png").startsWith(WELCOME_BACKGROUND_DIR));
+    assert.ok(fs.existsSync(welcomeBackgroundPath(wlGuild, "png")));
+    // Other servers are separate.
+    assert.equal(hasWelcomeBackground(wlOther), false);
+
+    // A new JPEG replaces the old PNG file; the default background is never touched.
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(16)]);
+    assert.equal(detectImageType(jpeg).mime, "image/jpeg");
+    saveWelcomeBackground(wlGuild, jpeg, "image/jpeg");
+    assert.equal(welcomeBackgroundInfo(wlGuild).mime, "image/jpeg");
+    assert.ok(loadWelcomeBackground(wlGuild).equals(jpeg));
+    assert.equal(fs.existsSync(welcomeBackgroundPath(wlGuild, "png")), false);
+    deleteWelcomeBackground(wlGuild);
+    assert.equal(hasWelcomeBackground(wlGuild), false);
+  });
+
+  await test("welcome handler uses the custom background only when that option is on", async () => {
+    const sent = [];
+    const channel = { id: wlChannel, send: async (payload) => { sent.push(payload); return {}; } };
+    const member = {
+      id: "300000000000000102",
+      displayName: "Newbie",
+      displayAvatarURL: () => "https://cdn.example/avatar.png",
+      user: { username: "newbie", bot: false },
+      guild: {
+        id: wlGuild,
+        name: "Test Server",
+        memberCount: 57,
+        channels: { cache: new Map([[wlChannel, channel]]), fetch: async () => null },
+      },
+    };
+    const calls = [];
+    const renderImage = async (opts) => {
+      calls.push(opts);
+      return bgPng;
+    };
+    const base = {
+      ...loadWelcomeConfig(wlGuild),
+      enabled: true,
+      channel_id: wlChannel,
+      message_enabled: false,
+      image_enabled: true,
+      image_show_username: true,
+      mention_member: false,
+    };
+    saveWelcomeConfig(wlGuild, { ...base, image_background: "custom" });
+    let res = await handleWelcomeMember(member, { renderImage, fetchAvatar: async () => null, loadBackground: () => bgPng });
+    assert.equal(res.status, "sent");
+    assert.equal(res.image, true);
+    assert.ok(calls[0].background && calls[0].background.equals(bgPng));
+    assert.equal(calls[0].showUsername, true);
+
+    saveWelcomeConfig(wlGuild, { ...base, image_background: "default" });
+    res = await handleWelcomeMember(member, { renderImage, fetchAvatar: async () => null, loadBackground: () => bgPng });
+    assert.equal(res.status, "sent");
+    assert.equal(calls[1].background, null);
   });
 
   await test("welcome handler sends text, image or both with the saved settings", async () => {
@@ -914,6 +1106,8 @@ try {
     assert.equal(await fetchAvatarBuffer("not a url"), null);
   });
 } finally {
+  deleteWelcomeBackground(wlGuild);
+  deleteWelcomeBackground(wlOther);
   if (backupWelcomeConfig) fs.writeFileSync(WELCOME_CONFIG_PATH, backupWelcomeConfig);
   else if (fs.existsSync(WELCOME_CONFIG_PATH)) {
     const cleaned = JSON.parse(fs.readFileSync(WELCOME_CONFIG_PATH, "utf8"));
@@ -965,7 +1159,7 @@ try {
     const r = await fetch(`${base}/api/commands?guildId=${testGuildId}`, { headers: { "X-Panel-Key": key } });
     assert.equal(r.status, 200);
     const body = await r.json();
-    assert.equal(body.length, 22);
+    assert.equal(body.length, 24);
     assert.ok(body.find((c) => c.name === "ping"));
     assert.ok(body.find((c) => c.name === "rank"));
     assert.equal((await fetch(`${base}/api/commands?guildId=bad`)).status, 400);
@@ -1445,8 +1639,8 @@ try {
     const statusRes = await fetch(`${base}/api/status`);
     assert.equal(statusRes.headers.get("cache-control"), "no-store");
     const html = await page.text();
-    assert.match(html, /app\.js\?v=27/);
-    assert.match(html, /styles\.css\?v=27/);
+    assert.match(html, /app\.js\?v=28/);
+    assert.match(html, /styles\.css\?v=28/);
     // Welcome tab and its controls exist in the dashboard.
     assert.match(html, /data-tab="welcome"/);
     assert.match(html, /id="tab-welcome"/);
@@ -1520,7 +1714,7 @@ try {
     const botTickets = await fs.promises.readFile("src/bot/tickets.js", "utf8");
     assert.match(botTickets, /availableAdminRoles/);
     assert.match(botTickets, /ticket:delete_confirm/);
-    assert.ok(!/type="file"/.test(jsText.match(/\/\* ---------- Tickets ---------- \*\/[\s\S]*?\/\* ---------- Status/)?.[0] || ""));
+    assert.ok(!/type="file"/.test(jsText.match(/\/\* ---------- Tickets ---------- \*\/[\s\S]*?\/\* ---------- (?:Leveling|Status)/)?.[0] || ""));
     assert.match(jsText, /function renderLogs/);
     assert.match(jsText, /function saveLogCard/);
     assert.match(jsText, /type="color"/);
@@ -2123,6 +2317,104 @@ try {
     assert.equal((await fetch(`${base}/api/guilds/bad-id/welcome/preview`, { method: "POST", headers, body: "{}" })).status, 400);
   });
 
+  await test("welcome background API: guarded upload, validation, persistence, serving and preview", async () => {
+    const url = `${base}/api/guilds/${testGuildId}/welcome`;
+    const bgUrl = `${url}/background`;
+    const keyHeaders = { "X-Panel-Key": key };
+    deleteWelcomeBackground(testGuildId);
+
+    // Key is required for uploads.
+    assert.equal((await fetch(bgUrl, { method: "POST", headers: { "Content-Type": "image/png" }, body: bgPng })).status, 401);
+    assert.equal(
+      (await fetch(`${base}/api/guilds/bad-id/welcome/background`, {
+        method: "POST",
+        headers: { "Content-Type": "image/png", ...keyHeaders },
+        body: bgPng,
+      })).status,
+      400,
+    );
+    // Invalid files give a clear error.
+    const badBytes = await fetch(bgUrl, {
+      method: "POST",
+      headers: { "Content-Type": "image/png", ...keyHeaders },
+      body: Buffer.from("not an image"),
+    });
+    assert.equal(badBytes.status, 400);
+    assert.match((await badBytes.json()).detail, /PNG, JPG or WebP/);
+    const wrongType = await fetch(bgUrl, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain", ...keyHeaders },
+      body: bgPng,
+    });
+    assert.equal(wrongType.status, 400);
+    assert.match((await wrongType.json()).detail, /Unsupported file type/);
+    const empty = await fetch(bgUrl, { method: "POST", headers: { "Content-Type": "image/png", ...keyHeaders }, body: "" });
+    assert.equal(empty.status, 400);
+    // No custom image yet.
+    assert.equal((await fetch(bgUrl)).status, 404);
+    assert.equal(hasWelcomeBackground(testGuildId), false);
+
+    // Selecting custom on a server without an upload is rejected.
+    const noFile = await fetch(`${base}/api/guilds/444444444444444444/welcome`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", ...keyHeaders },
+      body: JSON.stringify({ image_background: "custom" }),
+    });
+    assert.equal(noFile.status, 400);
+    assert.match((await noFile.json()).detail, /Upload/);
+
+    // Upload succeeds, switches to the custom background and persists.
+    const up = await fetch(bgUrl, { method: "POST", headers: { "Content-Type": "image/png", ...keyHeaders }, body: bgPng });
+    assert.equal(up.status, 200);
+    const upBody = await up.json();
+    assert.equal(upBody.image_background, "custom");
+    assert.equal(upBody.has_background, true);
+    assert.ok(upBody.background_version);
+    const img = await fetch(bgUrl);
+    assert.equal(img.status, 200);
+    assert.match(img.headers.get("content-type"), /image\/png/);
+    assert.ok(Buffer.from(await img.arrayBuffer()).equals(bgPng));
+    const cfg = await (await fetch(url)).json();
+    assert.equal(cfg.image_background, "custom");
+    assert.equal(cfg.has_background, true);
+    assert.ok(fs.existsSync(welcomeBackgroundPath(testGuildId, "png")));
+
+    // Preview draws the stored background only when custom is selected.
+    const previewBody = (mode) =>
+      JSON.stringify({
+        settings: { image_title: "Hello", image_color: "#00aaff", image_show_username: false, image_background: mode },
+        sample: { username: "New Member", server_name: "Test Server", member_count: 12 },
+      });
+    const headers = { "Content-Type": "application/json" };
+    const customPreview = Buffer.from(
+      await (await fetch(`${url}/preview`, { method: "POST", headers, body: previewBody("custom") })).arrayBuffer(),
+    );
+    const defaultPreview = Buffer.from(
+      await (await fetch(`${url}/preview`, { method: "POST", headers, body: previewBody("default") })).arrayBuffer(),
+    );
+    assert.equal(pngSize(customPreview).width, WELCOME_IMAGE_WIDTH);
+    assert.ok(!customPreview.equals(defaultPreview));
+
+    // Restoring the default keeps the custom image for switching back.
+    const restore = await fetch(url, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", ...keyHeaders },
+      body: JSON.stringify({ ...cfg, image_background: "default" }),
+    });
+    assert.equal(restore.status, 200);
+    const restored = await restore.json();
+    assert.equal(restored.image_background, "default");
+    assert.equal(restored.has_background, true);
+    assert.equal(hasWelcomeBackground(testGuildId), true);
+    const back = await fetch(url, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", ...keyHeaders },
+      body: JSON.stringify({ ...restored, image_background: "custom" }),
+    });
+    assert.equal(back.status, 200);
+    assert.equal((await back.json()).image_background, "custom");
+  });
+
   await test("unknown API route returns JSON 404", async () => {
     const r = await fetch(`${base}/api/nope`, { headers: { "X-Panel-Key": key } });
     assert.equal(r.status, 404);
@@ -2163,6 +2455,8 @@ try {
       fs.writeFileSync(LOG_CONFIG_PATH, JSON.stringify(cleaned, null, 2));
     }
   }
+  deleteWelcomeBackground(testGuildId);
+  deleteWelcomeBackground("444444444444444444");
   for (const [file, backup] of [[LEVELING_CONFIG_PATH, backupLevelingApi], [LEVELS_PATH, backupLevelsApi], [WELCOME_CONFIG_PATH, backupWelcomeApi]]) {
     if (backup) {
       fs.writeFileSync(file, backup);

@@ -2,6 +2,7 @@ import { AttachmentBuilder, Events } from "discord.js";
 import { logger } from "../lib/logger.js";
 import { loadWelcomeConfig } from "../lib/welcomeConfig.js";
 import { renderWelcomeImage, fetchAvatarBuffer, WELCOME_AVATAR_SIZE } from "../lib/welcomeImage.js";
+import { loadWelcomeBackground } from "../lib/welcomeBackground.js";
 
 // Welcome system: sends a text message, an image, or both when a member joins.
 // Every setting comes from the server's saved welcome config.
@@ -96,6 +97,11 @@ export async function handleWelcomeMember(member, options = {}) {
         const fetchAvatar = options.fetchAvatar || fetchAvatarBuffer;
         avatar = await fetchAvatar(url).catch(() => null);
       }
+      let background = null;
+      if (settings.image_background === "custom") {
+        const loadBg = options.loadBackground || loadWelcomeBackground;
+        background = await Promise.resolve(loadBg(guild.id)).catch(() => null);
+      }
       const render = options.renderImage || renderWelcomeImage;
       const buffer = await render({
         title: settings.image_title,
@@ -105,6 +111,7 @@ export async function handleWelcomeMember(member, options = {}) {
         memberCount: guild.memberCount,
         accentColor: settings.image_color,
         avatar,
+        background,
       });
       if (buffer && buffer.length) {
         file = new AttachmentBuilder(buffer, { name: "welcome.png", description: "Welcome image" });

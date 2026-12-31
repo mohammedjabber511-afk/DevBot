@@ -149,6 +149,65 @@ export function addMessageXp(guildId, userId, amount, { now = Date.now() } = {})
   };
 }
 
+// Largest single XP amount an admin command may add.
+export const MAX_XP_GRANT = 1_000_000;
+
+// Admin command: adds XP directly to a member without waiting for messages.
+// The new total is saved at once, so level, progress and leaderboard update now.
+export function addXpToUser(guildId, userId, amount, { now = Date.now() } = {}) {
+  const gid = String(guildId ?? "").trim();
+  const uid = String(userId ?? "").trim();
+  if (!GUILD_ID_RE.test(gid) || !USER_ID_RE.test(uid)) throw new Error("Invalid guild or user ID.");
+  const n = Number(amount);
+  if (!Number.isFinite(n) || !Number.isInteger(n) || n <= 0) {
+    throw new Error("XP amount must be a positive whole number.");
+  }
+  if (n > MAX_XP_GRANT) throw new Error(`XP amount must be ${MAX_XP_GRANT} or less.`);
+  const store = getStore();
+  const users = guildUsers(store, gid, true);
+  const before = normalizeUser(users[uid]);
+  const beforeProgress = progressFromXp(before.xp);
+  const after = {
+    xp: before.xp + n,
+    messages: before.messages,
+    lastXpAt: before.lastXpAt,
+    updatedAt: new Date(now).toISOString(),
+  };
+  users[uid] = after;
+  writeStore(store);
+  const afterProgress = progressFromXp(after.xp);
+  return {
+    amount: n,
+    before: beforeProgress,
+    after: afterProgress,
+    leveledUp: afterProgress.level > beforeProgress.level,
+    levelsGained: afterProgress.level - beforeProgress.level,
+  };
+}
+
+// Admin command: sets a member's XP back to 0 and saves at once. The member's
+// message count is kept. Returns changed=false when the member already has 0 XP.
+export function resetUserXp(guildId, userId, { now = Date.now() } = {}) {
+  const gid = String(guildId ?? "").trim();
+  const uid = String(userId ?? "").trim();
+  if (!GUILD_ID_RE.test(gid) || !USER_ID_RE.test(uid)) throw new Error("Invalid guild or user ID.");
+  const store = getStore();
+  const users = guildUsers(store, gid, true);
+  const before = normalizeUser(users[uid]);
+  const beforeProgress = progressFromXp(before.xp);
+  if (!users[uid] || before.xp === 0) {
+    return { changed: false, before: beforeProgress, after: progressFromXp(0) };
+  }
+  users[uid] = {
+    xp: 0,
+    messages: before.messages,
+    lastXpAt: before.lastXpAt,
+    updatedAt: new Date(now).toISOString(),
+  };
+  writeStore(store);
+  return { changed: true, before: beforeProgress, after: progressFromXp(0) };
+}
+
 export function getLeaderboard(guildId, limit = 50) {
   const users = guildUsers(getStore(), guildId);
   if (!users) return [];

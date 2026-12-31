@@ -25,6 +25,14 @@ import {
   validateWelcomeInput,
 } from "../lib/welcomeConfig.js";
 import { renderWelcomeImage } from "../lib/welcomeImage.js";
+import {
+  WELCOME_BACKGROUND_MAX_BYTES,
+  WELCOME_BACKGROUND_TYPES,
+  hasWelcomeBackground,
+  loadWelcomeBackground,
+  saveWelcomeBackground,
+  welcomeBackgroundInfo,
+} from "../lib/welcomeBackground.js";
 import { LANGUAGES } from "../lib/i18n.js";
 import {
   MAX_TICKET_CATEGORIES,
@@ -525,17 +533,28 @@ export function createApp() {
     });
   });
 
-  app.get("/api/guilds/:guildId/welcome", requireRead, (req, res) => {
-    const guildId = String(req.params.guildId);
-    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
-    return res.json({
+  function welcomeResponse(guildId, settings) {
+    const bg = welcomeBackgroundInfo(guildId);
+    return {
       guildId,
-      ...loadWelcomeConfig(guildId),
+      ...settings,
+      has_background: bg.exists,
+      background_version: bg.version,
       limits: WELCOME_LIMITS,
       variables: WELCOME_VARIABLES,
       defaultMessage: DEFAULT_WELCOME_MESSAGE,
       defaultTitle: DEFAULT_WELCOME_TITLE,
-    });
+      backgroundLimits: {
+        max_bytes: WELCOME_BACKGROUND_MAX_BYTES,
+        types: WELCOME_BACKGROUND_TYPES,
+      },
+    };
+  }
+
+  app.get("/api/guilds/:guildId/welcome", requireRead, (req, res) => {
+    const guildId = String(req.params.guildId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    return res.json(welcomeResponse(guildId, loadWelcomeConfig(guildId)));
   });
 
   app.put("/api/guilds/:guildId/welcome", requireWrite, (req, res) => {
@@ -543,13 +562,68 @@ export function createApp() {
     if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
     const { value, error } = validateWelcomeInput(req.body);
     if (error) return res.status(400).json({ detail: error });
+    if (value.image_background === "custom" && !hasWelcomeBackground(guildId)) {
+      return res.status(400).json({ detail: "Upload a custom background image first." });
+    }
     try {
       const saved = saveWelcomeConfig(guildId, value);
-      return res.json({ guildId, ...saved });
+      return res.json(welcomeResponse(guildId, saved));
     } catch (err) {
       logger.error("Saving welcome settings failed:", err);
       return res.status(500).json({ detail: err.message || "Could not save welcome settings." });
     }
+  });
+
+  // Upload a custom welcome background (raw image body, not multipart).
+  // The default background stays available; this only stores the custom file.
+  const rawBackground = express.raw({ type: () => true, limit: WELCOME_BACKGROUND_MAX_BYTES });
+  app.post(
+    "/api/guilds/:guildId/welcome/background",
+    requireWrite,
+    (req, res, next) => {
+      rawBackground(req, res, (err) => {
+        if (err) {
+          const tooLarge = err.type === "entity.too.large" || err.status === 413;
+          return res.status(tooLarge ? 413 : 400).json({
+            detail: tooLarge
+              ? "Image is too large. Use an image up to 5 MB."
+              : "Could not read the uploaded image. Try again.",
+          });
+        }
+        next();
+      });
+    },
+    (req, res) => {
+      const guildId = String(req.params.guildId);
+      if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+      const body = Buffer.isBuffer(req.body) ? req.body : null;
+      if (!body || !body.length) {
+        return res.status(400).json({ detail: "Choose an image file to upload." });
+      }
+      try {
+        saveWelcomeBackground(guildId, body, req.get("content-type") || "");
+        const current = loadWelcomeConfig(guildId);
+        const saved = saveWelcomeConfig(guildId, { ...current, image_background: "custom" });
+        return res.json(welcomeResponse(guildId, saved));
+      } catch (err) {
+        const msg = err?.message || "Could not save the uploaded image.";
+        const badInput = /PNG|JPG|WebP|empty|too large|Unsupported/i.test(msg);
+        if (!badInput) logger.error("Saving welcome background failed:", msg);
+        return res.status(badInput ? 400 : 500).json({ detail: msg });
+      }
+    },
+  );
+
+  app.get("/api/guilds/:guildId/welcome/background", requireRead, (req, res) => {
+    const guildId = String(req.params.guildId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    const buffer = loadWelcomeBackground(guildId);
+    if (!buffer) return res.status(404).json({ detail: "No custom background uploaded yet." });
+    const info = welcomeBackgroundInfo(guildId);
+    res.setHeader("Content-Type", info.mime || "image/png");
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Content-Length", String(buffer.length));
+    return res.send(buffer);
   });
 
   // Preview uses the same renderer as the bot. Unsaved form values are allowed.
@@ -560,6 +634,7 @@ export function createApp() {
     const settings = normalizeWelcomeSettings(body.settings || body);
     const sample = body.sample && typeof body.sample === "object" ? body.sample : {};
     try {
+      const background = settings.image_background === "custom" ? loadWelcomeBackground(guildId) : null;
       const png = await renderWelcomeImage({
         title: settings.image_title,
         username: String(sample.username || "New Member").slice(0, 48),
@@ -568,6 +643,7 @@ export function createApp() {
         memberCount: Number.isFinite(Number(sample.member_count)) ? Number(sample.member_count) : 0,
         accentColor: settings.image_color,
         avatar: null,
+        background,
       });
       res.setHeader("Content-Type", "image/png");
       res.setHeader("Cache-Control", "no-store");

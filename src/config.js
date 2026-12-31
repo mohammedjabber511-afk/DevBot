@@ -18,6 +18,7 @@ export const AUTOMOD_CONFIG_PATH = path.join(DATA_DIR, "automod_config.json");
 export const LEVELING_CONFIG_PATH = path.join(DATA_DIR, "leveling_config.json");
 export const LEVELS_PATH = path.join(DATA_DIR, "levels.json");
 export const WELCOME_CONFIG_PATH = path.join(DATA_DIR, "welcome_config.json");
+export const WELCOME_BACKGROUND_DIR = path.join(DATA_DIR, "welcome_backgrounds");
 export const MOD_DB_PATH = path.join(DATA_DIR, "mod.db");
 export const STATUS_PATH = path.join(DATA_DIR, "status.json");
 

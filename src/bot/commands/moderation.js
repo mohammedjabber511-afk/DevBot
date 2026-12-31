@@ -9,6 +9,8 @@ import { canModerateMember, canManageChannel } from "../permissions.js";
 import { logModeration } from "../modlog.js";
 import { t } from "../../lib/i18n.js";
 import { languageForGuild } from "../../lib/guildSettings.js";
+import { logger } from "../../lib/logger.js";
+import { addXpToUser, resetUserXp, MAX_XP_GRANT } from "../../lib/levelStore.js";
 
 const ADMIN = PermissionFlagsBits.Administrator;
 const SNOWFLAKE = /^\d{15,21}$/;
@@ -452,6 +454,115 @@ const voiceKick = {
   },
 };
 
+// Reads the target member from the member object or the user object, so the
+// command still works when Discord does not send full member data.
+async function resolveTarget(interaction, optionName = "member") {
+  const optionUser = interaction.options.getUser(optionName) || null;
+  const optionMember = await interaction.options.getMember(optionName);
+  const userId = optionMember?.id || optionUser?.id || "";
+  return {
+    userId,
+    user: optionUser || optionMember?.user || null,
+    member: optionMember || null,
+    label: optionMember?.displayName || optionUser?.username || optionMember?.user?.username || userId,
+    tag: optionUser?.tag || optionMember?.user?.tag || optionUser?.username || userId,
+  };
+}
+
+function actorLabel(user) {
+  return user?.tag || user?.username || user?.id || "unknown";
+}
+
+const addxp = {
+  data: modCommand("addxp", "Add XP to a member")
+    .addUserOption((o) => o.setName("member").setDescription("Member to give XP to").setRequired(true))
+    .addIntegerOption((o) =>
+      o.setName("amount").setDescription(`XP to add (1 to ${MAX_XP_GRANT})`).setRequired(true).setMinValue(1).setMaxValue(MAX_XP_GRANT),
+    ),
+  async execute(interaction) {
+    const lang = langOf(interaction);
+    if (!interaction.guild) return deny(interaction, tr(lang, "common.onlyInServer"));
+    const target = await resolveTarget(interaction);
+    if (!target.userId) return deny(interaction, tr(lang, "mod.memberNotFound"));
+    const amount = interaction.options.getInteger("amount");
+    if (!Number.isInteger(amount) || amount <= 0 || amount > MAX_XP_GRANT) {
+      return deny(interaction, tr(lang, "xp.invalidAmount", { max: MAX_XP_GRANT }));
+    }
+    let result;
+    try {
+      result = addXpToUser(interaction.guild.id, target.userId, amount);
+    } catch (e) {
+      return deny(interaction, e?.message || tr(lang, "errors.generic"));
+    }
+    const lines = [
+      tr(lang, "xp.added", {
+        user: target.label,
+        amount,
+        xp: result.after.xp,
+        level: result.after.level,
+        current: result.after.current,
+        needed: result.after.needed,
+        percent: result.after.percent,
+      }),
+    ];
+    if (result.levelsGained > 0) lines.push(tr(lang, "xp.leveledUp", { levels: result.levelsGained }));
+    logger.info(
+      `XP added: moderator ${actorLabel(interaction.user)} (${interaction.user?.id || "?"}) gave +${amount} XP to ${target.tag} (${target.userId}) in guild ${interaction.guild.id || interaction.guildId}.`,
+    );
+    await interaction.reply({
+      embeds: [new EmbedBuilder().setColor(Colors.success).setDescription(`✅ ${lines.join("\n")}`)],
+    });
+    await logModeration(interaction.client, {
+      guild: interaction.guild,
+      action: "addxp",
+      targetId: target.userId,
+      targetLabel: target.tag,
+      moderator: interaction.user,
+      reason: `+${amount} XP (total ${result.after.xp} XP, level ${result.after.level})`,
+      color: Colors.success,
+    });
+  },
+};
+
+const resetxp = {
+  data: modCommand("resetxp", "Reset a member's XP and level")
+    .addUserOption((o) => o.setName("member").setDescription("Member to reset").setRequired(true)),
+  async execute(interaction) {
+    const lang = langOf(interaction);
+    if (!interaction.guild) return deny(interaction, tr(lang, "common.onlyInServer"));
+    const target = await resolveTarget(interaction);
+    if (!target.userId) return deny(interaction, tr(lang, "mod.memberNotFound"));
+    let result;
+    try {
+      result = resetUserXp(interaction.guild.id, target.userId);
+    } catch (e) {
+      return deny(interaction, e?.message || tr(lang, "errors.generic"));
+    }
+    const text = result.changed
+      ? tr(lang, "xp.reset", { user: target.label, before: result.before.xp, beforeLevel: result.before.level })
+      : tr(lang, "xp.alreadyZero", { user: target.label });
+    logger.info(
+      `XP reset: moderator ${actorLabel(interaction.user)} (${interaction.user?.id || "?"}) reset ${target.tag} (${target.userId}) in guild ${interaction.guild.id || interaction.guildId} from ${result.before.xp} XP to 0 XP.`,
+    );
+    await interaction.reply({
+      embeds: [
+        new EmbedBuilder()
+          .setColor(result.changed ? Colors.success : Colors.info)
+          .setDescription(`${result.changed ? "✅" : "ℹ️"} ${text}`),
+      ],
+    });
+    await logModeration(interaction.client, {
+      guild: interaction.guild,
+      action: "resetxp",
+      targetId: target.userId,
+      targetLabel: target.tag,
+      moderator: interaction.user,
+      reason: `Reset XP from ${result.before.xp} XP (level ${result.before.level}) to 0 XP`,
+      color: Colors.warning,
+    });
+  },
+};
+
 export const moderationCommands = [
   ban,
   unban,
@@ -468,4 +579,6 @@ export const moderationCommands = [
   unlock,
   voiceMute,
   voiceKick,
+  addxp,
+  resetxp,
 ];

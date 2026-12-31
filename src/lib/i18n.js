@@ -112,6 +112,11 @@ const MESSAGES = {
     "level.xpShort": "{xp} XP",
     "level.boardTitle": "Leaderboard — {server}",
     "level.yourRank": "Your rank: #{rank} · Level {level} · {xp} XP",
+    "xp.invalidAmount": "Amount must be a whole number between 1 and {max}.",
+    "xp.added": "{user} got {amount} XP. Now level {level} with {xp} XP ({current}/{needed} XP to next level).",
+    "xp.leveledUp": "Level up! Gained {levels} level(s).",
+    "xp.reset": "XP for {user} was reset to 0. It was {before} XP (level {beforeLevel}).",
+    "xp.alreadyZero": "{user} already has 0 XP.",
   },
   ar: {
     "common.onlyInServer": "هذا الأمر يعمل داخل السيرفرات فقط.",
@@ -211,6 +216,11 @@ const MESSAGES = {
     "level.xpShort": "{xp} XP",
     "level.boardTitle": "المتصدرون — {server}",
     "level.yourRank": "ترتيبك: #{rank} · المستوى {level} · {xp} XP",
+    "xp.invalidAmount": "الكمية يجب أن تكون رقمًا صحيحًا من 1 إلى {max}.",
+    "xp.added": "{user} حصل على {amount} XP. أصبح المستوى {level} بمجموع {xp} XP ({current}/{needed} XP للمستوى التالي).",
+    "xp.leveledUp": "ترقية! ارتفع {levels} مستوى.",
+    "xp.reset": "تم تصفير XP لـ {user}. كان {before} XP (المستوى {beforeLevel}).",
+    "xp.alreadyZero": "{user} عنده 0 XP بالفعل.",
   },
   de: {
     "common.onlyInServer": "Dieser Befehl funktioniert nur in einem Server.",
@@ -310,6 +320,11 @@ const MESSAGES = {
     "level.xpShort": "{xp} XP",
     "level.boardTitle": "Bestenliste — {server}",
     "level.yourRank": "Dein Rang: #{rank} · Level {level} · {xp} XP",
+    "xp.invalidAmount": "Die Menge muss eine ganze Zahl zwischen 1 und {max} sein.",
+    "xp.added": "{user} hat {amount} XP erhalten. Jetzt Level {level} mit {xp} XP ({current}/{needed} XP bis zum nächsten Level).",
+    "xp.leveledUp": "Level-up! {levels} Level gewonnen.",
+    "xp.reset": "XP von {user} wurde auf 0 zurückgesetzt. Vorher: {before} XP (Level {beforeLevel}).",
+    "xp.alreadyZero": "{user} hat bereits 0 XP.",
   },
 };
 
