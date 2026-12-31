@@ -160,6 +160,9 @@ function renderOverview() {
       ? state.members
       : null;
   setText("statMembers", memberCount === null ? dash : memberCount.toLocaleString("en-US"));
+  // Channel count of the selected server, read from its real channel list.
+  const channelCount = hasServer && state.channelStatus === "ready" ? (state.channels || []).length : null;
+  setText("statChannels", channelCount === null ? dash : channelCount.toLocaleString("en-US"));
 }
 
 /* ---------- Navigation ---------- */
@@ -450,6 +453,10 @@ async function fetchGuildDirectory() {
   state.rolesError = "";
   state.channelStatus = "loading";
   state.channelsError = "";
+  // Clear the previous server's lists so the Overview never shows stale numbers.
+  state.channels = [];
+  state.roles = [];
+  renderOverview();
   try {
     const id = encodeURIComponent(requestedGuild);
     const [roles, channels] = await Promise.all([
@@ -475,6 +482,7 @@ async function fetchGuildDirectory() {
   renderAutomod();
   Object.values(state.pickers).forEach((p) => p.render());
   renderSettings();
+  renderOverview();
 }
 
 async function loadGuildRolesAndChannels() {
@@ -909,8 +917,8 @@ const DASH_T = {
     "stat.botStatus": "Bot status",
     "stat.latency": "Latency",
     "stat.latencySub": "WebSocket ping",
-    "stat.servers": "Servers",
-    "stat.serversSub": "Reached by the bot",
+    "stat.channels": "Channels",
+    "stat.channelsSub": "In the selected server",
     "stat.commands": "Commands",
     "stat.commandsSub": "Enabled / total",
     "stat.members": "Members",
@@ -1324,8 +1332,8 @@ const DASH_T = {
     "stat.botStatus": "حالة البوت",
     "stat.latency": "زمن الاستجابة",
     "stat.latencySub": "بينج الاتصال",
-    "stat.servers": "السيرفرات",
-    "stat.serversSub": "السيرفرات التي وصل لها البوت",
+    "stat.channels": "القنوات",
+    "stat.channelsSub": "في السيرفر المحدد",
     "stat.commands": "الأوامر",
     "stat.commandsSub": "المفعل / الكل",
     "stat.members": "الأعضاء",
@@ -1739,8 +1747,8 @@ const DASH_T = {
     "stat.botStatus": "Bot-Status",
     "stat.latency": "Latenz",
     "stat.latencySub": "WebSocket-Ping",
-    "stat.servers": "Server",
-    "stat.serversSub": "Vom Bot erreicht",
+    "stat.channels": "Kanäle",
+    "stat.channelsSub": "Im gewählten Server",
     "stat.commands": "Befehle",
     "stat.commandsSub": "Aktiv / Gesamt",
     "stat.members": "Mitglieder",
@@ -4550,7 +4558,6 @@ function renderStatus(status) {
   $("statBotStatus").textContent = online ? dt("stat.online") : dt("stat.offline");
   $("statBotName").textContent = bot.username || dt("stat.notConnected");
   $("statLatency").textContent = online && Number.isFinite(bot.latencyMs) ? `${bot.latencyMs} ms` : "—";
-  $("statGuilds").textContent = online ? String(bot.guilds ?? 0) : "—";
   renderOverview();
 
   const landingDot = $("landingDot");
