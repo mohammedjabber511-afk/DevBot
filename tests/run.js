@@ -21,7 +21,7 @@ const { parseOptions } = await import("../src/bot/prefix.js");
 const { generalCommands } = await import("../src/bot/commands/general.js");
 const { moderationCommands } = await import("../src/bot/commands/moderation.js");
 const { createApp } = await import("../src/server/app.js");
-const { sanitizeNextPath } = await import("../src/server/oauth.js");
+const { sanitizeNextPath, BOT_PERMISSIONS, AuthService } = await import("../src/server/oauth.js");
 const { AUTOMOD_CONFIG_PATH, COMMAND_CONFIG_PATH, GUILD_SETTINGS_PATH, LOG_CONFIG_PATH, STATUS_PATH, TICKET_CONFIG_PATH } = await import("../src/config.js");
 const {
   TICKET_ACTIONS,
@@ -507,8 +507,15 @@ try {
     assert.equal(body.languages.length, 3);
     assert.equal((await fetch(`${base}/api/guilds/not-a-number/settings`)).status, 400);
     const inviteSrc = await (await import("node:fs")).promises.readFile("src/server/oauth.js", "utf8");
-    assert.match(inviteSrc, /1n << 5n/);
-    assert.match(inviteSrc, /1n << 7n/);
+    assert.match(inviteSrc, /1n << 3n/);
+    assert.equal(BOT_PERMISSIONS, "8");
+    const authorize = new AuthService();
+    const invite = authorize.inviteUrl("123");
+    const inviteParams = new URL(invite).searchParams;
+    assert.equal(invite.startsWith("https://discord.com/oauth2/authorize?"), true);
+    assert.equal(inviteParams.get("permissions"), "8");
+    assert.equal(inviteParams.get("scope"), "bot applications.commands");
+    assert.equal(inviteParams.get("client_id"), "123");
   });
 
   await test("PUT /api/guilds/:id/settings needs login and validates input", async () => {
