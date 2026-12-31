@@ -508,12 +508,19 @@ try {
     assert.equal((await fetch(`${base}/api/guilds/not-a-number/settings`)).status, 400);
     const inviteSrc = await (await import("node:fs")).promises.readFile("src/server/oauth.js", "utf8");
     assert.match(inviteSrc, /1n << 3n/);
-    assert.equal(BOT_PERMISSIONS, "8");
+    assert.match(inviteSrc, /1n << 5n/);
+    assert.match(inviteSrc, /1n << 7n/);
+    const permBits = BigInt(BOT_PERMISSIONS);
+    assert.equal((permBits & (1n << 3n)) !== 0n, true);
+    for (const bit of [1n, 2n, 4n, 5n, 7n, 10n, 11n, 13n, 14n, 16n, 22n, 24n, 28n, 40n]) {
+      assert.equal((permBits & (1n << bit)) !== 0n, true);
+    }
+    assert.equal(BOT_PERMISSIONS, "1099801128126");
     const authorize = new AuthService();
     const invite = authorize.inviteUrl("123");
     const inviteParams = new URL(invite).searchParams;
     assert.equal(invite.startsWith("https://discord.com/oauth2/authorize?"), true);
-    assert.equal(inviteParams.get("permissions"), "8");
+    assert.equal(inviteParams.get("permissions"), "1099801128126");
     assert.equal(inviteParams.get("scope"), "bot applications.commands");
     assert.equal(inviteParams.get("client_id"), "123");
   });

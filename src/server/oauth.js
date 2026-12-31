@@ -8,10 +8,28 @@ export const SESSION_COOKIE = "devbot_session";
 export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const STATE_TTL_MS = 10 * 60 * 1000;
 
-// Permission the bot requests on invite: Administrator (bit 3, value 8).
-// Discord shows this permission on the invite page and the user must approve it.
-const ADMINISTRATOR_PERMISSION = 1n << 3n;
-export const BOT_PERMISSIONS = ADMINISTRATOR_PERMISSION.toString();
+// Permissions the bot requests on invite: Administrator (bit 3) plus the original list:
+// Manage Server (AutoMod), Kick, Ban, Manage Channels, View Audit Log, View Channels,
+// Send Messages, Manage Messages, Embed Links, Read History, Mute Members, Move Members, Manage Roles, Moderate Members.
+// Discord shows these permissions on the invite page and the user must approve them.
+const BOT_PERMISSION_BITS = [
+  1n << 3n,
+  1n << 5n,
+  1n << 7n,
+  1n << 1n,
+  1n << 2n,
+  1n << 4n,
+  1n << 10n,
+  1n << 11n,
+  1n << 13n,
+  1n << 14n,
+  1n << 16n,
+  1n << 22n,
+  1n << 24n,
+  1n << 28n,
+  1n << 40n,
+];
+export const BOT_PERMISSIONS = BOT_PERMISSION_BITS.reduce((sum, bit) => sum | bit, 0n).toString();
 
 export class OAuthError extends Error {
   constructor(code, message) {
