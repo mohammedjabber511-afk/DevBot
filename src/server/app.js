@@ -29,7 +29,7 @@ import { DEFAULT_COMMANDS, CONFIG_KEYS } from "../lib/commandCatalog.js";
 import { readBotStatus } from "../lib/status.js";
 import { logger } from "../lib/logger.js";
 import { discordGet, discordPut, discordPost, discordPatch, discordDelete, DiscordApiError } from "./discordApi.js";
-import { AuthService, OAuthError, SESSION_TTL_MS } from "./oauth.js";
+import { AuthService, OAuthError, SESSION_TTL_MS, sanitizeNextPath } from "./oauth.js";
 
 function safeEqual(a, b) {
   const ab = Buffer.from(String(a));
@@ -57,6 +57,15 @@ function requireWrite(req, res, next) {
 
 // Discord permissions that let a user manage a server: Administrator or Manage Server.
 const MANAGE_PERMISSION_BITS = (1n << 3n) | (1n << 5n);
+
+// Send a login error back to the page the user asked for, with the error added.
+function authErrorTarget(next, code) {
+  const safe = sanitizeNextPath(next || "");
+  const url = new URL(safe || "/", "http://panel.local");
+  url.searchParams.delete("login");
+  url.searchParams.set("auth_error", code);
+  return `${url.pathname}${url.search}${url.hash}`;
+}
 
 function rateLimiter({ windowMs = 60_000, max = 240 } = {}) {
   const hits = new Map();
@@ -254,7 +263,7 @@ export function createApp() {
     } catch (err) {
       const code = err instanceof OAuthError ? err.code : "oauth_failed";
       if (!(err instanceof OAuthError)) logger.error("OAuth login failed:", err.message);
-      return res.redirect(307, `/?auth_error=${encodeURIComponent(code)}`);
+      return res.redirect(307, authErrorTarget(req.query.next, code));
     }
   });
 
@@ -275,7 +284,8 @@ export function createApp() {
     } catch (err) {
       if (!(err instanceof OAuthError)) logger.error("OAuth callback failed:", err.message);
       const code = err instanceof OAuthError ? err.code : "oauth_failed";
-      return res.redirect(307, `/?auth_error=${encodeURIComponent(code)}`);
+      const requested = req.query.state ? auth.peekNext(req.query.state) : "";
+      return res.redirect(307, authErrorTarget(requested, code));
     }
   });
 
@@ -817,6 +827,29 @@ export function createApp() {
       }
     };
   }
+
+  // Real member count for the server picked in the sidebar.
+  app.get(
+    "/api/guilds/:guildId/members/count",
+    requireRead,
+    handleDiscord(async (req, res) => {
+      const guildId = String(req.params.guildId);
+      if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+      const bot = readBotStatus();
+      const cached = bot?.online && bot.guildMembers && typeof bot.guildMembers === "object"
+        ? Number(bot.guildMembers[guildId])
+        : NaN;
+      if (Number.isFinite(cached) && cached >= 0) {
+        return res.json({ guildId, members: cached, source: "bot" });
+      }
+      const guild = await discordGet(`/guilds/${guildId}?with_counts=true`);
+      const members = Number(guild?.approximate_member_count ?? guild?.member_count);
+      if (!Number.isFinite(members)) {
+        return res.status(502).json({ detail: "Discord did not return a member count." });
+      }
+      return res.json({ guildId, members, source: "discord" });
+    }),
+  );
 
   app.get(
     "/api/discord/guilds",

@@ -110,6 +110,7 @@ async function main() {
       latencyMs: Math.max(0, Math.round(client.ws.ping || 0)),
       guilds: client.guilds.cache.size,
       users: client.guilds.cache.reduce((sum, g) => sum + (g.memberCount || 0), 0),
+      guildMembers: Object.fromEntries(client.guilds.cache.map((g) => [g.id, g.memberCount || 0])),
       commands: client.commands.size,
       uptimeSeconds: Math.round(process.uptime()),
       prefix: config.prefix,

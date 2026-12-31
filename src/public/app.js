@@ -29,6 +29,8 @@ const state = {
   logSearch: "",
   logFilter: "all",
   tickets: emptyTickets(),
+  members: null,
+  membersGuildId: "",
   dashLang: localStorage.getItem("devbot_dash_lang") || "en",
   tab: "overview",
   lastStatus: null,
@@ -153,6 +155,11 @@ function renderOverview() {
   setText("ovGlanceLogs", hasServer && logKeys.length ? dt("glance.logsN", { n: logActive }) : dash);
   setText("ovGlanceTickets", hasServer && tk.loaded ? dt("glance.ticketsN", { n: tk.ticketsCount || 0, c: (tk.categories || []).length }) : dash);
   setText("ovGlanceCommands", cmds.length ? dt("glance.commandsN", { n: cmdOn, t: cmds.length }) : dash);
+  const memberCount =
+    hasServer && state.membersGuildId === String(state.guildId) && Number.isFinite(state.members)
+      ? state.members
+      : null;
+  setText("statMembers", memberCount === null ? dash : memberCount.toLocaleString("en-US"));
 }
 
 /* ---------- Navigation ---------- */
@@ -478,15 +485,44 @@ async function loadGuildRolesAndChannels() {
     state.rolesError = "";
     state.channelStatus = "idle";
     state.channelsError = "";
+    state.members = null;
+    state.membersGuildId = "";
     Object.values(state.pickers).forEach((p) => p.render());
     renderSettings();
+    renderOverview();
     return;
   }
   await fetchGuildDirectory();
   await loadGuildSettings();
+  await loadMembers();
   await loadAutomod();
   await loadLogs();
   await loadTickets();
+}
+
+// Real member count of the server picked in the sidebar. No saved or made-up number.
+async function loadMembers() {
+  const guildId = state.guildId ? String(state.guildId) : "";
+  if (!guildId || !state.guilds.some((g) => String(g.id) === guildId)) {
+    state.members = null;
+    state.membersGuildId = "";
+    renderOverview();
+    return;
+  }
+  state.members = null;
+  state.membersGuildId = guildId;
+  renderOverview();
+  try {
+    const data = await apiFetch(`/api/guilds/${encodeURIComponent(guildId)}/members/count`);
+    if (String(state.guildId) !== guildId) return;
+    const count = Number(data?.members);
+    state.members = Number.isFinite(count) && count >= 0 ? count : null;
+  } catch {
+    if (String(state.guildId) !== guildId) return;
+    state.members = null;
+  }
+  if (String(state.guildId) !== guildId) return;
+  renderOverview();
 }
 
 /* ---------- General settings (auto role + language) ---------- */
@@ -877,6 +913,8 @@ const DASH_T = {
     "stat.serversSub": "Reached by the bot",
     "stat.commands": "Commands",
     "stat.commandsSub": "Enabled / total",
+    "stat.members": "Members",
+    "stat.membersSub": "Selected server",
     "stat.disabledSub": "{n} disabled",
     "stat.notLoaded": "Not loaded",
     "stat.notConnected": "Not connected",
@@ -1290,6 +1328,8 @@ const DASH_T = {
     "stat.serversSub": "السيرفرات التي وصل لها البوت",
     "stat.commands": "الأوامر",
     "stat.commandsSub": "المفعل / الكل",
+    "stat.members": "الأعضاء",
+    "stat.membersSub": "السيرفر المحدد",
     "stat.disabledSub": "{n} موقوف",
     "stat.notLoaded": "لم يتم التحميل",
     "stat.notConnected": "غير متصل",
@@ -1703,6 +1743,8 @@ const DASH_T = {
     "stat.serversSub": "Vom Bot erreicht",
     "stat.commands": "Befehle",
     "stat.commandsSub": "Aktiv / Gesamt",
+    "stat.members": "Mitglieder",
+    "stat.membersSub": "Gewählter Server",
     "stat.disabledSub": "{n} deaktiviert",
     "stat.notLoaded": "Nicht geladen",
     "stat.notConnected": "Nicht verbunden",
@@ -3131,6 +3173,8 @@ async function loadGuilds() {
     state.roleStatus = "idle";
     state.rolesError = "";
     state.channelStatus = "idle";
+    state.members = null;
+    state.membersGuildId = "";
     state.settings = { auto_role_id: "", language: state.dashLang };
     state.automod = [];
     Object.values(state.pickers).forEach((p) => p.render());
@@ -3157,6 +3201,8 @@ async function loadGuilds() {
       state.rolesError = "";
       state.channelStatus = "idle";
       state.channelsError = "";
+      state.members = null;
+      state.membersGuildId = "";
       state.settings = { auto_role_id: "", language: state.dashLang };
       Object.values(state.pickers).forEach((p) => p.render());
       renderSettings();
@@ -4541,11 +4587,20 @@ async function loadStatus() {
 /* ---------- Refresh ---------- */
 
 $("refreshBtn").addEventListener("click", async () => {
-  await Promise.all([loadCommands(), loadGuilds(), loadStatus()]);
+  await Promise.all([loadCommands(), loadGuilds(), loadStatus(), loadMembers()]);
   notify("Dashboard refreshed.");
 });
 
 /* ---------- Boot ---------- */
+
+// True when the URL itself asks for the dashboard (a tab hash or the preview link).
+function urlWantsDashboard() {
+  return (
+    Boolean(readRouteTab(window.location.hash)) ||
+    window.location.hash === "#dashboard" ||
+    new URLSearchParams(window.location.search).get("view") === "dashboard"
+  );
+}
 
 (async () => {
   // Restore the page from the URL/localStorage before any data loads, so the
@@ -4554,15 +4609,32 @@ $("refreshBtn").addEventListener("click", async () => {
   applyDashboardLanguage(state.dashLang);
   renderRecent();
   handleAuthRedirect();
-  await loadMe();
-  await loadStatus();
-  await loadGuilds();
-  await loadCommands();
-  const routeTab = readRouteTab(window.location.hash);
-  const wantDashboard =
-    Boolean(routeTab) ||
-    window.location.hash === "#dashboard" ||
-    new URLSearchParams(window.location.search).get("view") === "dashboard";
-  if (state.me?.authenticated || wantDashboard) showView("app");
+  const wantDashboard = urlWantsDashboard();
+  // Show the shell first when the URL points to a dashboard page, so a reload
+  // never leaves a blank screen while the data loads.
+  if (wantDashboard) showView("app");
+  let authenticated = false;
+  try {
+    await loadMe();
+    authenticated = Boolean(state.me?.authenticated);
+  } catch {
+    authenticated = false;
+  }
+  if (authenticated || wantDashboard) showView("app");
   else showView("landing");
+  // Restore the tab and the selected server again after the data arrives.
+  const restoredTab = initialTab();
+  if (restoredTab !== state.tab) setTab(restoredTab, { updateUrl: false });
+  for (const step of [loadStatus, loadGuilds, loadCommands]) {
+    try {
+      await step();
+    } catch {
+      // One failed request must not hide the dashboard.
+    }
+  }
+  if (state.view === "app") {
+    const routeTab = readRouteTab(window.location.hash);
+    if (routeTab && routeTab !== state.tab) setTab(routeTab, { updateUrl: false });
+    showView("app");
+  }
 })();

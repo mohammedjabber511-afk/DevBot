@@ -526,6 +526,25 @@ try {
   });
 
   await test("PUT /api/guilds/:id/settings needs login and validates input", async () => {
+    const badCount = await fetch(`${base}/api/guilds/not-a-number/members/count`);
+    assert.equal(badCount.status, 400);
+    // Without a bot heartbeat or Discord token, the count is not invented: the request fails instead.
+    const statusBackup = fs.existsSync(STATUS_PATH) ? fs.readFileSync(STATUS_PATH) : null;
+    try {
+      resetBotStatusMemory();
+      fs.rmSync(STATUS_PATH, { force: true });
+      const noCount = await fetch(`${base}/api/guilds/${testGuildId}/members/count`);
+      assert.equal(noCount.status, 500);
+      writeBotStatus({ online: true, guildMembers: { [testGuildId]: 4321 } });
+      const liveCount = await (await fetch(`${base}/api/guilds/${testGuildId}/members/count`)).json();
+      assert.equal(liveCount.members, 4321);
+      assert.equal(liveCount.guildId, testGuildId);
+    } finally {
+      resetBotStatusMemory();
+      if (statusBackup === null) fs.rmSync(STATUS_PATH, { force: true });
+      else fs.writeFileSync(STATUS_PATH, statusBackup);
+    }
+
     const put = (body, headers = {}) =>
       fetch(`${base}/api/guilds/${testGuildId}/settings`, {
         method: "PUT",
@@ -795,8 +814,12 @@ try {
     const statusRes = await fetch(`${base}/api/status`);
     assert.equal(statusRes.headers.get("cache-control"), "no-store");
     const html = await page.text();
-    assert.match(html, /app\.js\?v=18/);
-    assert.match(html, /styles\.css\?v=18/);
+    assert.match(html, /app\.js\?v=19/);
+    assert.match(html, /styles\.css\?v=19/);
+    // Overview shows the real member count of the selected server instead of the command total.
+    assert.match(html, /id="statMembers"/);
+    assert.ok(!html.includes("id=\"statCommands\""));
+    assert.match(html, /data-i18n="stat\.members"/);
     for (const tab of ["overview", "general", "automod", "general-cmds", "mod-cmds", "logs", "tickets"]) {
       if (tab === "overview") continue;
       assert.match(html, new RegExp(`data-open-tab="${tab}"`));
@@ -822,6 +845,10 @@ try {
     assert.equal(js.status, 200);
     const jsText = await js.text();
     assert.match(jsText, /function renderOverview\(\)/);
+    assert.match(jsText, /async function loadMembers\(\)/);
+    assert.match(jsText, /\/members\/count/);
+    assert.ok(jsText.includes("\"stat.members\": \"الأعضاء\"") && jsText.includes("\"stat.members\": \"Mitglieder\""));
+    assert.match(jsText, /function urlWantsDashboard\(\)/);
     assert.match(jsText, /function renderTickets/);
     assert.match(jsText, /async function publishTicketPanel/);
     assert.match(jsText, /function ticketRolePickerHtml/);

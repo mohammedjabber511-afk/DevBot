@@ -165,6 +165,13 @@ export class AuthService {
     return `https://discord.com/oauth2/authorize?${params.toString()}`;
   }
 
+  // Reads the saved return path for a pending login without using up the state.
+  peekNext(state) {
+    const entry = this.states.get(String(state || ""));
+    if (!entry || entry.expiresAt <= Date.now()) return "";
+    return entry.next || "";
+  }
+
   async buildAuthorizeUrl(req, next = "") {
     const info = await this.getApplicationInfo();
     if (!config.clientSecret || !info.id) {
