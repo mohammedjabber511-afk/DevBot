@@ -5,6 +5,7 @@ import { config, PUBLIC_DIR, ROOT_DIR } from "../config.js";
 import { loadCommandConfig, saveCommandConfig, normalizeCommandConfig } from "../lib/commandConfig.js";
 import { getGuildSettings, updateGuildSettings, normalizeGuildSettings } from "../lib/guildSettings.js";
 import { LOG_EVENTS, isLogType, loadLogConfig, normalizeLogColor, updateLogConfig } from "../lib/logConfig.js";
+import { isAutomodFeatureKey, loadAutomodPending, saveAutomodPending } from "../lib/automodConfig.js";
 import { LANGUAGES } from "../lib/i18n.js";
 import {
   MAX_TICKET_CATEGORIES,
@@ -701,6 +702,38 @@ export function createApp() {
     }),
   );
 
+  // AutoMod features that are off and have no Discord rule yet keep their exempt roles/channels here.
+  app.get("/api/guilds/:guildId/automod-pending", requireRead, (req, res) => {
+    const guildId = String(req.params.guildId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    return res.json({ guildId, drafts: loadAutomodPending(guildId) });
+  });
+
+  app.put("/api/guilds/:guildId/automod-pending/:key", requireWrite, (req, res) => {
+    const guildId = String(req.params.guildId);
+    const key = String(req.params.key || "").toLowerCase();
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    if (!isAutomodFeatureKey(key)) return res.status(404).json({ detail: "Unknown AutoMod feature." });
+    const body = req.body;
+    if (!body || typeof body !== "object") return res.status(400).json({ detail: "Invalid payload." });
+    if (body.exempt_roles !== undefined && !Array.isArray(body.exempt_roles)) {
+      return res.status(400).json({ detail: "Exempt roles must be a list." });
+    }
+    if (body.exempt_channels !== undefined && !Array.isArray(body.exempt_channels)) {
+      return res.status(400).json({ detail: "Exempt channels must be a list." });
+    }
+    try {
+      const saved = saveAutomodPending(guildId, key, {
+        exempt_roles: body.exempt_roles || [],
+        exempt_channels: body.exempt_channels || [],
+      });
+      return res.json({ guildId, key, ...saved });
+    } catch (err) {
+      logger.error("Saving AutoMod settings failed:", err);
+      return res.status(500).json({ detail: err.message || "Could not save AutoMod settings." });
+    }
+  });
+
   function commandGuildId(req) {
     const raw = req.body && typeof req.body === "object" && req.body.guildId !== undefined
       ? req.body.guildId
@@ -767,7 +800,11 @@ export function createApp() {
         await handler(req, res);
       } catch (err) {
         if (err instanceof DiscordApiError) {
-          return res.status(err.status >= 400 && err.status < 600 ? err.status : 502).json({ detail: err.message });
+          let detail = err.message;
+          if (err.status === 403 && /\/automod/.test(req.path || "")) {
+            detail = `Discord refused the change. Make sure the bot has the Manage Server permission. ${detail}`;
+          }
+          return res.status(err.status >= 400 && err.status < 600 ? err.status : 502).json({ detail });
         }
         logger.error("Discord API proxy failed:", err);
         return res.status(502).json({ detail: "Failed to reach Discord API." });

@@ -320,21 +320,25 @@ createMultiPicker("pickerDisabledChannels", "channel");
 // Loads the roles and channels of the selected server and tracks loading/error state.
 async function fetchGuildDirectory() {
   if (!state.guildId) return;
+  const requestedGuild = String(state.guildId);
   state.roleStatus = "loading";
   state.rolesError = "";
   state.channelStatus = "loading";
   state.channelsError = "";
   try {
-    const id = encodeURIComponent(String(state.guildId));
+    const id = encodeURIComponent(requestedGuild);
     const [roles, channels] = await Promise.all([
       apiFetch(`/api/discord/guilds/${id}/roles`),
       apiFetch(`/api/discord/guilds/${id}/channels`),
     ]);
+    // Ignore a late answer when the user already picked another server.
+    if (String(state.guildId) !== requestedGuild) return;
     state.roles = Array.isArray(roles) ? roles : [];
     state.channels = Array.isArray(channels) ? channels : [];
     state.roleStatus = "ready";
     state.channelStatus = "ready";
   } catch (err) {
+    if (String(state.guildId) !== requestedGuild) return;
     state.roles = [];
     state.channels = [];
     state.roleStatus = "error";
@@ -343,6 +347,7 @@ async function fetchGuildDirectory() {
     state.channelsError = state.rolesError;
     notify(`Server fetch failed: ${err.message}`, true);
   }
+  renderAutomod();
   Object.values(state.pickers).forEach((p) => p.render());
   renderSettings();
 }
@@ -1899,10 +1904,26 @@ function automodPayload(feature, draft) {
 
 async function saveAutomodFeature(feature, draft) {
   const rule = automodRuleFor(feature.key);
-  if (!rule && !draft.enabled) return;
   if (!state.guildId || !state.me?.authenticated) throw new Error(dt("am.loginToChange"));
+  const gid = encodeURIComponent(String(state.guildId));
+
+  // A feature that is off and has no Discord rule yet cannot store exemptions on Discord.
+  // Save them on the server so they load again and move to Discord when the rule is created.
+  if (!rule && !draft.enabled) {
+    const saved = await apiFetch(`/api/guilds/${gid}/automod-pending/${encodeURIComponent(feature.key)}`, {
+      method: "PUT",
+      body: JSON.stringify({
+        exempt_roles: automodExistingIds(draft.exemptRoles, "role"),
+        exempt_channels: automodExistingIds(draft.exemptChannels, "channel"),
+      }),
+    });
+    draft.exemptRoles = [...(saved.exempt_roles || [])];
+    draft.exemptChannels = [...(saved.exempt_channels || [])];
+    return;
+  }
+
   const payload = automodPayload(feature, draft);
-  const base = `/api/discord/guilds/${encodeURIComponent(String(state.guildId))}/automod`;
+  const base = `/api/discord/guilds/${gid}/automod`;
   if (rule) {
     const updated = await apiFetch(`${base}/${encodeURIComponent(String(rule.id))}`, {
       method: "PATCH",
@@ -1917,6 +1938,15 @@ async function saveAutomodFeature(feature, draft) {
   // Keep the picker in sync with what Discord accepted.
   draft.exemptRoles = [...payload.exempt_roles];
   draft.exemptChannels = [...payload.exempt_channels];
+  // The Discord rule now holds the exemptions, so the local pending copy is no longer needed.
+  try {
+    await apiFetch(`/api/guilds/${gid}/automod-pending/${encodeURIComponent(feature.key)}`, {
+      method: "PUT",
+      body: JSON.stringify({ exempt_roles: [], exempt_channels: [] }),
+    });
+  } catch {
+    // The rule is saved; the pending copy is ignored while the rule exists.
+  }
 }
 
 // Saves one AutoMod card. keepOpen keeps the channel/role picker panel and the card on screen.
@@ -1928,6 +1958,7 @@ async function commitAutomod(key, { keepOpen = false } = {}) {
     statusEl.className = cls ? `am-save ${cls}` : "am-save";
   };
   if (!state.me?.authenticated) {
+    notify(dt("msg.loginNeeded"), true);
     renderAutomod();
     return;
   }
@@ -2264,21 +2295,38 @@ async function loadAutomod() {
     renderAutomod();
     return;
   }
+  const requestedGuild = String(state.guildId);
   state.automodStatus = "loading";
   state.automodError = "";
   renderAutomod();
+  const gid = encodeURIComponent(requestedGuild);
+  let pending = {};
   try {
-    const rules = await apiFetch(`/api/discord/guilds/${encodeURIComponent(String(state.guildId))}/automod`);
+    const [rules, pendingRes] = await Promise.all([
+      apiFetch(`/api/discord/guilds/${gid}/automod`),
+      apiFetch(`/api/guilds/${gid}/automod-pending`).catch(() => ({ drafts: {} })),
+    ]);
+    if (String(state.guildId) !== requestedGuild) return;
     state.automod = Array.isArray(rules) ? rules : [];
+    pending = pendingRes && pendingRes.drafts && typeof pendingRes.drafts === "object" ? pendingRes.drafts : {};
     state.automodStatus = "ready";
   } catch (err) {
+    if (String(state.guildId) !== requestedGuild) return;
     state.automod = [];
     state.automodStatus = "error";
     state.automodError = err.message || "";
     notify(`AutoMod: ${err.message}`, true);
   }
+  if (String(state.guildId) !== requestedGuild) return;
   AUTOMOD_FEATURES.forEach((f) => {
-    state.automodDraft[f.key] = automodDraftFromRule(automodRuleFor(f.key));
+    const rule = automodRuleFor(f.key);
+    const draft = automodDraftFromRule(rule);
+    // Saved exemptions for a feature that has no Discord rule yet come from the server storage.
+    if (!rule && pending[f.key]) {
+      draft.exemptRoles = (pending[f.key].exempt_roles || []).map(String);
+      draft.exemptChannels = (pending[f.key].exempt_channels || []).map(String);
+    }
+    state.automodDraft[f.key] = draft;
   });
   renderAutomod();
 }

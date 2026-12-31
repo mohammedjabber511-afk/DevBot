@@ -21,7 +21,7 @@ const { parseOptions } = await import("../src/bot/prefix.js");
 const { generalCommands } = await import("../src/bot/commands/general.js");
 const { moderationCommands } = await import("../src/bot/commands/moderation.js");
 const { createApp } = await import("../src/server/app.js");
-const { COMMAND_CONFIG_PATH, GUILD_SETTINGS_PATH, LOG_CONFIG_PATH, STATUS_PATH, TICKET_CONFIG_PATH } = await import("../src/config.js");
+const { AUTOMOD_CONFIG_PATH, COMMAND_CONFIG_PATH, GUILD_SETTINGS_PATH, LOG_CONFIG_PATH, STATUS_PATH, TICKET_CONFIG_PATH } = await import("../src/config.js");
 const {
   TICKET_ACTIONS,
   loadTicketConfig,
@@ -51,6 +51,7 @@ const {
   saveLogConfig,
   updateLogConfig,
 } = await import("../src/lib/logConfig.js");
+const { loadAutomodPending, saveAutomodPending, AUTOMOD_FEATURE_KEYS } = await import("../src/lib/automodConfig.js");
 const { t, normalizeLanguage, LANGUAGES } = await import("../src/lib/i18n.js");
 const {
   attachDiscordLogs,
@@ -301,6 +302,7 @@ const backupConfig = fs.existsSync(COMMAND_CONFIG_PATH) ? fs.readFileSync(COMMAN
 const backupGuildSettings = fs.existsSync(GUILD_SETTINGS_PATH) ? fs.readFileSync(GUILD_SETTINGS_PATH) : null;
 const backupLogConfig = fs.existsSync(LOG_CONFIG_PATH) ? fs.readFileSync(LOG_CONFIG_PATH) : null;
 const backupTicketConfig = fs.existsSync(TICKET_CONFIG_PATH) ? fs.readFileSync(TICKET_CONFIG_PATH) : null;
+const backupAutomodConfig = fs.existsSync(AUTOMOD_CONFIG_PATH) ? fs.readFileSync(AUTOMOD_CONFIG_PATH) : null;
 const testGuildId = "987654321098765432";
 const app = createApp();
 const server = http.createServer(app);
@@ -597,6 +599,59 @@ try {
     assert.equal(withExempt.status, 500);
   });
 
+  await test("AutoMod pending exemptions save per server and reload", async () => {
+    const id = "123456789012345678";
+    const url = `${base}/api/guilds/${id}/automod-pending`;
+    assert.equal((await fetch(`${base}/api/guilds/bad-id/automod-pending`)).status, 400);
+    const empty = await (await fetch(url)).json();
+    assert.deepEqual(empty.drafts, {});
+
+    const headers = { "Content-Type": "application/json" };
+    const noAuth = await fetch(`${url}/badwords`, { method: "PUT", headers, body: JSON.stringify({ exempt_channels: ["10"] }) });
+    assert.equal(noAuth.status, 401);
+    const keyHeaders = { ...headers, "X-Panel-Key": key };
+    assert.equal((await fetch(`${url}/nope`, { method: "PUT", headers: keyHeaders, body: "{}" })).status, 404);
+    const badList = await fetch(`${url}/badwords`, {
+      method: "PUT",
+      headers: keyHeaders,
+      body: JSON.stringify({ exempt_channels: "10" }),
+    });
+    assert.equal(badList.status, 400);
+
+    const saved = await fetch(`${url}/badwords`, {
+      method: "PUT",
+      headers: keyHeaders,
+      body: JSON.stringify({ exempt_channels: ["10", "bad", "11"], exempt_roles: ["20"] }),
+    });
+    assert.equal(saved.status, 200);
+    const savedBody = await saved.json();
+    assert.deepEqual(savedBody.exempt_channels, ["10", "11"]);
+    assert.deepEqual(savedBody.exempt_roles, ["20"]);
+
+    const list = await (await fetch(url)).json();
+    assert.deepEqual(list.drafts.badwords, { exempt_roles: ["20"], exempt_channels: ["10", "11"] });
+    // Saved on disk and separate per server.
+    const disk = JSON.parse(fs.readFileSync(AUTOMOD_CONFIG_PATH, "utf8"));
+    assert.deepEqual(disk.guilds[id].badwords.exempt_channels, ["10", "11"]);
+    assert.deepEqual((await (await fetch(`${base}/api/guilds/444444444444444444/automod-pending`)).json()).drafts, {});
+
+    // Removing the last item clears the stored entry.
+    const cleared = await fetch(`${url}/badwords`, {
+      method: "PUT",
+      headers: keyHeaders,
+      body: JSON.stringify({ exempt_channels: [], exempt_roles: [] }),
+    });
+    assert.equal(cleared.status, 200);
+    assert.deepEqual((await (await fetch(url)).json()).drafts, {});
+
+    // Library guards and normalization.
+    assert.ok(AUTOMOD_FEATURE_KEYS.includes("links"));
+    assert.throws(() => saveAutomodPending("bad", "links", {}), /Server ID/);
+    assert.throws(() => saveAutomodPending(id, "nope", {}), /Unknown AutoMod/);
+    saveAutomodPending(id, "links", { exempt_channels: ["5", "5", "x"] });
+    assert.deepEqual(loadAutomodPending(id).links, { exempt_roles: [], exempt_channels: ["5"] });
+  });
+
   await test("AutoMod cards, dashboard language, and single slash command registration", async () => {
     const fs = await import("node:fs");
     const appJs = await fs.promises.readFile("src/public/app.js", "utf8");
@@ -612,6 +667,8 @@ try {
     assert.ok(appJs.includes("function automodExistingIds"));
     assert.ok(appJs.includes("data-am-pick-check"));
     assert.ok(appJs.includes("keepOpen: true"));
+    assert.ok(appJs.includes("automod-pending"));
+    assert.ok(!appJs.includes("if (!rule && !draft.enabled) return;"));
     assert.ok(!appJs.includes("am-multi"));
     assert.ok(!appJs.includes("amExemptChannels"));
     assert.ok(!appJs.includes("amExemptRoles"));
@@ -709,8 +766,8 @@ try {
     const statusRes = await fetch(`${base}/api/status`);
     assert.equal(statusRes.headers.get("cache-control"), "no-store");
     const html = await page.text();
-    assert.match(html, /app\.js\?v=15/);
-    assert.match(html, /styles\.css\?v=15/);
+    assert.match(html, /app\.js\?v=16/);
+    assert.match(html, /styles\.css\?v=16/);
     assert.match(html, /DevBot/);
     assert.match(html, /id="landing"/);
     assert.match(html, /id="tab-general"/);
@@ -1207,6 +1264,18 @@ try {
     }
   }
   if (backupTicketConfig) fs.writeFileSync(TICKET_CONFIG_PATH, backupTicketConfig);
+  if (backupAutomodConfig) {
+    fs.writeFileSync(AUTOMOD_CONFIG_PATH, backupAutomodConfig);
+  } else if (fs.existsSync(AUTOMOD_CONFIG_PATH)) {
+    const cleaned = JSON.parse(fs.readFileSync(AUTOMOD_CONFIG_PATH, "utf8"));
+    if (cleaned.guilds) {
+      delete cleaned.guilds[testGuildId];
+      delete cleaned.guilds["123456789012345678"];
+      if (!Object.keys(cleaned.guilds).length) {
+        fs.writeFileSync(AUTOMOD_CONFIG_PATH, JSON.stringify({}, null, 2));
+      }
+    }
+  }
   if (backupLogConfig) {
     fs.writeFileSync(LOG_CONFIG_PATH, backupLogConfig);
   } else if (fs.existsSync(LOG_CONFIG_PATH)) {
