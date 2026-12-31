@@ -3329,12 +3329,6 @@ function renderCommands() {
   $("modGrid").innerHTML = mod.length ? mod.map(makeCard).join("") : `<div class="empty-state">${escapeHtml(emptyText)}</div>`;
   $("countGeneral").textContent = String(allGeneral);
   $("countMod").textContent = String(allMod);
-
-  const enabled = state.commands.filter((c) => c.enabled).length;
-  $("statCommands").textContent = state.commands.length ? `${enabled} / ${state.commands.length}` : "—";
-  $("statCommandsSub").textContent = state.commands.length
-    ? dt("stat.disabledSub", { n: state.commands.length - enabled })
-    : dt("stat.notLoaded");
   renderOverview();
 }
 
