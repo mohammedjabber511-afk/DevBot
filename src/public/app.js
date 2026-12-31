@@ -160,9 +160,8 @@ function renderOverview() {
       ? state.members
       : null;
   setText("statMembers", memberCount === null ? dash : memberCount.toLocaleString("en-US"));
-  // Channel count of the selected server, read from its real channel list.
-  const channelCount = hasServer && state.channelStatus === "ready" ? (state.channels || []).length : null;
-  setText("statChannels", channelCount === null ? dash : channelCount.toLocaleString("en-US"));
+  // Main language of the selected server: the language the bot replies in there.
+  setText("statLanguage", hasServer ? langLabel : dash);
 }
 
 /* ---------- Navigation ---------- */
@@ -917,8 +916,8 @@ const DASH_T = {
     "stat.botStatus": "Bot status",
     "stat.latency": "Latency",
     "stat.latencySub": "WebSocket ping",
-    "stat.channels": "Channels",
-    "stat.channelsSub": "In the selected server",
+    "stat.language": "Language",
+    "stat.languageSub": "Bot language",
     "stat.commands": "Commands",
     "stat.commandsSub": "Enabled / total",
     "stat.members": "Members",
@@ -1332,8 +1331,8 @@ const DASH_T = {
     "stat.botStatus": "حالة البوت",
     "stat.latency": "زمن الاستجابة",
     "stat.latencySub": "بينج الاتصال",
-    "stat.channels": "القنوات",
-    "stat.channelsSub": "في السيرفر المحدد",
+    "stat.language": "اللغة",
+    "stat.languageSub": "لغة البوت",
     "stat.commands": "الأوامر",
     "stat.commandsSub": "المفعل / الكل",
     "stat.members": "الأعضاء",
@@ -1747,8 +1746,8 @@ const DASH_T = {
     "stat.botStatus": "Bot-Status",
     "stat.latency": "Latenz",
     "stat.latencySub": "WebSocket-Ping",
-    "stat.channels": "Kanäle",
-    "stat.channelsSub": "Im gewählten Server",
+    "stat.language": "Sprache",
+    "stat.languageSub": "Bot-Sprache",
     "stat.commands": "Befehle",
     "stat.commandsSub": "Aktiv / Gesamt",
     "stat.members": "Mitglieder",

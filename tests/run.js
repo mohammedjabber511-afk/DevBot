@@ -814,11 +814,11 @@ try {
     const statusRes = await fetch(`${base}/api/status`);
     assert.equal(statusRes.headers.get("cache-control"), "no-store");
     const html = await page.text();
-    assert.match(html, /app\.js\?v=24/);
-    assert.match(html, /styles\.css\?v=24/);
-    // Overview shows the selected server's channel count instead of the global bot server count.
-    assert.match(html, /id="statChannels"/);
-    assert.match(html, /data-i18n="stat\.channels"/);
+    assert.match(html, /app\.js\?v=25/);
+    assert.match(html, /styles\.css\?v=25/);
+    // Overview shows the selected server's bot language instead of the global bot server count.
+    assert.match(html, /id="statLanguage"/);
+    assert.match(html, /data-i18n="stat\.language"/);
     assert.ok(!html.includes("id=\"statGuilds\""));
     // Guest landing page shows real server and user counts, and no fixed demo numbers.
     assert.match(html, /id="landingServers"/);
@@ -862,7 +862,8 @@ try {
     assert.match(jsText, /function urlWantsDashboard\(\)/);
     // The removed Servers card must not be written to (that would throw and blank the page).
     assert.ok(!jsText.includes("statGuilds"));
-    assert.ok(jsText.includes('setText("statChannels"'));
+    assert.ok(jsText.includes('setText("statLanguage"'));
+    assert.ok(jsText.includes("\"stat.language\": \"اللغة\"") && jsText.includes("\"stat.language\": \"Sprache\""));
     assert.ok(jsText.includes('setLandingNumber("landingServers", guildsCount)'));
     assert.ok(jsText.includes('setLandingNumber("artServers", guildsCount)'));
     assert.ok(jsText.includes('setLandingNumber("artUsers", membersTotal)'));
