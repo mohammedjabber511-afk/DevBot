@@ -706,19 +706,78 @@ select[multiple]:disabled, input:disabled, textarea:disabled { opacity: 0.5; cur
 /* ---------- Tickets ---------- */
 .ticket-stack { display: flex; flex-direction: column; gap: 14px; }
 .ticket-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+.ticket-span-2 { grid-column: 1 / -1; }
 .ticket-check-list { display: flex; flex-direction: column; gap: 8px; background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; }
 .ticket-check .badge { margin-left: auto; }
 .ticket-hours { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 12px; }
 .ticket-hours.hidden { display: none; }
-.ticket-multi { min-height: 86px; padding: 4px; }
 .perm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .perm-col { display: flex; flex-direction: column; gap: 8px; }
 .perm-col h4 { margin: 0 0 2px; font-size: 13.5px; }
 .ticket-add-row { display: grid; grid-template-columns: 1.2fr 1fr 1fr auto; gap: 10px; align-items: end; background: var(--panel-2); border: 1px dashed var(--border); border-radius: var(--radius-sm); padding: 12px; margin-bottom: 12px; }
 .ticket-cats { display: flex; flex-direction: column; gap: 12px; }
 .ticket-cat { background: rgba(15, 22, 40, 0.75); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; }
-.ticket-cat-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
-.ticket-cat-head b { font-size: 14px; }
+.ticket-cat.is-hidden { display: none; }
+.ticket-cat-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 4px; flex-wrap: wrap; }
+.tk-cat-main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.tk-cat-emoji { font-size: 18px; line-height: 1; }
+.tk-cat-title { font-size: 14.5px; }
+.tk-cat-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.tk-cat-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.tk-icon-btn { width: 30px; height: 30px; font-size: 13px; border-radius: 8px; }
+.tk-icon-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.tk-sub { margin: 12px 0 8px; padding-top: 10px; border-top: 1px dashed var(--border); font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint); }
+.tk-sub:first-of-type { border-top: 0; padding-top: 0; }
+
+.ticket-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.ticket-stat { background: rgba(15, 22, 40, 0.75); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ticket-stat small { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint); }
+.ticket-stat b { font-size: 17px; line-height: 1.2; }
+.ticket-stat b.ok { color: #86efac; }
+.ticket-stat b.warn { color: #fcd34d; }
+.ticket-stat b.muted { color: var(--muted); font-size: 14px; }
+.ticket-stat span { font-size: 11.5px; color: var(--muted); }
+.ticket-jumps { display: flex; flex-wrap: wrap; gap: 6px; }
+.ticket-jumps .btn { padding: 6px 10px; }
+.ticket-jumps .btn.active { color: #fff; border-color: rgba(129, 140, 248, 0.55); }
+
+.ticket-cat-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+.ticket-cat-toolbar .search-box { flex: 1 1 220px; max-width: 340px; }
+.ticket-cat-toolbar .filters { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.tk-role-field { display: flex; flex-direction: column; gap: 8px; }
+.tk-role-chips { display: flex; flex-wrap: wrap; gap: 6px; min-height: 30px; align-items: center; }
+.tk-role-none { font-size: 12px; color: var(--faint); }
+.tk-role-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel-2); font-size: 12px; font-weight: 600; max-width: 100%; }
+.tk-role-chip.missing { border-color: rgba(245, 158, 11, 0.5); color: #fcd34d; }
+.tk-role-chip button { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 0 3px; font-size: 14px; line-height: 1; border-radius: 50%; }
+.tk-role-chip button:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+.tk-role-chip .role-dot.missing { background: #f59e0b; }
+.tk-role-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tk-role-controls .btn.active { border-color: rgba(129, 140, 248, 0.55); color: #fff; }
+.tk-role-panel { background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+.tk-role-panel.hidden { display: none; }
+.tk-role-panel .picker-search { width: 100%; }
+.tk-role-list { display: flex; flex-direction: column; gap: 2px; max-height: 190px; overflow-y: auto; }
+.tk-role-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; font-size: 13px; cursor: pointer; }
+.tk-role-item:hover { background: rgba(129, 140, 248, 0.12); }
+.tk-role-item.is-hidden { display: none; }
+.tk-role-item input { accent-color: #818cf8; }
+.tk-role-state { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); padding: 8px 10px; border: 1px dashed var(--border); border-radius: var(--radius-sm); }
+.tk-role-state.error { color: #fca5a5; border-color: rgba(248, 113, 113, 0.45); }
+.tk-role-nomatch { margin: 0; font-size: 12px; color: var(--faint); padding: 4px 8px; }
+.tk-role-nomatch.hidden { display: none; }
+.tk-spinner { width: 13px; height: 13px; border-radius: 50%; border: 2px solid rgba(148, 163, 184, 0.35); border-top-color: #818cf8; display: inline-block; animation: tk-spin 0.8s linear infinite; vertical-align: -2px; }
+@keyframes tk-spin { to { transform: rotate(360deg); } }
+.badge.hidden, .empty-state.hidden { display: none; }
+
 @media (max-width: 900px) {
   .ticket-grid-2, .perm-grid, .ticket-add-row, .ticket-hours { grid-template-columns: 1fr; }
+  .ticket-span-2 { grid-column: auto; }
+  .ticket-stats { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 560px) {
+  .ticket-stats { grid-template-columns: 1fr; }
+  .ticket-cat-toolbar .search-box { max-width: none; }
+  .tk-cat-actions { margin-left: 0; }
 }

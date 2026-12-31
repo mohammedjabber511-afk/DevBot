@@ -9,6 +9,7 @@ import { LANGUAGES } from "../lib/i18n.js";
 import {
   MAX_TICKET_CATEGORIES,
   TICKET_ACTIONS,
+  applyCategoryOrder,
   loadTicketConfig,
   mutateTicketConfig,
   normalizeTicketCategory,
@@ -22,6 +23,7 @@ import {
   panelCategories,
   panelSummary,
 } from "../lib/ticketPanel.js";
+import { workingHoursState } from "../lib/workingHours.js";
 import { DEFAULT_COMMANDS, CONFIG_KEYS } from "../lib/commandCatalog.js";
 import { readBotStatus } from "../lib/status.js";
 import { logger } from "../lib/logger.js";
@@ -452,7 +454,14 @@ export function createApp() {
 
   function ticketResponse(guildId) {
     const cfg = loadTicketConfig(guildId);
-    return { guildId, ...cfg, actions: TICKET_ACTIONS, panelSummary: panelSummary(cfg, guildId) };
+    const schedule = workingHoursState(cfg.settings.working_hours);
+    return {
+      guildId,
+      ...cfg,
+      actions: TICKET_ACTIONS,
+      panelSummary: panelSummary(cfg, guildId),
+      schedule: { open: schedule.open, nextOpenAt: schedule.nextOpenAt ? schedule.nextOpenAt.toISOString() : null },
+    };
   }
 
   app.get("/api/guilds/:guildId/tickets", requireRead, (req, res) => {
@@ -496,6 +505,31 @@ export function createApp() {
     } catch (err) {
       logger.error("Saving ticket category failed:", err);
       return res.status(500).json({ detail: err.message || "Could not save the ticket category." });
+    }
+  });
+
+  app.put("/api/guilds/:guildId/tickets/categories/order", requireWrite, (req, res) => {
+    const guildId = String(req.params.guildId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    const order = req.body && Array.isArray(req.body.order) ? req.body.order.map((id) => String(id ?? "")) : null;
+    if (!order) return res.status(400).json({ detail: "Order must be a list of category IDs." });
+    const current = loadTicketConfig(guildId);
+    const known = new Set(current.categories.map((c) => c.id));
+    if (order.length !== known.size || new Set(order).size !== known.size || order.some((id) => !known.has(id))) {
+      return res.status(400).json({ detail: "Order must list every ticket category exactly once." });
+    }
+    try {
+      mutateTicketConfig(guildId, (cfg) => {
+        cfg.categories = applyCategoryOrder(cfg.categories, order);
+        const rank = new Map(cfg.categories.map((c, i) => [c.id, i]));
+        cfg.settings.panel.category_ids = cfg.settings.panel.category_ids
+          .slice()
+          .sort((a, b) => (rank.get(a) ?? 0) - (rank.get(b) ?? 0));
+      });
+      return res.json(ticketResponse(guildId));
+    } catch (err) {
+      logger.error("Saving ticket category order failed:", err);
+      return res.status(500).json({ detail: err.message || "Could not save the category order." });
     }
   });
 

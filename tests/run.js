@@ -31,10 +31,11 @@ const {
   validateTicketSettingsInput,
   normalizeTicketPermissions,
   normalizeTicketCategory,
+  applyCategoryOrder,
 } = await import("../src/lib/ticketConfig.js");
 const { buildPanelPayload, panelSummary } = await import("../src/lib/ticketPanel.js");
 const { normalizeWorkingHours, workingHoursState, parseTime } = await import("../src/lib/workingHours.js");
-const { isTicketAdmin, canTicketAction, ticketWelcomePayload } = await import("../src/bot/tickets.js");
+const { isTicketAdmin, canTicketAction, ticketWelcomePayload, availableAdminRoles } = await import("../src/bot/tickets.js");
 const {
   writeBotStatus,
   readBotStatus,
@@ -686,8 +687,8 @@ try {
     const statusRes = await fetch(`${base}/api/status`);
     assert.equal(statusRes.headers.get("cache-control"), "no-store");
     const html = await page.text();
-    assert.match(html, /app\.js\?v=13/);
-    assert.match(html, /styles\.css\?v=13/);
+    assert.match(html, /app\.js\?v=14/);
+    assert.match(html, /styles\.css\?v=14/);
     assert.match(html, /DevBot/);
     assert.match(html, /id="landing"/);
     assert.match(html, /id="tab-general"/);
@@ -700,11 +701,20 @@ try {
     assert.match(html, /data-tab="tickets"/);
     assert.match(html, /id="tab-tickets"/);
     assert.match(html, /id="ticketsBody"/);
+    assert.match(html, /id="ticketsSchedule"/);
+    assert.match(html, /id="ticketsPanelBadge"/);
     const js = await fetch(`${base}/static/app.js`);
     assert.equal(js.status, 200);
     const jsText = await js.text();
     assert.match(jsText, /function renderTickets/);
     assert.match(jsText, /async function publishTicketPanel/);
+    assert.match(jsText, /function ticketRolePickerHtml/);
+    assert.match(jsText, /data-tk-role-check/);
+    assert.match(jsText, /async function moveTicketCategory/);
+    assert.match(jsText, /tickets\/categories\/order/);
+    const botTickets = await fs.promises.readFile("src/bot/tickets.js", "utf8");
+    assert.match(botTickets, /availableAdminRoles/);
+    assert.match(botTickets, /ticket:delete_confirm/);
     assert.ok(!/type="file"/.test(jsText.match(/\/\* ---------- Tickets ---------- \*\/[\s\S]*?\/\* ---------- Status/)?.[0] || ""));
     assert.match(jsText, /function renderLogs/);
     assert.match(jsText, /function saveLogCard/);
@@ -914,6 +924,13 @@ try {
     assert.ok(validateTicketCategoryInput({ name: "X", embed_color: "blue" }).error);
     assert.ok(validateTicketCategoryInput({ name: "X", display_type: "video" }).error);
     assert.equal(validateTicketCategoryInput({ name: "Billing" }).value.name, "Billing");
+
+    // Category order keeps every category, even when the list is partial or has unknown IDs.
+    const a = normalizeTicketCategory({ name: "A" });
+    const b = normalizeTicketCategory({ name: "B" });
+    const c = normalizeTicketCategory({ name: "C" });
+    assert.deepEqual(applyCategoryOrder([a, b, c], [c.id, a.id]).map((x) => x.name), ["C", "A", "B"]);
+    assert.deepEqual(applyCategoryOrder([a, b, c], [b.id, "missing", b.id]).map((x) => x.name), ["B", "A", "C"]);
   });
 
   await test("working hours block tickets outside the selected window", () => {
@@ -991,6 +1008,15 @@ try {
     assert.equal(check(member, "close"), true);
     assert.equal(check(member, "claim"), false);
     assert.equal(check(admin, "delete", { memberPermissions: adminPerms }), false);
+  });
+
+  await test("deleted staff roles are skipped instead of blocking ticket creation", async () => {
+    const guild = { id: "g1", roles: { cache: new Map([["role-ok", {}]]) } };
+    const category = { admin_roles: ["role-ok", "role-deleted", "g1", "role-ok"] };
+    assert.deepEqual(availableAdminRoles(category, guild), ["role-ok"]);
+    assert.deepEqual(availableAdminRoles(category, guild, () => true), ["role-ok", "role-deleted"]);
+    assert.deepEqual(availableAdminRoles({ admin_roles: ["x"] }, { id: "g1", roles: { cache: new Map() } }), []);
+    assert.deepEqual(availableAdminRoles(null, guild), []);
   });
 
   await test("ticket routes save settings, categories and panel with real guards", async () => {
@@ -1073,6 +1099,33 @@ try {
     assert.deepEqual(updatedCat.admin_roles, ["10", "20"]);
     assert.equal(updatedCat.embed_color, "#12ab34");
     assert.equal(updatedCat.embed_enabled, false);
+
+    // Category order is saved and reflected in the panel category list.
+    const second = await fetch(`${url}/categories`, {
+      method: "POST",
+      headers: keyHeaders,
+      body: JSON.stringify({ name: "Second", display_type: "button" }),
+    });
+    assert.equal(second.status, 201);
+    const secondId = (await second.json()).category.id;
+    // Seed the panel list with both categories to check that reordering keeps it in sync.
+    mutateTicketConfig(testGuildId, (cfg) => {
+      cfg.settings.panel.category_ids = [catId, secondId];
+    });
+    const badOrder = await fetch(`${url}/categories/order`, { method: "PUT", headers: keyHeaders, body: JSON.stringify({ order: [catId] }) });
+    assert.equal(badOrder.status, 400);
+    const noAuthOrder = await fetch(`${url}/categories/order`, { method: "PUT", headers, body: JSON.stringify({ order: [catId, secondId] }) });
+    assert.equal(noAuthOrder.status, 401);
+    const reordered = await fetch(`${url}/categories/order`, { method: "PUT", headers: keyHeaders, body: JSON.stringify({ order: [secondId, catId] }) });
+    assert.equal(reordered.status, 200);
+    const reorderedBody = await reordered.json();
+    assert.deepEqual(reorderedBody.categories.map((c) => c.id), [secondId, catId]);
+    assert.deepEqual(reorderedBody.settings.panel.category_ids, [secondId, catId]);
+    assert.equal(JSON.parse(fs.readFileSync(TICKET_CONFIG_PATH, "utf8")).guilds[testGuildId].categories[0].id, secondId);
+    assert.equal(typeof reorderedBody.schedule.open, "boolean");
+    // Put the first category back so later steps keep the same IDs.
+    await fetch(`${url}/categories/order`, { method: "PUT", headers: keyHeaders, body: JSON.stringify({ order: [catId, secondId] }) });
+    assert.equal((await fetch(`${url}/categories/${secondId}`, { method: "DELETE", headers: keyHeaders })).status, 200);
 
     // Persisted on disk and isolated per server.
     const disk = JSON.parse(fs.readFileSync(TICKET_CONFIG_PATH, "utf8"));

@@ -6,6 +6,9 @@ const state = {
   guildId: localStorage.getItem("devbot_guild_id") || "",
   roles: [],
   channels: [],
+  roleStatus: "idle",
+  rolesError: "",
+  channelStatus: "idle",
   editingName: null,
   aliasesDraft: [],
   pickers: {},
@@ -315,10 +318,16 @@ async function loadGuildRolesAndChannels() {
   if (!state.guildId) {
     state.roles = [];
     state.channels = [];
+    state.roleStatus = "idle";
+    state.rolesError = "";
+    state.channelStatus = "idle";
     Object.values(state.pickers).forEach((p) => p.render());
     renderSettings();
     return;
   }
+  state.roleStatus = "loading";
+  state.rolesError = "";
+  state.channelStatus = "loading";
   try {
     const id = encodeURIComponent(String(state.guildId));
     const [roles, channels] = await Promise.all([
@@ -327,9 +336,14 @@ async function loadGuildRolesAndChannels() {
     ]);
     state.roles = roles;
     state.channels = channels;
+    state.roleStatus = "ready";
+    state.channelStatus = "ready";
   } catch (err) {
     state.roles = [];
     state.channels = [];
+    state.roleStatus = "error";
+    state.rolesError = err.message || "Server fetch failed.";
+    state.channelStatus = "error";
     notify(`Server fetch failed: ${err.message}`, true);
   }
   Object.values(state.pickers).forEach((p) => p.render());
@@ -656,8 +670,8 @@ const DASH_T = {
     "tickets.cats.display": "Panel display",
     "tickets.cats.displayButton": "Button",
     "tickets.cats.displaySelect": "Select menu",
-    "tickets.cats.adminRoles": "Admin roles",
-    "tickets.cats.adminRolesHint": "Members with one of these roles can manage the ticket. Hold Ctrl (Cmd on Mac) to pick more than one.",
+    "tickets.cats.adminRoles": "Staff roles",
+    "tickets.cats.adminRolesHint": "Members with these roles can see and manage tickets in this category. Pick one or more roles.",
     "tickets.cats.description": "Select menu description",
     "tickets.cats.descriptionHint": "Optional text under the select menu option (max 100 characters).",
     "tickets.cats.emoji": "Emoji",
@@ -675,6 +689,47 @@ const DASH_T = {
     "tickets.cats.needName": "Category name is required.",
     "tickets.cats.newTitle": "New category",
     "tickets.cats.newName": "Name for the new category",
+    "tickets.loadError": "Could not load ticket settings: {msg}",
+    "tickets.summary.categories": "Categories",
+    "tickets.summary.open": "Open tickets",
+    "tickets.summary.panel": "Panel",
+    "tickets.summary.schedule": "Working hours",
+    "tickets.schedule.always": "Always open",
+    "tickets.schedule.open": "Open now",
+    "tickets.schedule.closed": "Closed now",
+    "tickets.schedule.opensAt": "Opens {time}",
+    "tickets.jump.panel": "Panel",
+    "tickets.jump.cats": "Categories",
+    "tickets.jump.perms": "Permissions",
+    "tickets.jump.settings": "Settings",
+    "tickets.sub.details": "Category details",
+    "tickets.sub.channels": "Channels",
+    "tickets.sub.staff": "Staff and panel look",
+    "tickets.roles.loading": "Loading server roles…",
+    "tickets.roles.error": "Could not load server roles: {msg}",
+    "tickets.roles.retry": "Reload",
+    "tickets.roles.empty": "No roles in this server yet. Create a role in Discord, then reload.",
+    "tickets.roles.choose": "Choose staff roles",
+    "tickets.roles.search": "Search roles…",
+    "tickets.roles.count": "{n} selected",
+    "tickets.roles.none": "No staff roles selected",
+    "tickets.roles.removed": "@Removed role ({id})",
+    "tickets.roles.noMatch": "No roles match your search.",
+    "tickets.cats.search": "Search categories…",
+    "tickets.cats.filterAll": "All ({n})",
+    "tickets.cats.filterButton": "Buttons ({n})",
+    "tickets.cats.filterSelect": "Select menu ({n})",
+    "tickets.cats.filterIssues": "Needs setup ({n})",
+    "tickets.cats.filterEmpty": "No categories match this search or filter.",
+    "tickets.cats.channelMissing": "Category channel missing",
+    "tickets.cats.issueNoChannel": "No category channel",
+    "tickets.cats.staffCount": "{n} staff roles",
+    "tickets.cats.noStaff": "No staff roles",
+    "tickets.cats.unsaved": "Unsaved changes",
+    "tickets.cats.moveUp": "Move up",
+    "tickets.cats.moveDown": "Move down",
+    "tickets.cats.reordering": "Saving order…",
+    "tickets.cats.reordered": "Category order saved.",
     "stat.botStatus": "Bot status",
     "stat.latency": "Latency",
     "stat.latencySub": "WebSocket ping",
@@ -989,8 +1044,8 @@ const DASH_T = {
     "tickets.cats.display": "طريقة العرض في اللوحة",
     "tickets.cats.displayButton": "زر",
     "tickets.cats.displaySelect": "قائمة اختيار",
-    "tickets.cats.adminRoles": "رتب المشرفين",
-    "tickets.cats.adminRolesHint": "الأعضاء اللي معاهم رتبة من دي يقدروا يديروا التكت. اضغط Ctrl (أو Cmd على ماك) لاختيار أكثر من رتبة.",
+    "tickets.cats.adminRoles": "رتب فريق الدعم",
+    "tickets.cats.adminRolesHint": "الأعضاء اللي معاهم رتبة من دي يقدروا يشوفوا ويديروا تكتات الفئة. اختار رتبة أو أكتر.",
     "tickets.cats.description": "وصف قائمة الاختيار",
     "tickets.cats.descriptionHint": "نص اختياري تحت خيار القائمة (حتى 100 حرف).",
     "tickets.cats.emoji": "إيموجي",
@@ -1008,6 +1063,47 @@ const DASH_T = {
     "tickets.cats.needName": "اسم الفئة مطلوب.",
     "tickets.cats.newTitle": "فئة جديدة",
     "tickets.cats.newName": "اسم الفئة الجديدة",
+    "tickets.loadError": "تعذر تحميل إعدادات التكتات: {msg}",
+    "tickets.summary.categories": "الفئات",
+    "tickets.summary.open": "تكتات مفتوحة",
+    "tickets.summary.panel": "اللوحة",
+    "tickets.summary.schedule": "ساعات العمل",
+    "tickets.schedule.always": "مفتوح دائمًا",
+    "tickets.schedule.open": "مفتوح الآن",
+    "tickets.schedule.closed": "مقفول الآن",
+    "tickets.schedule.opensAt": "يفتح {time}",
+    "tickets.jump.panel": "اللوحة",
+    "tickets.jump.cats": "الفئات",
+    "tickets.jump.perms": "الصلاحيات",
+    "tickets.jump.settings": "الإعدادات",
+    "tickets.sub.details": "بيانات الفئة",
+    "tickets.sub.channels": "القنوات",
+    "tickets.sub.staff": "الفريق وشكل اللوحة",
+    "tickets.roles.loading": "جاري تحميل رتب السيرفر…",
+    "tickets.roles.error": "تعذر تحميل رتب السيرفر: {msg}",
+    "tickets.roles.retry": "إعادة التحميل",
+    "tickets.roles.empty": "مفيش رتب في السيرفر لسه. اعمل رتبة في ديسكورد بعدين أعد التحميل.",
+    "tickets.roles.choose": "اختيار رتب الفريق",
+    "tickets.roles.search": "ابحث في الرتب…",
+    "tickets.roles.count": "تم اختيار {n}",
+    "tickets.roles.none": "لم يتم اختيار رتب فريق",
+    "tickets.roles.removed": "@رتبة محذوفة ({id})",
+    "tickets.roles.noMatch": "مفيش رتب تطابق البحث.",
+    "tickets.cats.search": "ابحث في الفئات…",
+    "tickets.cats.filterAll": "الكل ({n})",
+    "tickets.cats.filterButton": "أزرار ({n})",
+    "tickets.cats.filterSelect": "قائمة اختيار ({n})",
+    "tickets.cats.filterIssues": "تحتاج إعداد ({n})",
+    "tickets.cats.filterEmpty": "مفيش فئات تطابق البحث أو التصفية.",
+    "tickets.cats.channelMissing": "كاتيجوري التكت غير موجود",
+    "tickets.cats.issueNoChannel": "بدون كاتيجوري",
+    "tickets.cats.staffCount": "{n} رتب فريق",
+    "tickets.cats.noStaff": "بدون رتب فريق",
+    "tickets.cats.unsaved": "تغييرات غير محفوظة",
+    "tickets.cats.moveUp": "أعلى",
+    "tickets.cats.moveDown": "أسفل",
+    "tickets.cats.reordering": "جاري حفظ الترتيب…",
+    "tickets.cats.reordered": "تم حفظ ترتيب الفئات.",
     "stat.botStatus": "حالة البوت",
     "stat.latency": "زمن الاستجابة",
     "stat.latencySub": "بينج الاتصال",
@@ -1322,8 +1418,8 @@ const DASH_T = {
     "tickets.cats.display": "Anzeige im Panel",
     "tickets.cats.displayButton": "Button",
     "tickets.cats.displaySelect": "Auswahlmenü",
-    "tickets.cats.adminRoles": "Admin-Rollen",
-    "tickets.cats.adminRolesHint": "Mitglieder mit einer dieser Rollen können das Ticket verwalten. Strg (Cmd auf Mac) für mehrere Rollen.",
+    "tickets.cats.adminRoles": "Team-Rollen",
+    "tickets.cats.adminRolesHint": "Mitglieder mit diesen Rollen können Tickets dieser Kategorie sehen und verwalten. Wähle eine oder mehrere Rollen.",
     "tickets.cats.description": "Beschreibung im Auswahlmenü",
     "tickets.cats.descriptionHint": "Optionaler Text unter der Menüoption (max. 100 Zeichen).",
     "tickets.cats.emoji": "Emoji",
@@ -1341,6 +1437,47 @@ const DASH_T = {
     "tickets.cats.needName": "Kategoriename ist erforderlich.",
     "tickets.cats.newTitle": "Neue Kategorie",
     "tickets.cats.newName": "Name der neuen Kategorie",
+    "tickets.loadError": "Ticket-Einstellungen konnten nicht geladen werden: {msg}",
+    "tickets.summary.categories": "Kategorien",
+    "tickets.summary.open": "Offene Tickets",
+    "tickets.summary.panel": "Panel",
+    "tickets.summary.schedule": "Arbeitszeiten",
+    "tickets.schedule.always": "Immer offen",
+    "tickets.schedule.open": "Jetzt offen",
+    "tickets.schedule.closed": "Jetzt geschlossen",
+    "tickets.schedule.opensAt": "Öffnet {time}",
+    "tickets.jump.panel": "Panel",
+    "tickets.jump.cats": "Kategorien",
+    "tickets.jump.perms": "Rechte",
+    "tickets.jump.settings": "Einstellungen",
+    "tickets.sub.details": "Kategorie-Details",
+    "tickets.sub.channels": "Kanäle",
+    "tickets.sub.staff": "Team und Panel-Aussehen",
+    "tickets.roles.loading": "Server-Rollen werden geladen…",
+    "tickets.roles.error": "Server-Rollen konnten nicht geladen werden: {msg}",
+    "tickets.roles.retry": "Neu laden",
+    "tickets.roles.empty": "Noch keine Rollen auf diesem Server. Erstelle eine Rolle in Discord und lade neu.",
+    "tickets.roles.choose": "Team-Rollen wählen",
+    "tickets.roles.search": "Rollen suchen…",
+    "tickets.roles.count": "{n} ausgewählt",
+    "tickets.roles.none": "Keine Team-Rollen gewählt",
+    "tickets.roles.removed": "@Gelöschte Rolle ({id})",
+    "tickets.roles.noMatch": "Keine Rollen passen zur Suche.",
+    "tickets.cats.search": "Kategorien suchen…",
+    "tickets.cats.filterAll": "Alle ({n})",
+    "tickets.cats.filterButton": "Buttons ({n})",
+    "tickets.cats.filterSelect": "Auswahlmenü ({n})",
+    "tickets.cats.filterIssues": "Einrichtung fehlt ({n})",
+    "tickets.cats.filterEmpty": "Keine Kategorien passen zu Suche oder Filter.",
+    "tickets.cats.channelMissing": "Kategoriekanal fehlt",
+    "tickets.cats.issueNoChannel": "Kein Kategoriekanal",
+    "tickets.cats.staffCount": "{n} Team-Rollen",
+    "tickets.cats.noStaff": "Keine Team-Rollen",
+    "tickets.cats.unsaved": "Ungespeicherte Änderungen",
+    "tickets.cats.moveUp": "Nach oben",
+    "tickets.cats.moveDown": "Nach unten",
+    "tickets.cats.reordering": "Reihenfolge wird gespeichert…",
+    "tickets.cats.reordered": "Kategorie-Reihenfolge gespeichert.",
     "stat.botStatus": "Bot-Status",
     "stat.latency": "Latenz",
     "stat.latencySub": "WebSocket-Ping",
@@ -2437,6 +2574,9 @@ async function loadGuilds() {
     guildSelect.disabled = true;
     state.roles = [];
     state.channels = [];
+    state.roleStatus = "idle";
+    state.rolesError = "";
+    state.channelStatus = "idle";
     state.settings = { auto_role_id: "", language: state.dashLang };
     state.automod = [];
     Object.values(state.pickers).forEach((p) => p.render());
@@ -2801,18 +2941,45 @@ function emptyTickets() {
     panelChannelId: "",
     panelCategoryIds: [],
     categories: [],
+    savedCats: {},
     ticketsCount: 0,
     panelPublished: false,
+    schedule: { open: true, nextOpenAt: null },
     newName: "",
     newChannelId: "",
     newDisplay: "button",
+    catSearch: "",
+    catFilter: "all",
+    ordering: false,
   };
+}
+
+function ticketCatSnapshot(cat) {
+  return JSON.stringify({
+    name: String(cat.name ?? ""),
+    channel_id: String(cat.channel_id ?? ""),
+    log_channel_id: String(cat.log_channel_id ?? ""),
+    admin_roles: (cat.admin_roles || []).map(String).slice().sort(),
+    display_type: String(cat.display_type ?? "button"),
+    description: String(cat.description ?? ""),
+    emoji: String(cat.emoji ?? ""),
+    embed_enabled: Boolean(cat.embed_enabled),
+    embed_color: String(cat.embed_color ?? ""),
+  });
 }
 
 function ticketsFromServer(data) {
   const s = data.settings || {};
   const wh = s.working_hours || {};
   const panel = s.panel || {};
+  const categories = (data.categories || []).map((c) => ({
+    ...c,
+    admin_roles: Array.isArray(c.admin_roles) ? c.admin_roles.map(String) : [],
+    embed_enabled: c.embed_enabled !== false,
+  }));
+  const savedCats = {};
+  for (const c of categories) savedCats[c.id] = ticketCatSnapshot(c);
+  const schedule = data.schedule && typeof data.schedule === "object" ? data.schedule : {};
   return {
     loaded: true,
     permissions: {
@@ -2833,15 +3000,20 @@ function ticketsFromServer(data) {
     },
     panelChannelId: panel.channel_id || "",
     panelCategoryIds: Array.isArray(panel.category_ids) ? panel.category_ids.map(String) : [],
-    categories: (data.categories || []).map((c) => ({
-      ...c,
-      admin_roles: Array.isArray(c.admin_roles) ? c.admin_roles.map(String) : [],
-    })),
+    categories,
+    savedCats,
     ticketsCount: Object.keys(data.tickets || {}).length,
     panelPublished: Boolean(data.panelSummary?.posted),
+    schedule: {
+      open: schedule.open !== false,
+      nextOpenAt: schedule.nextOpenAt || null,
+    },
     newName: "",
     newChannelId: "",
     newDisplay: "button",
+    catSearch: "",
+    catFilter: "all",
+    ordering: false,
   };
 }
 
@@ -2856,6 +3028,7 @@ async function loadTickets() {
     state.tickets = ticketsFromServer(data);
   } catch (err) {
     state.tickets = emptyTickets();
+    state.tickets.loadError = err.message || "Could not load ticket settings.";
     notify(`Tickets: ${err.message}`, true);
   }
   renderTickets();
@@ -2872,6 +3045,8 @@ function applyTicketData(data, { authoritative = false } = {}) {
     next.newName = prev.newName;
     next.newChannelId = prev.newChannelId;
     next.newDisplay = prev.newDisplay;
+    next.catSearch = prev.catSearch;
+    next.catFilter = prev.catFilter;
   }
   state.tickets = next;
   renderTickets();
@@ -2902,16 +3077,6 @@ function ticketChannelOptions(list, selected, emptyLabel) {
   return html;
 }
 
-function ticketRoleOptions(selected) {
-  const set = new Set((selected || []).map(String));
-  return (state.roles || [])
-    .map((r) => {
-      const id = String(r.id);
-      return `<option value="${escapeHtml(id)}" ${set.has(id) ? "selected" : ""}>@${escapeHtml(r.name)}</option>`;
-    })
-    .join("");
-}
-
 function ticketTimezoneOptions(selected) {
   const list = TICKET_TIMEZONES.includes(selected) ? TICKET_TIMEZONES : [selected, ...TICKET_TIMEZONES];
   return list.map((tz) => `<option value="${escapeHtml(tz)}" ${tz === selected ? "selected" : ""}>${escapeHtml(tz)}</option>`).join("");
@@ -2928,18 +3093,134 @@ function ticketColorRow(kind, catId, value) {
   </div>`;
 }
 
-function ticketCategoryCard(cat, readOnly) {
+// "none" when no category channel is set, "missing" when the channel is gone, "" when it is fine.
+function ticketChannelMissing(cat) {
+  if (!cat.channel_id) return "none";
+  if (state.channelStatus !== "ready") return "";
+  const found = (state.channels || []).some((c) => String(c.id) === String(cat.channel_id) && c.type === 4);
+  return found ? "" : "missing";
+}
+
+function ticketRoleById(id) {
+  return (state.roles || []).find((r) => String(r.id) === String(id)) || null;
+}
+
+function ticketRoleChipsHtml(cat, readOnly) {
+  const ids = (cat.admin_roles || []).map(String);
+  if (!ids.length) {
+    return `<span class="tk-role-none">${escapeHtml(dt("tickets.roles.none"))}</span>`;
+  }
+  return ids
+    .map((id) => {
+      const role = ticketRoleById(id);
+      const label = role ? `@${role.name}` : dt("tickets.roles.removed", { id });
+      const dot = role
+        ? `<span class="role-dot" style="background:${hexColor(role.color)}"></span>`
+        : `<span class="role-dot missing"></span>`;
+      const remove = readOnly
+        ? ""
+        : `<button type="button" data-tk-btn="remove-role" data-cat="${escapeHtml(cat.id)}" data-role="${escapeHtml(id)}" aria-label="Remove">×</button>`;
+      return `<span class="tk-role-chip ${role ? "" : "missing"}">${dot}${escapeHtml(label)}${remove}</span>`;
+    })
+    .join("");
+}
+
+// Staff role picker for one category. Shows loading, error, empty and ready states.
+function ticketRolePickerHtml(cat, readOnly, id) {
+  const chips = `<div class="tk-role-chips" data-tk-role-chips>${ticketRoleChipsHtml(cat, readOnly)}</div>`;
+  const status = state.roleStatus;
+  if (status === "loading") {
+    return `<div class="tk-role-field">${chips}<div class="tk-role-state"><span class="tk-spinner"></span>${escapeHtml(dt("tickets.roles.loading"))}</div></div>`;
+  }
+  if (status === "error") {
+    return `<div class="tk-role-field">${chips}<div class="tk-role-state error"><span>${escapeHtml(dt("tickets.roles.error", { msg: state.rolesError || "" }))}</span><button class="btn secondary small" type="button" data-tk-btn="retry-roles" ${readOnly ? "disabled" : ""}>${escapeHtml(dt("tickets.roles.retry"))}</button></div></div>`;
+  }
+  const roles = state.roles || [];
+  if (!roles.length) {
+    if (status !== "ready") {
+      return `<div class="tk-role-field">${chips}<div class="tk-role-state"><span class="tk-spinner"></span>${escapeHtml(dt("tickets.roles.loading"))}</div></div>`;
+    }
+    return `<div class="tk-role-field">${chips}<div class="tk-role-state"><span>${escapeHtml(dt("tickets.roles.empty"))}</span><button class="btn secondary small" type="button" data-tk-btn="retry-roles" ${readOnly ? "disabled" : ""}>${escapeHtml(dt("tickets.roles.retry"))}</button></div></div>`;
+  }
+  const selected = new Set((cat.admin_roles || []).map(String));
+  const controls = readOnly
+    ? ""
+    : `<div class="tk-role-controls">
+        <button class="btn secondary small" type="button" data-tk-btn="toggle-roles" data-cat="${id}">${escapeHtml(dt("tickets.roles.choose"))}</button>
+        <span class="hint" data-tk-role-count>${escapeHtml(dt("tickets.roles.count", { n: selected.size }))}</span>
+      </div>
+      <div class="tk-role-panel hidden" data-tk-role-panel>
+        <input class="picker-search" type="search" data-tk-role-search placeholder="${escapeHtml(dt("tickets.roles.search"))}" autocomplete="off" />
+        <div class="tk-role-list">
+          ${roles
+            .map((r) => {
+              const rid = String(r.id);
+              return `<label class="tk-role-item" data-tk-role-name="${escapeHtml(String(r.name).toLowerCase())}">
+                <input type="checkbox" data-tk-role-check data-cat="${id}" value="${escapeHtml(rid)}" ${selected.has(rid) ? "checked" : ""} />
+                <span class="role-dot" style="background:${hexColor(r.color)}"></span>
+                <span>@${escapeHtml(r.name)}</span>
+              </label>`;
+            })
+            .join("")}
+        </div>
+        <p class="tk-role-nomatch hidden" data-tk-role-nomatch>${escapeHtml(dt("tickets.roles.noMatch"))}</p>
+      </div>`;
+  return `<div class="tk-role-field">${chips}${controls}</div>`;
+}
+
+function syncTicketCatDirty(cat) {
+  const card = document.querySelector(`[data-tk-cat="${cat.id}"]`);
+  const badge = card?.querySelector("[data-tk-dirty]");
+  if (!badge) return;
+  const dirty = ticketCatSnapshot(cat) !== (state.tickets.savedCats || {})[cat.id];
+  badge.classList.toggle("hidden", !dirty);
+}
+
+function syncTicketRoleUi(cat) {
+  const card = document.querySelector(`[data-tk-cat="${cat.id}"]`);
+  if (!card) return;
+  const chips = card.querySelector("[data-tk-role-chips]");
+  if (chips) chips.innerHTML = ticketRoleChipsHtml(cat, false);
+  const count = card.querySelector("[data-tk-role-count]");
+  if (count) count.textContent = dt("tickets.roles.count", { n: (cat.admin_roles || []).length });
+  syncTicketCatDirty(cat);
+}
+
+function ticketCategoryCard(cat, readOnly, index, total) {
   const dis = readOnly ? "disabled" : "";
   const id = escapeHtml(cat.id);
   const channels = state.channels || [];
   const textChannels = channels.filter((c) => c.type === 0 || c.type === 5);
   const catChannels = channels.filter((c) => c.type === 4);
   const option = (value, label) => `<option value="${value}" ${cat.display_type === value ? "selected" : ""}>${escapeHtml(label)}</option>`;
+  const missing = ticketChannelMissing(cat);
+  const staffCount = (cat.admin_roles || []).length;
+  const dirty = ticketCatSnapshot(cat) !== (state.tickets.savedCats || {})[cat.id];
+  const busy = Boolean(state.tickets.ordering);
+  const badges = [
+    `<span class="badge brand">${escapeHtml(dt(cat.display_type === "select" ? "tickets.cats.displaySelect" : "tickets.cats.displayButton"))}</span>`,
+    missing === "none"
+      ? `<span class="badge admin">${escapeHtml(dt("tickets.cats.issueNoChannel"))}</span>`
+      : missing === "missing"
+        ? `<span class="badge admin">${escapeHtml(dt("tickets.cats.channelMissing"))}</span>`
+        : "",
+    `<span class="badge ${staffCount ? "ok" : ""}">${escapeHtml(staffCount ? dt("tickets.cats.staffCount", { n: staffCount }) : dt("tickets.cats.noStaff"))}</span>`,
+    `<span class="badge admin ${dirty ? "" : "hidden"}" data-tk-dirty="${id}">${escapeHtml(dt("tickets.cats.unsaved"))}</span>`,
+  ].join("");
   return `<article class="ticket-cat" data-tk-cat="${id}">
     <div class="ticket-cat-head">
-      <b>${escapeHtml(cat.emoji ? `${cat.emoji} ` : "")}${escapeHtml(cat.name || "—")}</b>
-      <button class="btn ghost small danger-text" type="button" data-tk-btn="delete-cat" data-cat="${id}" ${dis}>${escapeHtml(dt("tickets.cats.delete"))}</button>
+      <div class="tk-cat-main">
+        <span class="tk-cat-emoji">${escapeHtml(cat.emoji || "🎫")}</span>
+        <b class="tk-cat-title">${escapeHtml(cat.name || "—")}</b>
+        <div class="tk-cat-badges">${badges}</div>
+      </div>
+      <div class="tk-cat-actions">
+        <button class="icon-btn tk-icon-btn" type="button" data-tk-btn="move-up" data-cat="${id}" title="${escapeHtml(dt("tickets.cats.moveUp"))}" aria-label="${escapeHtml(dt("tickets.cats.moveUp"))}" ${index === 0 || busy ? "disabled" : ""}>↑</button>
+        <button class="icon-btn tk-icon-btn" type="button" data-tk-btn="move-down" data-cat="${id}" title="${escapeHtml(dt("tickets.cats.moveDown"))}" aria-label="${escapeHtml(dt("tickets.cats.moveDown"))}" ${index === total - 1 || busy ? "disabled" : ""}>↓</button>
+        <button class="btn ghost small danger-text" type="button" data-tk-btn="delete-cat" data-cat="${id}" ${dis}>${escapeHtml(dt("tickets.cats.delete"))}</button>
+      </div>
     </div>
+    <p class="tk-sub">${escapeHtml(dt("tickets.sub.details"))}</p>
     <div class="ticket-grid-2">
       <div class="field">
         <label>${escapeHtml(dt("tickets.cats.name"))}</label>
@@ -2952,6 +3233,9 @@ function ticketCategoryCard(cat, readOnly) {
           ${option("select", dt("tickets.cats.displaySelect"))}
         </select>
       </div>
+    </div>
+    <p class="tk-sub">${escapeHtml(dt("tickets.sub.channels"))}</p>
+    <div class="ticket-grid-2">
       <div class="field">
         <label>${escapeHtml(dt("tickets.cats.channel"))}</label>
         <select data-tk-cat-field="channel_id" data-cat="${id}" ${dis}>${ticketChannelOptions(catChannels, cat.channel_id, dt("tickets.cats.noChannel"))}</select>
@@ -2962,9 +3246,12 @@ function ticketCategoryCard(cat, readOnly) {
         <select data-tk-cat-field="log_channel_id" data-cat="${id}" ${dis}>${ticketChannelOptions(textChannels, cat.log_channel_id, dt("tickets.cats.noLog"))}</select>
         <p class="hint">${escapeHtml(dt("tickets.cats.logHint"))}</p>
       </div>
-      <div class="field">
+    </div>
+    <p class="tk-sub">${escapeHtml(dt("tickets.sub.staff"))}</p>
+    <div class="ticket-grid-2">
+      <div class="field ticket-span-2">
         <label>${escapeHtml(dt("tickets.cats.adminRoles"))}</label>
-        <select multiple size="3" class="ticket-multi" data-tk-cat-field="admin_roles" data-cat="${id}" ${dis}>${ticketRoleOptions(cat.admin_roles)}</select>
+        ${ticketRolePickerHtml(cat, readOnly, id)}
         <p class="hint">${escapeHtml(dt("tickets.cats.adminRolesHint"))}</p>
       </div>
       <div class="field">
@@ -2973,13 +3260,13 @@ function ticketCategoryCard(cat, readOnly) {
         <p class="hint">${escapeHtml(dt("tickets.cats.emojiHint"))}</p>
       </div>
       <div class="field">
+        <label>${escapeHtml(dt("tickets.cats.color"))}</label>
+        ${ticketColorRow("cat-color", cat.id, cat.embed_color || "#5865f2")}
+      </div>
+      <div class="field ticket-span-2">
         <label>${escapeHtml(dt("tickets.cats.description"))}</label>
         <input type="text" data-tk-cat-field="description" data-cat="${id}" value="${escapeHtml(cat.description || "")}" maxlength="100" ${dis} />
         <p class="hint">${escapeHtml(dt("tickets.cats.descriptionHint"))}</p>
-      </div>
-      <div class="field">
-        <label>${escapeHtml(dt("tickets.cats.color"))}</label>
-        ${ticketColorRow("cat-color", cat.id, cat.embed_color || "#5865f2")}
       </div>
     </div>
     <div class="behavior-grid" style="margin-top:10px">
@@ -2992,6 +3279,26 @@ function ticketCategoryCard(cat, readOnly) {
       <button class="btn primary small" type="button" data-tk-btn="save-cat" data-cat="${id}" ${dis}>${escapeHtml(dt("tickets.cats.save"))}</button>
     </div>
   </article>`;
+}
+
+function applyTicketCatFilter() {
+  const t = state.tickets;
+  const q = String(t.catSearch || "").trim().toLowerCase();
+  const filter = t.catFilter || "all";
+  let shown = 0;
+  document.querySelectorAll("#ticketsBody [data-tk-cat]").forEach((card) => {
+    const cat = ticketCat(card.dataset.tkCat);
+    if (!cat) return;
+    const hay = `${cat.name} ${cat.description || ""} ${cat.emoji || ""}`.toLowerCase();
+    let ok = !q || hay.includes(q);
+    if (ok && filter === "button") ok = cat.display_type !== "select";
+    if (ok && filter === "select") ok = cat.display_type === "select";
+    if (ok && filter === "issues") ok = Boolean(ticketChannelMissing(cat));
+    card.classList.toggle("is-hidden", !ok);
+    if (ok) shown += 1;
+  });
+  const empty = document.querySelector("#ticketsBody [data-tk-filter-empty]");
+  if (empty) empty.classList.toggle("hidden", shown > 0 || !state.tickets.categories.length);
 }
 
 function renderTickets() {
@@ -3008,21 +3315,56 @@ function renderTickets() {
     ro.textContent = readOnly ? dt("tickets.readOnly") : "";
     ro.classList.toggle("hidden", !readOnly);
   }
+  const wh = t.settings.working_hours;
+  const scheduleLabel = !wh.enabled
+    ? dt("tickets.schedule.always")
+    : t.schedule.open
+      ? dt("tickets.schedule.open")
+      : dt("tickets.schedule.closed");
+  const scheduleBadge = $("ticketsSchedule");
+  if (scheduleBadge) {
+    scheduleBadge.textContent = scheduleLabel;
+    scheduleBadge.className = `badge ${wh.enabled && !t.schedule.open ? "admin" : "ok"} ${t.loaded && state.guildId ? "" : "hidden"}`;
+  }
+  const panelBadge = $("ticketsPanelBadge");
+  if (panelBadge) {
+    panelBadge.textContent = dt(t.panelPublished ? "tickets.panel.published" : "tickets.panel.notPublished");
+    panelBadge.className = `badge ${t.panelPublished ? "ok" : ""} ${t.loaded && state.guildId ? "" : "hidden"}`;
+  }
   if (!state.guildId) {
     el.innerHTML = `<div class="empty-state">${escapeHtml(dt(readOnly ? "tickets.loginNeeded" : "tickets.pickServer"))}</div>`;
     return;
   }
   if (!t.loaded) {
-    el.innerHTML = `<div class="empty-state small">${escapeHtml(dt("tickets.loading"))}</div>`;
+    el.innerHTML = t.loadError
+      ? `<div class="empty-state"><p>${escapeHtml(dt("tickets.loadError", { msg: t.loadError }))}</p><button class="btn secondary small" type="button" data-tk-btn="reload">${escapeHtml(dt("tickets.roles.retry"))}</button></div>`
+      : `<div class="empty-state small"><span class="tk-spinner"></span>${escapeHtml(dt("tickets.loading"))}</div>`;
     return;
   }
 
   const channels = state.channels || [];
   const textChannels = channels.filter((c) => c.type === 0 || c.type === 5);
   const catChannels = channels.filter((c) => c.type === 4);
-  const wh = t.settings.working_hours;
+  const buttonCats = t.categories.filter((c) => c.display_type !== "select").length;
+  const issueCats = t.categories.filter((c) => Boolean(ticketChannelMissing(c))).length;
+  const opensAt = wh.enabled && !t.schedule.open && t.schedule.nextOpenAt
+    ? dt("tickets.schedule.opensAt", { time: new Date(t.schedule.nextOpenAt).toLocaleString(state.dashLang || "en") })
+    : "";
 
-  const panelCard = `<section class="panel-card">
+  const statsCard = `<section class="ticket-stats">
+    <div class="ticket-stat"><small>${escapeHtml(dt("tickets.summary.categories"))}</small><b>${t.categories.length}</b></div>
+    <div class="ticket-stat"><small>${escapeHtml(dt("tickets.summary.open"))}</small><b>${t.ticketsCount || 0}</b></div>
+    <div class="ticket-stat"><small>${escapeHtml(dt("tickets.summary.panel"))}</small><b class="${t.panelPublished ? "ok" : "muted"}">${escapeHtml(dt(t.panelPublished ? "tickets.panel.published" : "tickets.panel.notPublished"))}</b></div>
+    <div class="ticket-stat"><small>${escapeHtml(dt("tickets.summary.schedule"))}</small><b class="${wh.enabled && !t.schedule.open ? "warn" : "ok"}">${escapeHtml(scheduleLabel)}</b>${opensAt ? `<span>${escapeHtml(opensAt)}</span>` : ""}</div>
+  </section>
+  <div class="ticket-jumps">
+    <button class="btn ghost small" type="button" data-tk-jump="tkPanel">${escapeHtml(dt("tickets.jump.panel"))}</button>
+    <button class="btn ghost small" type="button" data-tk-jump="tkCats">${escapeHtml(dt("tickets.jump.cats"))}</button>
+    <button class="btn ghost small" type="button" data-tk-jump="tkPerms">${escapeHtml(dt("tickets.jump.perms"))}</button>
+    <button class="btn ghost small" type="button" data-tk-jump="tkSettings">${escapeHtml(dt("tickets.jump.settings"))}</button>
+  </div>`;
+
+  const panelCard = `<section class="panel-card" id="tkPanel">
     <div class="panel-head">
       <h3>${escapeHtml(dt("tickets.panel.title"))}</h3>
       <span class="badge ${t.panelPublished ? "ok" : ""}">${escapeHtml(dt(t.panelPublished ? "tickets.panel.published" : "tickets.panel.notPublished"))}</span>
@@ -3067,7 +3409,7 @@ function renderTickets() {
     </div>
   </section>`;
 
-  const settingsCard = `<section class="panel-card">
+  const settingsCard = `<section class="panel-card" id="tkSettings">
     <div class="panel-head"><h3>${escapeHtml(dt("tickets.settings.title"))}</h3></div>
     <p class="panel-desc">${escapeHtml(dt("tickets.settings.desc"))}</p>
     <div class="behavior-grid">
@@ -3109,7 +3451,7 @@ function renderTickets() {
         </div>`,
       ).join("")}
     </div>`;
-  const permsCard = `<section class="panel-card">
+  const permsCard = `<section class="panel-card" id="tkPerms">
     <div class="panel-head"><h3>${escapeHtml(dt("tickets.perms.title"))}</h3></div>
     <p class="panel-desc">${escapeHtml(dt("tickets.perms.desc"))}</p>
     <div class="perm-grid">${permCol("admin")}${permCol("user")}</div>
@@ -3118,8 +3460,13 @@ function renderTickets() {
     </div>
   </section>`;
 
-  const catsCard = `<section class="panel-card">
-    <div class="panel-head"><h3>${escapeHtml(dt("tickets.cats.title"))}</h3></div>
+  const filterBtn = (key, label) =>
+    `<button class="filter-btn ${t.catFilter === key ? "active" : ""}" type="button" data-tk-filter="${key}">${escapeHtml(label)}</button>`;
+  const catsCard = `<section class="panel-card" id="tkCats">
+    <div class="panel-head">
+      <h3>${escapeHtml(dt("tickets.cats.title"))}</h3>
+      <span class="badge ${t.ordering ? "admin" : ""}">${escapeHtml(t.ordering ? dt("tickets.cats.reordering") : dt("tickets.catCount", { n: t.categories.length }))}</span>
+    </div>
     <p class="panel-desc">${escapeHtml(dt("tickets.cats.desc"))}</p>
     <div class="ticket-add-row">
       <div class="field">
@@ -3139,16 +3486,45 @@ function renderTickets() {
       </div>
       <button class="btn secondary small" type="button" data-tk-btn="add-cat" ${dis}>${escapeHtml(dt("tickets.cats.add"))}</button>
     </div>
-    <div class="ticket-cats">
-      ${t.categories.length ? t.categories.map((c) => ticketCategoryCard(c, readOnly)).join("") : `<div class="empty-state">${escapeHtml(dt("tickets.cats.empty"))}</div>`}
+    ${t.categories.length
+      ? `<div class="ticket-cat-toolbar">
+          <div class="search-box">
+            <span>⌕</span>
+            <input id="ticketCatSearch" type="search" data-tk-search="cat" value="${escapeHtml(t.catSearch || "")}" placeholder="${escapeHtml(dt("tickets.cats.search"))}" autocomplete="off" />
+          </div>
+          <div class="filters">
+            ${filterBtn("all", dt("tickets.cats.filterAll", { n: t.categories.length }))}
+            ${filterBtn("button", dt("tickets.cats.filterButton", { n: buttonCats }))}
+            ${filterBtn("select", dt("tickets.cats.filterSelect", { n: t.categories.length - buttonCats }))}
+            ${filterBtn("issues", dt("tickets.cats.filterIssues", { n: issueCats }))}
+          </div>
+        </div>`
+      : ""}
+    <div class="ticket-cats" data-tk-cats>
+      ${t.categories.length
+        ? t.categories.map((c, i) => ticketCategoryCard(c, readOnly, i, t.categories.length)).join("") +
+          `<div class="empty-state small hidden" data-tk-filter-empty>${escapeHtml(dt("tickets.cats.filterEmpty"))}</div>`
+        : `<div class="empty-state"><p>${escapeHtml(dt("tickets.cats.empty"))}</p><button class="btn secondary small" type="button" data-tk-btn="focus-new" ${dis}>${escapeHtml(dt("tickets.cats.add"))}</button></div>`}
     </div>
   </section>`;
 
-  el.innerHTML = `<div class="ticket-stack">${panelCard}${settingsCard}${permsCard}${catsCard}</div>`;
+  el.innerHTML = `<div class="ticket-stack">${statsCard}${panelCard}${catsCard}${permsCard}${settingsCard}</div>`;
+  applyTicketCatFilter();
 }
 
 function ticketCat(catId) {
   return (state.tickets.categories || []).find((c) => c.id === catId) || null;
+}
+
+function applyTicketCatOrder(list, order) {
+  const byId = new Map(list.map((c) => [String(c.id), c]));
+  const out = [];
+  for (const raw of order) {
+    const cat = byId.get(String(raw));
+    if (cat && !out.includes(cat)) out.push(cat);
+  }
+  for (const cat of list) if (!out.includes(cat)) out.push(cat);
+  return out;
 }
 
 async function ticketRequest(path, options = {}) {
@@ -3160,6 +3536,26 @@ async function ticketRequest(path, options = {}) {
     renderTickets();
     return null;
   }
+}
+
+async function retryTicketRoles() {
+  if (!state.guildId) return;
+  state.roleStatus = "loading";
+  state.rolesError = "";
+  renderTickets();
+  try {
+    const roles = await apiFetch(`/api/discord/guilds/${encodeURIComponent(String(state.guildId))}/roles`);
+    state.roles = Array.isArray(roles) ? roles : [];
+    state.roleStatus = "ready";
+  } catch (err) {
+    state.roles = [];
+    state.roleStatus = "error";
+    state.rolesError = err.message || "Server fetch failed.";
+    notify(`Roles: ${state.rolesError}`, true);
+  }
+  Object.values(state.pickers).forEach((p) => p.render());
+  renderSettings();
+  renderTickets();
 }
 
 async function publishTicketPanel() {
@@ -3254,6 +3650,11 @@ async function saveTicketCategory(catId) {
   if (!ticketGuard()) return;
   if (!String(cat.name || "").trim()) return notify(dt("tickets.cats.needName"), true);
   if (!logColorValid(cat.embed_color)) return notify(dt("logs.badColor"), true);
+  // Drop staff roles that were deleted from the server. Keep them when the role list failed to load.
+  if (state.roleStatus === "ready") {
+    const known = new Set((state.roles || []).map((r) => String(r.id)));
+    cat.admin_roles = (cat.admin_roles || []).map(String).filter((id) => known.has(id));
+  }
   const btn = document.querySelector(`[data-tk-btn="save-cat"][data-cat="${catId}"]`);
   if (btn) {
     btn.disabled = true;
@@ -3277,6 +3678,34 @@ async function saveTicketCategory(catId) {
   applyTicketData(data);
   pushRecent(dt("tickets.cats.saved"));
   notify(dt("tickets.cats.saved"));
+}
+
+async function moveTicketCategory(catId, delta) {
+  if (!ticketGuard()) return;
+  if (state.tickets.ordering) return;
+  const original = state.tickets.categories.slice();
+  const index = original.findIndex((c) => c.id === catId);
+  const target = index + delta;
+  if (index < 0 || target < 0 || target >= original.length) return;
+  const order = original.map((c) => c.id);
+  [order[index], order[target]] = [order[target], order[index]];
+  state.tickets.ordering = true;
+  state.tickets.categories = applyTicketCatOrder(original, order);
+  renderTickets();
+  try {
+    const data = await apiFetch(`/api/guilds/${encodeURIComponent(String(state.guildId))}/tickets/categories/order`, {
+      method: "PUT",
+      body: JSON.stringify({ order }),
+    });
+    state.tickets.ordering = false;
+    applyTicketData(data);
+    notify(dt("tickets.cats.reordered"));
+  } catch (err) {
+    state.tickets.ordering = false;
+    state.tickets.categories = original;
+    notify(err.message, true);
+    renderTickets();
+  }
 }
 
 async function deleteTicketCategory(catId) {
@@ -3316,6 +3745,24 @@ $("ticketsBody").addEventListener("input", (e) => {
   const t = e.target;
   if (!t?.dataset) return;
   const t_ = state.tickets;
+  if (t.dataset.tkSearch === "cat") {
+    t_.catSearch = t.value;
+    applyTicketCatFilter();
+    return;
+  }
+  if (t.hasAttribute("data-tk-role-search")) {
+    const panel = t.closest("[data-tk-role-panel]");
+    if (!panel) return;
+    const q = t.value.trim().toLowerCase();
+    let shown = 0;
+    panel.querySelectorAll(".tk-role-item").forEach((item) => {
+      const match = !q || String(item.dataset.tkRoleName || "").includes(q);
+      item.classList.toggle("is-hidden", !match);
+      if (match) shown += 1;
+    });
+    panel.querySelector("[data-tk-role-nomatch]")?.classList.toggle("hidden", shown > 0);
+    return;
+  }
   if (t.dataset.tkInput === "panel-message") {
     t_.settings.panel_message = t.value;
   } else if (t.dataset.tkInput === "panel-color") {
@@ -3332,6 +3779,7 @@ $("ticketsBody").addEventListener("input", (e) => {
     if (cat) {
       cat.embed_color = t.value.trim();
       syncTicketColorPreview(t);
+      syncTicketCatDirty(cat);
     }
   } else if (t.dataset.tkColor) {
     // Native color pickers.
@@ -3343,7 +3791,17 @@ $("ticketsBody").addEventListener("input", (e) => {
       if (cat) {
         cat.embed_color = String(t.value || "").toLowerCase();
         syncTicketColorPreview(t);
+        syncTicketCatDirty(cat);
       }
+    }
+  } else if (t.dataset.tkCatField && ["name", "description", "emoji"].includes(t.dataset.tkCatField)) {
+    const cat = ticketCat(t.dataset.cat);
+    if (!cat) return;
+    cat[t.dataset.tkCatField] = String(t.value || "");
+    syncTicketCatDirty(cat);
+    if (t.dataset.tkCatField === "name") {
+      const title = document.querySelector(`[data-tk-cat="${cat.id}"] .tk-cat-title`);
+      if (title) title.textContent = cat.name || "—";
     }
   }
 });
@@ -3352,6 +3810,17 @@ $("ticketsBody").addEventListener("change", (e) => {
   const t = e.target;
   if (!t?.dataset) return;
   const cfg = state.tickets;
+  if (t.hasAttribute("data-tk-role-check")) {
+    const cat = ticketCat(t.dataset.cat);
+    if (!cat) return;
+    const rid = String(t.value || "");
+    const list = new Set((cat.admin_roles || []).map(String));
+    if (t.checked) list.add(rid);
+    else list.delete(rid);
+    cat.admin_roles = Array.from(list);
+    syncTicketRoleUi(cat);
+    return;
+  }
   if (t.dataset.tkSelect) {
     switch (t.dataset.tkSelect) {
       case "panel-channel": cfg.panelChannelId = String(t.value || ""); break;
@@ -3392,17 +3861,30 @@ $("ticketsBody").addEventListener("change", (e) => {
     const cat = ticketCat(t.dataset.cat);
     if (!cat) return;
     const prop = t.dataset.tkCatField;
-    if (prop === "admin_roles") {
-      cat.admin_roles = [...t.selectedOptions].map((o) => String(o.value));
-    } else if (prop === "embed_enabled") {
+    if (prop === "embed_enabled") {
       cat.embed_enabled = Boolean(t.checked);
     } else if (["name", "channel_id", "log_channel_id", "display_type", "description", "emoji"].includes(prop)) {
       cat[prop] = String(t.value || "");
     }
+    syncTicketCatDirty(cat);
   }
 });
 
 $("ticketsBody").addEventListener("click", (e) => {
+  const jump = e.target.closest("[data-tk-jump]");
+  if (jump) {
+    $(jump.dataset.tkJump)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
+  const filterBtn = e.target.closest("[data-tk-filter]");
+  if (filterBtn) {
+    state.tickets.catFilter = String(filterBtn.dataset.tkFilter || "all");
+    $("ticketsBody")
+      .querySelectorAll("[data-tk-filter]")
+      .forEach((b) => b.classList.toggle("active", b === filterBtn));
+    applyTicketCatFilter();
+    return;
+  }
   const btn = e.target.closest("[data-tk-btn]");
   if (!btn) return;
   const kind = btn.dataset.tkBtn;
@@ -3413,6 +3895,40 @@ $("ticketsBody").addEventListener("click", (e) => {
   else if (kind === "add-cat") addTicketCategory();
   else if (kind === "save-cat") saveTicketCategory(catId);
   else if (kind === "delete-cat") deleteTicketCategory(catId);
+  else if (kind === "move-up") moveTicketCategory(catId, -1);
+  else if (kind === "move-down") moveTicketCategory(catId, 1);
+  else if (kind === "retry-roles") retryTicketRoles();
+  else if (kind === "reload") loadTickets();
+  else if (kind === "focus-new") {
+    const input = $("ticketsBody").querySelector('[data-tk-input="new-name"]');
+    if (input) {
+      input.scrollIntoView({ behavior: "smooth", block: "center" });
+      input.focus();
+    }
+  } else if (kind === "toggle-roles") {
+    const card = btn.closest("[data-tk-cat]");
+    const panel = card?.querySelector("[data-tk-role-panel]");
+    if (!panel) return;
+    const open = panel.classList.toggle("hidden") === false;
+    btn.classList.toggle("active", open);
+    if (open) {
+      const search = panel.querySelector("[data-tk-role-search]");
+      if (search) {
+        search.value = "";
+        search.dispatchEvent(new Event("input", { bubbles: true }));
+        search.focus();
+      }
+    }
+  } else if (kind === "remove-role") {
+    const cat = ticketCat(catId);
+    if (!cat) return;
+    const rid = String(btn.dataset.role || "");
+    cat.admin_roles = (cat.admin_roles || []).map(String).filter((id) => id !== rid);
+    const card = btn.closest("[data-tk-cat]");
+    const check = card?.querySelector(`[data-tk-role-check][value="${rid}"]`);
+    if (check) check.checked = false;
+    syncTicketRoleUi(cat);
+  }
 });
 
 /* ---------- Status ---------- */

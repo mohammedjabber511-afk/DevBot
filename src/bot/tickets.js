@@ -54,6 +54,22 @@ function memberHasRole(member, roleId) {
   }
 }
 
+// Keeps only staff roles that exist in the guild. Deleted roles and @everyone are skipped.
+export function availableAdminRoles(category, guild, hasRole) {
+  const check = typeof hasRole === "function" ? hasRole : (id) => Boolean(guild?.roles?.cache?.has?.(id));
+  const out = [];
+  for (const raw of Array.isArray(category?.admin_roles) ? category.admin_roles : []) {
+    const id = String(raw ?? "");
+    if (!id || id === guild?.id || out.includes(id)) continue;
+    try {
+      if (check(id)) out.push(id);
+    } catch {
+      // a broken cache must not block ticket creation
+    }
+  }
+  return out;
+}
+
 // A ticket admin is the server owner, an Administrator, or a member with one of the category admin roles.
 export function isTicketAdmin(category, member, guild, memberPermissions) {
   if (!member) return false;
@@ -248,6 +264,18 @@ async function openTicket(interaction, categoryId) {
     }
   }
 
+  // Check the saved staff roles against the server. A role that was deleted is skipped, not fatal.
+  const knownRoles = new Set();
+  for (const roleId of category.admin_roles) {
+    if (guild.roles.cache.has(roleId)) {
+      knownRoles.add(roleId);
+      continue;
+    }
+    const role = await guild.roles.fetch(roleId).catch(() => null);
+    if (role) knownRoles.add(roleId);
+  }
+  const staffRoles = availableAdminRoles(category, guild, (id) => knownRoles.has(id));
+
   const allowBase = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.EmbedLinks];
   const overwrites = new Map();
   overwrites.set(guild.roles.everyone.id, { deny: [PermissionFlagsBits.ViewChannel] });
@@ -255,7 +283,7 @@ async function openTicket(interaction, categoryId) {
   overwrites.set(me.id, {
     allow: [...allowBase, PermissionFlagsBits.ManageMessages],
   });
-  for (const roleId of category.admin_roles) {
+  for (const roleId of staffRoles) {
     if (!overwrites.has(roleId)) overwrites.set(roleId, { allow: allowBase });
   }
 
@@ -414,6 +442,28 @@ async function handleClose(interaction, guild, channelId, cfg, ticket, category,
   } catch (err) {
     logger.warn(`Could not delete ticket channel ${channelId}:`, err.message);
   }
+}
+
+// Delete asks for a second click before the channel is removed.
+async function handleDeletePrompt(interaction, guild, channelId, cfg, ticket, category) {
+  const allowed = canTicketAction({
+    ticket,
+    category,
+    permissions: cfg.permissions,
+    member: interaction.member,
+    guild,
+    memberPermissions: interaction.memberPermissions,
+    action: "delete",
+  });
+  if (!allowed) return ephemeral(interaction, "You do not have permission to delete tickets.");
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId("ticket:delete_confirm").setLabel("Confirm delete").setStyle(ButtonStyle.Danger),
+    new ButtonBuilder().setCustomId("ticket:delete_cancel").setLabel("Cancel").setStyle(ButtonStyle.Secondary),
+  );
+  return ephemeral2(interaction, {
+    content: "Delete this ticket channel now? This cannot be undone.",
+    components: [row],
+  });
 }
 
 async function handleAddUsersPrompt(interaction, guild, channelId, cfg, ticket, category) {
@@ -599,7 +649,11 @@ async function handleInteraction(interaction) {
     case "close":
       return handleClose(interaction, guild, channelId, cfg, ticket, category);
     case "delete":
+      return handleDeletePrompt(interaction, guild, channelId, cfg, ticket, category);
+    case "delete_confirm":
       return handleClose(interaction, guild, channelId, cfg, ticket, category, { hardDelete: true });
+    case "delete_cancel":
+      return ephemeral(interaction, "Ticket deletion cancelled.");
     case "add_users":
       return handleAddUsersPrompt(interaction, guild, channelId, cfg, ticket, category);
     case "copy":

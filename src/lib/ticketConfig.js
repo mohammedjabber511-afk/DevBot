@@ -28,6 +28,19 @@ function cleanSnowflakeList(value, max = 25) {
   return out;
 }
 
+// Category IDs look like c_ab12cd34, not numeric snowflakes.
+function cleanCategoryIdList(value, max = 25) {
+  if (!Array.isArray(value)) return [];
+  const out = [];
+  for (const raw of value) {
+    const s = String(raw ?? "").trim();
+    if (!CATEGORY_ID_RE.test(s) || out.includes(s)) continue;
+    out.push(s);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
 function cleanSnowflake(value) {
   const s = String(value ?? "").trim();
   return ID_RE.test(s) ? s : "";
@@ -84,7 +97,7 @@ export function normalizeTicketSettings(raw) {
     panel: {
       channel_id: cleanSnowflake(panel.channel_id),
       message_id: cleanSnowflake(panel.message_id),
-      category_ids: cleanSnowflakeList(panel.category_ids, MAX_TICKET_CATEGORIES),
+      category_ids: cleanCategoryIdList(panel.category_ids, MAX_TICKET_CATEGORIES),
     },
   };
 }
@@ -180,6 +193,22 @@ export function mutateTicketConfig(guildId, mutator) {
   const current = loadTicketConfig(guildId);
   mutator(current);
   return saveTicketConfig(guildId, current);
+}
+
+// Puts categories in the given order. Unknown or missing IDs keep their place at the end.
+export function applyCategoryOrder(categories, order) {
+  const list = Array.isArray(categories) ? categories : [];
+  const byId = new Map(list.map((c) => [String(c.id), c]));
+  const out = [];
+  for (const raw of Array.isArray(order) ? order : []) {
+    const id = String(raw ?? "");
+    const cat = byId.get(id);
+    if (cat && !out.includes(cat)) out.push(cat);
+  }
+  for (const cat of list) {
+    if (!out.includes(cat)) out.push(cat);
+  }
+  return out;
 }
 
 export function validateTicketCategoryInput(body, { partial = false } = {}) {
