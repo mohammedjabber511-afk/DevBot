@@ -4535,7 +4535,6 @@ $("ticketsBody").addEventListener("click", (e) => {
 function renderStatus(status) {
   state.lastStatus = status;
   const bot = status.bot || {};
-  const panel = status.panel || {};
   const online = Boolean(bot.online);
   const dotClass = online ? "online" : "offline";
 
@@ -4558,18 +4557,23 @@ function renderStatus(status) {
   if (landingDot) {
     landingDot.className = `status-dot ${dotClass}`;
     $("landingStatus").textContent = online ? "Online" : "Offline";
-    $("landingServers").textContent = online ? String(bot.guilds ?? 0) : "—";
+    // Real usage counters from the bot: unique servers and users that ran a command.
+    const usage = bot.usage || {};
+    const setLandingNumber = (id, value) => {
+      const el = $(id);
+      if (!el) return;
+      const n = Number(value);
+      el.textContent = online && value !== null && value !== undefined && Number.isFinite(n) && n >= 0
+        ? n.toLocaleString("en-US")
+        : "—";
+    };
+    setLandingNumber("landingServers", usage.servers);
+    setLandingNumber("landingUsers", usage.users);
     // Total members across the servers the bot is in, from the bot status heartbeat.
     const membersTotal = Number.isFinite(Number(bot.users))
       ? Number(bot.users)
       : Object.values(bot.guildMembers || {}).reduce((sum, n) => sum + (Number(n) || 0), 0);
-    const landingMembers = $("landingMembers");
-    if (landingMembers) {
-      landingMembers.textContent = online && Number.isFinite(membersTotal) && membersTotal >= 0
-        ? membersTotal.toLocaleString("en-US")
-        : "—";
-    }
-    if (panel.commandCount) $("landingCommands").textContent = String(panel.commandCount);
+    setLandingNumber("landingMembers", membersTotal);
   }
 }
 

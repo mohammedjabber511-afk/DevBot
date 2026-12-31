@@ -17,6 +17,7 @@ export const TICKET_CONFIG_PATH = path.join(DATA_DIR, "ticket_config.json");
 export const AUTOMOD_CONFIG_PATH = path.join(DATA_DIR, "automod_config.json");
 export const MOD_DB_PATH = path.join(DATA_DIR, "mod.db");
 export const STATUS_PATH = path.join(DATA_DIR, "status.json");
+export const USAGE_PATH = path.join(DATA_DIR, "bot_usage.json");
 
 function intEnv(name, fallback) {
   const raw = process.env[name];
