@@ -996,7 +996,7 @@ try {
     assert.equal(pinging.content, "🔔 <@&111> <@&222> — new ticket from <@42>");
     const staffField = pinging.embeds[0].toJSON().fields.find((f) => f.name.includes("Staff team"));
     assert.equal(staffField.value, "<@&111> <@&222>");
-    const botTicketsSource = await (await import("node:fs")).promises.readFile("src/bot/tickets.js", "utf8");
+    const botTicketsSource = fs.readFileSync("src/bot/tickets.js", "utf8");
     assert.match(botTicketsSource, /ticketWelcomePayload\(category, cfg\.permissions, interaction\.user\.id, new Date\(\), staffRoles\)/);
   });
 
