@@ -30,6 +30,7 @@ const state = {
   logFilter: "all",
   tickets: emptyTickets(),
   applications: emptyApplicationsState(),
+  autoReply: emptyAutoReplyState(),
   leveling: {
     status: "idle",
     error: "",
@@ -72,6 +73,7 @@ const TAB_META = {
   welcome: { titleKey: "tab.welcome.title", subKey: "tab.welcome.sub" },
   leveling: { titleKey: "tab.leveling.title", subKey: "tab.leveling.sub" },
   applications: { titleKey: "tab.applications.title", subKey: "tab.applications.sub" },
+  "auto-reply": { titleKey: "tab.autoReply.title", subKey: "tab.autoReply.sub" },
 };
 
 /* ---------- Utilities ---------- */
@@ -192,6 +194,12 @@ function renderOverview() {
   const wlState = wlReady ? (state.welcome.settings.enabled ? dt("glance.on") : dt("glance.off")) : dash;
   setText("ovQuickWelcome", wlState);
   setText("ovGlanceWelcome", wlState);
+  const arReady = hasServer && state.autoReply.status === "ready" && state.autoReply.data;
+  const arRules = arReady ? state.autoReply.data.rules || [] : [];
+  const arOn = arRules.filter((r) => r.enabled).length;
+  const arState = arReady ? dt("glance.autoReplyN", { n: arOn, t: arRules.length }) : dash;
+  setText("ovQuickAutoReply", arState);
+  setText("ovGlanceAutoReply", arState);
   const memberCount =
     hasServer && state.membersGuildId === String(state.guildId) && Number.isFinite(state.members)
       ? state.members
@@ -281,6 +289,7 @@ function setTab(tab, { updateUrl = true } = {}) {
     scheduleWelcomePreview();
   }
   if (next === "applications") renderApplications();
+  if (next === "auto-reply") renderAutoReply();
 }
 
 document.querySelectorAll(".nav-btn").forEach((btn) => {
@@ -548,6 +557,8 @@ async function loadGuildRolesAndChannels() {
     renderWelcome();
     resetApplicationsState();
     renderApplications();
+    resetAutoReplyState();
+    renderAutoReply();
     return;
   }
   await fetchGuildDirectory();
@@ -559,6 +570,7 @@ async function loadGuildRolesAndChannels() {
   await loadLeveling();
   await loadWelcome();
   await loadApplications();
+  await loadAutoReply();
 }
 
 // Real member count of the server picked in the sidebar. No saved or made-up number.
@@ -1438,6 +1450,118 @@ const DASH_T = {
     "applications.list.answers": "Answers",
     "applications.list.noAnswers": "No answers saved.",
     "applications.list.unreviewed": "Not reviewed yet",
+    "nav.autoReply": "Auto Reply",
+    "tab.autoReply.title": "Auto Reply",
+    "tab.autoReply.sub": "Answer matching messages automatically with your own rules.",
+    "quick.autoReply": "Auto Reply",
+    "quick.autoReplySub": "Automatic answers for keywords, with text or embed replies.",
+    "glance.autoReply": "Auto Reply",
+    "glance.autoReplyN": "{n}/{t} active",
+    "autoReply.kicker": "Automatic answers",
+    "autoReply.intro": "Write rules that answer member messages for you. Choose how messages match, what DevBot replies, where it works and how often. Free for every server.",
+    "autoReply.loading": "Loading auto reply rules…",
+    "autoReply.readOnly": "Login to change settings",
+    "autoReply.needServer": "Select a server to manage auto reply rules.",
+    "autoReply.loadError": "Could not load auto reply rules: {msg}",
+    "autoReply.retry": "Try again",
+    "autoReply.pickServer": "Select a server first.",
+    "autoReply.badge": "{n} rule(s)",
+    "autoReply.addRule": "Add rule",
+    "autoReply.searchPh": "Search rules, triggers or replies…",
+    "autoReply.empty": "No auto reply rules yet. Add the first rule to get started.",
+    "autoReply.emptyFiltered": "No rules match this search or filter.",
+    "autoReply.saved": "Auto reply rule saved.",
+    "autoReply.deleted": "Auto reply rule deleted.",
+    "autoReply.enabled": "Rule \"{name}\" is on.",
+    "autoReply.disabled": "Rule \"{name}\" is off.",
+    "autoReply.confirmDelete": "Delete the rule \"{name}\"? This cannot be undone.",
+    "autoReply.saveFailed": "Could not save the rule. Try again.",
+    "autoReply.variablesHint": "Variables: {vars}",
+    "autoReply.embedTitle": "Embed title",
+    "autoReply.embedTitlePh": "Optional short title",
+    "autoReply.embedDesc": "Embed description",
+    "autoReply.embedColor": "Embed color",
+    "autoReply.textLabel": "Reply text",
+    "autoReply.textPh": "Type the reply text…",
+    "autoReply.replyN": "Reply {n}",
+    "autoReply.addResponse": "+ Add reply",
+    "autoReply.removeResponse": "Remove",
+    "autoReply.typeText": "Text",
+    "autoReply.typeEmbed": "Embed",
+    "autoReply.match.exact": "Exact message",
+    "autoReply.match.contains": "Message contains",
+    "autoReply.match.starts_with": "Message starts with",
+    "autoReply.mode.fixed": "First reply only",
+    "autoReply.mode.random": "Random reply",
+    "autoReply.scope.all": "All",
+    "autoReply.scope.only": "Only these",
+    "autoReply.scope.exclude": "All except these",
+    "autoReply.scope.onlyN": "Only {n} selected",
+    "autoReply.scope.exceptN": "Except {n}",
+    "autoReply.cooldownScope.rule": "The whole server",
+    "autoReply.cooldownScope.user": "Each member separately",
+    "autoReply.missingItem": "Removed ({id})",
+    "autoReply.noneLoaded": "No items loaded yet",
+    "autoReply.editor.titleNew": "New rule",
+    "autoReply.editor.titleEdit": "Edit rule",
+    "autoReply.editor.badgeNew": "New",
+    "autoReply.editor.badgeEdit": "Editing",
+    "autoReply.editor.name": "Rule name",
+    "autoReply.editor.namePh": "Example: Greeting",
+    "autoReply.editor.nameHint": "Optional. Helps you find the rule in the list.",
+    "autoReply.editor.enabled": "Rule is on",
+    "autoReply.editor.enabledDesc": "Turn it off to keep the rule without sending replies.",
+    "autoReply.editor.match": "Match type",
+    "autoReply.editor.matchHint": "How DevBot compares a message with the triggers below.",
+    "autoReply.editor.ignoreCase": "Ignore upper and lower case",
+    "autoReply.editor.ignoreCaseDesc": "When on, Hello and hello match the same trigger.",
+    "autoReply.editor.triggers": "Triggers",
+    "autoReply.editor.triggersPh": "One trigger per line",
+    "autoReply.editor.triggersHint": "One trigger per line, up to 10. The rule answers when any trigger matches.",
+    "autoReply.editor.responseMode": "Reply choice",
+    "autoReply.editor.responseModeHint": "Send the first reply every time, or pick one reply at random.",
+    "autoReply.editor.responses": "Replies",
+    "autoReply.editor.noResponses": "No replies yet. Add one below.",
+    "autoReply.editor.cooldown": "Cooldown (seconds)",
+    "autoReply.editor.cooldownHint": "0 means no cooldown. Members must wait this long before the rule answers again.",
+    "autoReply.editor.cooldownScope": "Cooldown applies to",
+    "autoReply.editor.cooldownScopeHint": "The whole server shares the wait, or each member waits separately.",
+    "autoReply.editor.stopAfterMatch": "One reply per message",
+    "autoReply.editor.stopAfterMatchDesc": "When on, DevBot stops after this rule matches and skips other matching rules.",
+    "autoReply.editor.ignoreBots": "Ignore bot messages",
+    "autoReply.editor.ignoreBotsDesc": "When on, messages from bots never trigger this rule.",
+    "autoReply.editor.ignoreWebhooks": "Ignore webhook messages",
+    "autoReply.editor.ignoreWebhooksDesc": "When on, messages sent by webhooks never trigger this rule.",
+    "autoReply.editor.channels": "Channels",
+    "autoReply.editor.channelsHint": "All channels, only the chosen channels, or all except them. Hold Ctrl to pick more than one.",
+    "autoReply.editor.roles": "Roles",
+    "autoReply.editor.rolesHint": "All members, only members with a chosen role, or members without them. Hold Ctrl to pick more than one.",
+    "autoReply.editor.save": "Save rule",
+    "autoReply.editor.cancel": "Cancel",
+    "autoReply.editor.saving": "Saving…",
+    "autoReply.card.on": "On",
+    "autoReply.card.off": "Off",
+    "autoReply.card.replies": "{n} replies",
+    "autoReply.card.edit": "Edit",
+    "autoReply.card.enable": "Enable",
+    "autoReply.card.disable": "Disable",
+    "autoReply.card.delete": "Delete",
+    "autoReply.card.cooldownRule": "Cooldown: {n}s for everyone",
+    "autoReply.card.cooldownUser": "Cooldown: {n}s per member",
+    "autoReply.card.noCooldown": "No cooldown",
+    "autoReply.card.ignoreCase": "Ignores case",
+    "autoReply.card.caseSensitive": "Case sensitive",
+    "autoReply.card.botsOn": "Bots can also trigger this rule.",
+    "autoReply.error.noTriggers": "Add at least one trigger.",
+    "autoReply.error.noResponses": "Add at least one reply.",
+    "autoReply.error.emptyResponse": "Fill in the reply text, or the embed title or description.",
+    "autoReply.intent.title": "Message Content intent is off",
+    "autoReply.intent.desc": "DevBot cannot read message text without the Message Content intent. Rules are saved, but they will not answer.",
+    "autoReply.intent.step1": "Open the Discord Developer Portal and pick the DevBot application.",
+    "autoReply.intent.step2": "Open Bot, scroll to Privileged Gateway Intents and turn on Message Content Intent.",
+    "autoReply.intent.step3": "Save changes, then restart the bot.",
+    "autoReply.intent.after": "After you restart, this warning disappears and rules start working.",
+    "autoReply.intent.unknown": "The bot is offline. The panel cannot check the Message Content intent until the bot reconnects.",
   },
   ar: {
     "brand.sub": "لوحة التحكم",
@@ -2088,6 +2212,118 @@ const DASH_T = {
     "applications.list.answers": "الإجابات",
     "applications.list.noAnswers": "لا توجد إجابات محفوظة.",
     "applications.list.unreviewed": "لم تتم المراجعة بعد",
+    "nav.autoReply": "الرد التلقائي",
+    "tab.autoReply.title": "الرد التلقائي",
+    "tab.autoReply.sub": "رد تلقائي على الرسائل المطابقة بقواعد خاصة بك.",
+    "quick.autoReply": "الرد التلقائي",
+    "quick.autoReplySub": "ردود تلقائية على الكلمات المفتاحية بنص أو إيمبد.",
+    "glance.autoReply": "الرد التلقائي",
+    "glance.autoReplyN": "{n}/{t} مفعل",
+    "autoReply.kicker": "ردود تلقائية",
+    "autoReply.intro": "اكتب قواعد ترد على رسائل الأعضاء بدلاً عنك. اختر طريقة المطابقة ونوع الرد والأماكن والأشخاص ووقت الانتظار. مجاني لكل سيرفر.",
+    "autoReply.loading": "جاري تحميل قواعد الرد التلقائي…",
+    "autoReply.readOnly": "سجل الدخول لتعديل الإعدادات",
+    "autoReply.needServer": "اختر سيرفر لإدارة قواعد الرد التلقائي.",
+    "autoReply.loadError": "تعذر تحميل قواعد الرد التلقائي: {msg}",
+    "autoReply.retry": "حاول مرة أخرى",
+    "autoReply.pickServer": "اختر سيرفر أولاً.",
+    "autoReply.badge": "{n} قاعدة",
+    "autoReply.addRule": "إضافة قاعدة",
+    "autoReply.searchPh": "ابحث في القواعد أو الكلمات أو الردود…",
+    "autoReply.empty": "لا توجد قواعد رد تلقائي بعد. أضف أول قاعدة للبدء.",
+    "autoReply.emptyFiltered": "لا توجد قواعد مطابقة للبحث أو التصفية.",
+    "autoReply.saved": "تم حفظ قاعدة الرد التلقائي.",
+    "autoReply.deleted": "تم حذف قاعدة الرد التلقائي.",
+    "autoReply.enabled": "القاعدة \"{name}\" مفعلة.",
+    "autoReply.disabled": "القاعدة \"{name}\" معطلة.",
+    "autoReply.confirmDelete": "حذف القاعدة \"{name}\"؟ لا يمكن التراجع عن هذا.",
+    "autoReply.saveFailed": "تعذر حفظ القاعدة. حاول مرة أخرى.",
+    "autoReply.variablesHint": "المتغيرات: {vars}",
+    "autoReply.embedTitle": "عنوان الإيمبد",
+    "autoReply.embedTitlePh": "عنوان قصير اختياري",
+    "autoReply.embedDesc": "وصف الإيمبد",
+    "autoReply.embedColor": "لون الإيمبد",
+    "autoReply.textLabel": "نص الرد",
+    "autoReply.textPh": "اكتب نص الرد…",
+    "autoReply.replyN": "الرد {n}",
+    "autoReply.addResponse": "+ إضافة رد",
+    "autoReply.removeResponse": "حذف",
+    "autoReply.typeText": "نص",
+    "autoReply.typeEmbed": "إيمبد",
+    "autoReply.match.exact": "تطابق الرسالة بالكامل",
+    "autoReply.match.contains": "الرسالة تحتوي على",
+    "autoReply.match.starts_with": "الرسالة تبدأ بـ",
+    "autoReply.mode.fixed": "أول رد فقط",
+    "autoReply.mode.random": "رد عشوائي",
+    "autoReply.scope.all": "الكل",
+    "autoReply.scope.only": "هذه فقط",
+    "autoReply.scope.exclude": "الكل ما عدا هذه",
+    "autoReply.scope.onlyN": "{n} مختارة فقط",
+    "autoReply.scope.exceptN": "ما عدا {n}",
+    "autoReply.cooldownScope.rule": "السيرفر كله",
+    "autoReply.cooldownScope.user": "كل عضو لوحده",
+    "autoReply.missingItem": "محذوف ({id})",
+    "autoReply.noneLoaded": "لا توجد عناصر محملة بعد",
+    "autoReply.editor.titleNew": "قاعدة جديدة",
+    "autoReply.editor.titleEdit": "تعديل القاعدة",
+    "autoReply.editor.badgeNew": "جديدة",
+    "autoReply.editor.badgeEdit": "تعديل",
+    "autoReply.editor.name": "اسم القاعدة",
+    "autoReply.editor.namePh": "مثال: ترحيب",
+    "autoReply.editor.nameHint": "اختياري. يساعدك في إيجاد القاعدة في القائمة.",
+    "autoReply.editor.enabled": "القاعدة مفعلة",
+    "autoReply.editor.enabledDesc": "أطفئها للاحتفاظ بالقاعدة من غير إرسال ردود.",
+    "autoReply.editor.match": "نوع المطابقة",
+    "autoReply.editor.matchHint": "كيف يقارن DevBot الرسالة بالكلمات المفتاحية بالأسفل.",
+    "autoReply.editor.ignoreCase": "تجاهل حالة الأحرف",
+    "autoReply.editor.ignoreCaseDesc": "عند التفعيل، Hello و hello يطابقان نفس الكلمة.",
+    "autoReply.editor.triggers": "الكلمات المفتاحية",
+    "autoReply.editor.triggersPh": "كلمة في كل سطر",
+    "autoReply.editor.triggersHint": "كلمة في كل سطر، حتى 10. القاعدة ترد عند تطابق أي كلمة منها.",
+    "autoReply.editor.responseMode": "طريقة اختيار الرد",
+    "autoReply.editor.responseModeHint": "أرسل أول رد دائماً، أو اختر رداً عشوائياً.",
+    "autoReply.editor.responses": "الردود",
+    "autoReply.editor.noResponses": "لا توجد ردود بعد. أضف رداً بالأسفل.",
+    "autoReply.editor.cooldown": "وقت الانتظار (بالثواني)",
+    "autoReply.editor.cooldownHint": "0 بدون انتظار. ينتظر الأعضاء هذه المدة قبل أن ترد القاعدة مرة أخرى.",
+    "autoReply.editor.cooldownScope": "الانتظار يشمل",
+    "autoReply.editor.cooldownScopeHint": "السيرفر كله يتشارك الانتظار، أو كل عضو ينتظر لوحده.",
+    "autoReply.editor.stopAfterMatch": "رد واحد لكل رسالة",
+    "autoReply.editor.stopAfterMatchDesc": "عند التفعيل، يتوقف DevBot بعد تطابق هذه القاعدة ولا يرسل ردود قواعد أخرى.",
+    "autoReply.editor.ignoreBots": "تجاهل رسائل البوتات",
+    "autoReply.editor.ignoreBotsDesc": "عند التفعيل، رسائل البوتات لا تشغل هذه القاعدة.",
+    "autoReply.editor.ignoreWebhooks": "تجاهل رسائل الويب هوك",
+    "autoReply.editor.ignoreWebhooksDesc": "عند التفعيل، الرسائل المرسلة من الويب هوك لا تشغل هذه القاعدة.",
+    "autoReply.editor.channels": "الرومات",
+    "autoReply.editor.channelsHint": "كل الرومات، أو المختارة فقط، أو الكل ما عداها. اضغط Ctrl لاختيار أكثر من روم.",
+    "autoReply.editor.roles": "الرولات",
+    "autoReply.editor.rolesHint": "كل الأعضاء، أو أصحاب الرولات المختارة فقط، أو كل من ليس له هذه الرولات. اضغط Ctrl لاختيار أكثر من رول.",
+    "autoReply.editor.save": "حفظ القاعدة",
+    "autoReply.editor.cancel": "إلغاء",
+    "autoReply.editor.saving": "جاري الحفظ…",
+    "autoReply.card.on": "مفعلة",
+    "autoReply.card.off": "معطلة",
+    "autoReply.card.replies": "{n} رد",
+    "autoReply.card.edit": "تعديل",
+    "autoReply.card.enable": "تفعيل",
+    "autoReply.card.disable": "تعطيل",
+    "autoReply.card.delete": "حذف",
+    "autoReply.card.cooldownRule": "انتظار: {n} ثانية للجميع",
+    "autoReply.card.cooldownUser": "انتظار: {n} ثانية لكل عضو",
+    "autoReply.card.noCooldown": "بدون انتظار",
+    "autoReply.card.ignoreCase": "يتجاهل حالة الأحرف",
+    "autoReply.card.caseSensitive": "حساس لحالة الأحرف",
+    "autoReply.card.botsOn": "البوتات أيضاً تشغل هذه القاعدة.",
+    "autoReply.error.noTriggers": "أضف كلمة مفتاحية واحدة على الأقل.",
+    "autoReply.error.noResponses": "أضف رداً واحداً على الأقل.",
+    "autoReply.error.emptyResponse": "اكتب نص الرد، أو عنوان أو وصف الإيمبد.",
+    "autoReply.intent.title": "خاصية Message Content متوقفة",
+    "autoReply.intent.desc": "DevBot لا يستطيع قراءة نص الرسائل بدون خاصية Message Content. القواعد تتحفظ لكنها لن ترد.",
+    "autoReply.intent.step1": "افتح Discord Developer Portal واختر تطبيق DevBot.",
+    "autoReply.intent.step2": "افتح Bot، وانزل إلى Privileged Gateway Intents وفعل Message Content Intent.",
+    "autoReply.intent.step3": "احفظ التغييرات ثم أعد تشغيل البوت.",
+    "autoReply.intent.after": "بعد إعادة التشغيل يختفي هذا التنبيه وتبدأ القواعد بالعمل.",
+    "autoReply.intent.unknown": "البوت غير متصل. البانل لا يستطيع فحص خاصية Message Content حتى يرجع البوت.",
   },
   de: {
     "brand.sub": "Systemsteuerung",
@@ -2738,6 +2974,118 @@ const DASH_T = {
     "applications.list.answers": "Antworten",
     "applications.list.noAnswers": "Keine Antworten gespeichert.",
     "applications.list.unreviewed": "Noch nicht geprüft",
+    "nav.autoReply": "Auto-Antwort",
+    "tab.autoReply.title": "Auto-Antwort",
+    "tab.autoReply.sub": "Beantworte passende Nachrichten automatisch mit eigenen Regeln.",
+    "quick.autoReply": "Auto-Antwort",
+    "quick.autoReplySub": "Automatische Antworten auf Stichwörter, als Text oder Embed.",
+    "glance.autoReply": "Auto-Antwort",
+    "glance.autoReplyN": "{n}/{t} aktiv",
+    "autoReply.kicker": "Automatische Antworten",
+    "autoReply.intro": "Erstelle Regeln, die Nachrichten von Mitgliedern für dich beantworten. Wähle Trefferart, Antwort, Orte und Pause. Kostenlos für jeden Server.",
+    "autoReply.loading": "Auto-Antwort-Regeln werden geladen…",
+    "autoReply.readOnly": "Anmelden, um Einstellungen zu ändern",
+    "autoReply.needServer": "Wähle einen Server, um Auto-Antwort-Regeln zu verwalten.",
+    "autoReply.loadError": "Auto-Antwort-Regeln konnten nicht geladen werden: {msg}",
+    "autoReply.retry": "Erneut versuchen",
+    "autoReply.pickServer": "Wähle zuerst einen Server.",
+    "autoReply.badge": "{n} Regel(n)",
+    "autoReply.addRule": "Regel hinzufügen",
+    "autoReply.searchPh": "Regeln, Stichwörter oder Antworten suchen…",
+    "autoReply.empty": "Noch keine Auto-Antwort-Regeln. Füge die erste Regel hinzu.",
+    "autoReply.emptyFiltered": "Keine Regeln passen zu Suche oder Filter.",
+    "autoReply.saved": "Auto-Antwort-Regel gespeichert.",
+    "autoReply.deleted": "Auto-Antwort-Regel gelöscht.",
+    "autoReply.enabled": "Regel \"{name}\" ist aktiv.",
+    "autoReply.disabled": "Regel \"{name}\" ist aus.",
+    "autoReply.confirmDelete": "Regel \"{name}\" löschen? Das kann nicht rückgängig gemacht werden.",
+    "autoReply.saveFailed": "Die Regel konnte nicht gespeichert werden. Versuche es erneut.",
+    "autoReply.variablesHint": "Variablen: {vars}",
+    "autoReply.embedTitle": "Embed-Titel",
+    "autoReply.embedTitlePh": "Optionaler kurzer Titel",
+    "autoReply.embedDesc": "Embed-Beschreibung",
+    "autoReply.embedColor": "Embed-Farbe",
+    "autoReply.textLabel": "Antworttext",
+    "autoReply.textPh": "Antworttext eingeben…",
+    "autoReply.replyN": "Antwort {n}",
+    "autoReply.addResponse": "+ Antwort hinzufügen",
+    "autoReply.removeResponse": "Entfernen",
+    "autoReply.typeText": "Text",
+    "autoReply.typeEmbed": "Embed",
+    "autoReply.match.exact": "Genaue Nachricht",
+    "autoReply.match.contains": "Nachricht enthält",
+    "autoReply.match.starts_with": "Nachricht beginnt mit",
+    "autoReply.mode.fixed": "Nur erste Antwort",
+    "autoReply.mode.random": "Zufällige Antwort",
+    "autoReply.scope.all": "Alle",
+    "autoReply.scope.only": "Nur diese",
+    "autoReply.scope.exclude": "Alle außer diesen",
+    "autoReply.scope.onlyN": "Nur {n} ausgewählt",
+    "autoReply.scope.exceptN": "Außer {n}",
+    "autoReply.cooldownScope.rule": "Der ganze Server",
+    "autoReply.cooldownScope.user": "Jedes Mitglied einzeln",
+    "autoReply.missingItem": "Entfernt ({id})",
+    "autoReply.noneLoaded": "Noch keine Einträge geladen",
+    "autoReply.editor.titleNew": "Neue Regel",
+    "autoReply.editor.titleEdit": "Regel bearbeiten",
+    "autoReply.editor.badgeNew": "Neu",
+    "autoReply.editor.badgeEdit": "Bearbeiten",
+    "autoReply.editor.name": "Regelname",
+    "autoReply.editor.namePh": "Beispiel: Begrüßung",
+    "autoReply.editor.nameHint": "Optional. Hilft dir, die Regel in der Liste zu finden.",
+    "autoReply.editor.enabled": "Regel ist aktiv",
+    "autoReply.editor.enabledDesc": "Schalte sie aus, um die Regel ohne Antworten zu behalten.",
+    "autoReply.editor.match": "Trefferart",
+    "autoReply.editor.matchHint": "So vergleicht DevBot eine Nachricht mit den Stichwörtern unten.",
+    "autoReply.editor.ignoreCase": "Groß- und Kleinschreibung ignorieren",
+    "autoReply.editor.ignoreCaseDesc": "Wenn an, passen Hallo und hallo zum selben Stichwort.",
+    "autoReply.editor.triggers": "Stichwörter",
+    "autoReply.editor.triggersPh": "Ein Stichwort pro Zeile",
+    "autoReply.editor.triggersHint": "Ein Stichwort pro Zeile, bis zu 10. Die Regel antwortet bei jedem Treffer.",
+    "autoReply.editor.responseMode": "Antwortwahl",
+    "autoReply.editor.responseModeHint": "Sende immer die erste Antwort oder wähle eine Antwort zufällig.",
+    "autoReply.editor.responses": "Antworten",
+    "autoReply.editor.noResponses": "Noch keine Antworten. Füge unten eine hinzu.",
+    "autoReply.editor.cooldown": "Pause (Sekunden)",
+    "autoReply.editor.cooldownHint": "0 bedeutet keine Pause. Mitglieder warten so lange, bis die Regel wieder antwortet.",
+    "autoReply.editor.cooldownScope": "Pause gilt für",
+    "autoReply.editor.cooldownScopeHint": "Der ganze Server teilt die Pause, oder jedes Mitglied wartet einzeln.",
+    "autoReply.editor.stopAfterMatch": "Eine Antwort pro Nachricht",
+    "autoReply.editor.stopAfterMatchDesc": "Wenn an, stoppt DevBot nach dieser Regel und überspringt andere passende Regeln.",
+    "autoReply.editor.ignoreBots": "Bot-Nachrichten ignorieren",
+    "autoReply.editor.ignoreBotsDesc": "Wenn an, lösen Nachrichten von Bots diese Regel nicht aus.",
+    "autoReply.editor.ignoreWebhooks": "Webhook-Nachrichten ignorieren",
+    "autoReply.editor.ignoreWebhooksDesc": "Wenn an, lösen Nachrichten von Webhooks diese Regel nicht aus.",
+    "autoReply.editor.channels": "Kanäle",
+    "autoReply.editor.channelsHint": "Alle Kanäle, nur die gewählten oder alle außer ihnen. Halte Strg für mehrere.",
+    "autoReply.editor.roles": "Rollen",
+    "autoReply.editor.rolesHint": "Alle Mitglieder, nur Mitglieder mit einer gewählten Rolle oder ohne sie. Halte Strg für mehrere.",
+    "autoReply.editor.save": "Regel speichern",
+    "autoReply.editor.cancel": "Abbrechen",
+    "autoReply.editor.saving": "Speichern…",
+    "autoReply.card.on": "An",
+    "autoReply.card.off": "Aus",
+    "autoReply.card.replies": "{n} Antworten",
+    "autoReply.card.edit": "Bearbeiten",
+    "autoReply.card.enable": "Aktivieren",
+    "autoReply.card.disable": "Deaktivieren",
+    "autoReply.card.delete": "Löschen",
+    "autoReply.card.cooldownRule": "Pause: {n}s für alle",
+    "autoReply.card.cooldownUser": "Pause: {n}s pro Mitglied",
+    "autoReply.card.noCooldown": "Keine Pause",
+    "autoReply.card.ignoreCase": "Ignoriert Groß/Klein",
+    "autoReply.card.caseSensitive": "Groß/Klein beachten",
+    "autoReply.card.botsOn": "Auch Bots lösen diese Regel aus.",
+    "autoReply.error.noTriggers": "Füge mindestens ein Stichwort hinzu.",
+    "autoReply.error.noResponses": "Füge mindestens eine Antwort hinzu.",
+    "autoReply.error.emptyResponse": "Fülle Antworttext oder Embed-Titel bzw. -Beschreibung aus.",
+    "autoReply.intent.title": "Message-Content-Intent ist aus",
+    "autoReply.intent.desc": "DevBot kann ohne den Message-Content-Intent keinen Nachrichtentext lesen. Regeln werden gespeichert, antworten aber nicht.",
+    "autoReply.intent.step1": "Öffne das Discord Developer Portal und wähle die DevBot-App.",
+    "autoReply.intent.step2": "Öffne Bot, scrolle zu Privileged Gateway Intents und aktiviere Message Content Intent.",
+    "autoReply.intent.step3": "Speichere und starte den Bot neu.",
+    "autoReply.intent.after": "Nach dem Neustart verschwindet diese Warnung und die Regeln funktionieren.",
+    "autoReply.intent.unknown": "Der Bot ist offline. Das Panel kann den Message-Content-Intent erst nach der Verbindung prüfen.",
   },
 };
 
@@ -2779,6 +3127,7 @@ function applyDashboardLanguage(lang, { persist = false } = {}) {
   renderLeveling();
   renderWelcome();
   renderApplications();
+  renderAutoReply();
   renderOverview();
   renderMyGuilds();
   if (state.lastStatus) renderStatus(state.lastStatus);
@@ -4015,6 +4364,8 @@ async function loadGuilds() {
     renderLeveling();
     resetApplicationsState();
     renderApplications();
+    resetAutoReplyState();
+    renderAutoReply();
     return;
   }
   try {
@@ -7135,6 +7486,691 @@ if (applicationsBodyEl) {
   });
 }
 
+/* ---------- Auto Reply ---------- */
+
+function emptyAutoReplyState() {
+  return {
+    status: "idle",
+    error: "",
+    guildId: "",
+    data: null,
+    saving: false,
+    message: "",
+    messageKind: "",
+    search: "",
+    filter: "all",
+    editing: null,
+  };
+}
+
+function resetAutoReplyState() {
+  state.autoReply = emptyAutoReplyState();
+}
+
+const AR_MATCH_TYPES = ["exact", "contains", "starts_with"];
+const AR_SCOPE_MODES = ["all", "only", "exclude"];
+
+function autoReplyRuleView(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const scope = (v) => ({
+    mode: AR_SCOPE_MODES.includes(v?.mode) ? v.mode : "all",
+    ids: Array.isArray(v?.ids) ? v.ids.map(String) : [],
+  });
+  return {
+    id: String(src.id || ""),
+    name: String(src.name || ""),
+    enabled: src.enabled !== false,
+    match_type: AR_MATCH_TYPES.includes(src.match_type) ? src.match_type : "contains",
+    ignore_case: src.ignore_case !== false,
+    triggers: (Array.isArray(src.triggers) ? src.triggers : []).map(String),
+    response_mode: src.response_mode === "random" ? "random" : "fixed",
+    responses: (Array.isArray(src.responses) ? src.responses : []).map((r) => ({
+      type: r?.type === "embed" ? "embed" : "text",
+      text: r?.type === "embed" ? "" : String(r?.text || ""),
+      title: String(r?.title || ""),
+      description: String(r?.description || ""),
+      color: String(r?.color || "#5865f2"),
+    })),
+    cooldown_seconds: Number.isFinite(Number(src.cooldown_seconds)) ? Math.max(0, Math.trunc(Number(src.cooldown_seconds))) : 0,
+    cooldown_scope: src.cooldown_scope === "user" ? "user" : "rule",
+    stop_after_match: src.stop_after_match !== false,
+    ignore_bots: src.ignore_bots !== false,
+    ignore_webhooks: src.ignore_webhooks !== false,
+    channels: scope(src.channels),
+    roles: scope(src.roles),
+  };
+}
+
+function autoReplyFromServer(data) {
+  const src = data && typeof data === "object" ? data : {};
+  return {
+    rules: (Array.isArray(src.rules) ? src.rules : []).map(autoReplyRuleView),
+    limits: src.limits || {},
+    variables: Array.isArray(src.variables) ? src.variables : [],
+    intents: { message_content: src.intents && typeof src.intents.message_content === "boolean" ? src.intents.message_content : null },
+  };
+}
+
+function applyAutoReplyPayload(data) {
+  const guildId = state.guildId ? String(state.guildId) : "";
+  state.autoReply.data = autoReplyFromServer(data);
+  state.autoReply.guildId = guildId;
+  state.autoReply.status = "ready";
+  state.autoReply.error = "";
+}
+
+async function loadAutoReply() {
+  const guildId = state.guildId ? String(state.guildId) : "";
+  if (!guildId) {
+    resetAutoReplyState();
+    renderAutoReply();
+    return;
+  }
+  if (state.autoReply.status !== "ready" || state.autoReply.guildId !== guildId) {
+    resetAutoReplyState();
+    state.autoReply.status = "loading";
+    renderAutoReply();
+  }
+  try {
+    const data = await apiFetch(`/api/guilds/${encodeURIComponent(guildId)}/auto-reply`);
+    if (String(state.guildId) !== guildId) return;
+    applyAutoReplyPayload(data);
+  } catch (err) {
+    if (String(state.guildId) !== guildId) return;
+    state.autoReply.status = "error";
+    state.autoReply.error = err.message || "Load failed";
+    state.autoReply.data = null;
+  }
+  renderAutoReply();
+  renderOverview();
+}
+
+function autoReplyNewDraft() {
+  return {
+    ...autoReplyRuleView({ enabled: true, match_type: "contains", ignore_case: true, response_mode: "fixed" }),
+    id: "",
+    triggersText: "",
+    isNew: true,
+  };
+}
+
+function autoReplyEditDraft(rule) {
+  return { ...autoReplyRuleView(rule), triggersText: (rule.triggers || []).join("\n"), isNew: false };
+}
+
+function autoReplyChannelChoices(selected) {
+  const ids = (selected || []).map(String);
+  const list = (state.channels || []).filter((c) => c.type === 0 || c.type === 5 || c.type === 15);
+  const known = new Set(list.map((c) => String(c.id)));
+  let html = list
+    .map((c) => `<option value="${escapeHtml(String(c.id))}"${ids.includes(String(c.id)) ? " selected" : ""}>${channelPrefix(c.type)} ${escapeHtml(c.name)}</option>`)
+    .join("");
+  for (const id of ids) {
+    if (!known.has(id)) html += `<option value="${escapeHtml(id)}" selected>${escapeHtml(dt("autoReply.missingItem", { id }))}</option>`;
+  }
+  return html;
+}
+
+function autoReplyRoleChoices(selected) {
+  const ids = (selected || []).map(String);
+  const list = state.roles || [];
+  const known = new Set(list.map((r) => String(r.id)));
+  let html = list
+    .map((r) => `<option value="${escapeHtml(String(r.id))}"${ids.includes(String(r.id)) ? " selected" : ""}>@${escapeHtml(r.name)}</option>`)
+    .join("");
+  for (const id of ids) {
+    if (!known.has(id)) html += `<option value="${escapeHtml(id)}" selected>${escapeHtml(dt("autoReply.missingItem", { id }))}</option>`;
+  }
+  return html;
+}
+
+function autoReplyScopeHtml(kind, scope, ro, busy) {
+  const dis = ro || busy ? " disabled" : "";
+  const modeOptions = AR_SCOPE_MODES.map((m) =>
+    `<option value="${m}"${scope.mode === m ? " selected" : ""}>${escapeHtml(dt(`autoReply.scope.${m}`))}</option>`,
+  ).join("");
+  const choices = kind === "channels" ? autoReplyChannelChoices(scope.ids) : autoReplyRoleChoices(scope.ids);
+  const list = choices || `<option disabled>${escapeHtml(dt("autoReply.noneLoaded"))}</option>`;
+  return `<div class="ar-scope">
+    <select data-ar-scope="${kind}"${dis}>${modeOptions}</select>
+    <select multiple class="ar-ids" size="4" data-ar-ids="${kind}"${ro || busy || scope.mode === "all" ? " disabled" : ""}>${list}</select>
+  </div>`;
+}
+
+function autoReplyResponseHtml(r, i, ro, busy) {
+  const dis = ro || busy ? " disabled" : "";
+  const isEmbed = r.type === "embed";
+  const color = logColorValid(r.color) ? normalizeLogHex(r.color) : "#5865f2";
+  const body = isEmbed
+    ? `<div class="field">
+        <label>${escapeHtml(dt("autoReply.embedTitle"))}</label>
+        <input type="text" maxlength="256" data-ar-resp-field="title" data-i="${i}" value="${escapeHtml(r.title)}" placeholder="${escapeHtml(dt("autoReply.embedTitlePh"))}"${dis} />
+      </div>
+      <div class="field">
+        <label>${escapeHtml(dt("autoReply.embedDesc"))}</label>
+        <textarea rows="3" maxlength="2000" data-ar-resp-field="description" data-i="${i}"${dis}>${escapeHtml(r.description)}</textarea>
+      </div>
+      <div class="field">
+        <label>${escapeHtml(dt("autoReply.embedColor"))}</label>
+        <input type="color" class="wl-color" data-ar-resp-field="color" data-i="${i}" value="${escapeHtml(color)}"${dis} />
+      </div>`
+    : `<div class="field">
+        <label>${escapeHtml(dt("autoReply.textLabel"))}</label>
+        <textarea rows="3" maxlength="2000" data-ar-resp-field="text" data-i="${i}" placeholder="${escapeHtml(dt("autoReply.textPh"))}"${dis}>${escapeHtml(r.text)}</textarea>
+      </div>`;
+  return `<div class="ar-response">
+    <div class="ar-resp-head">
+      <b>${escapeHtml(dt("autoReply.replyN", { n: i + 1 }))}</b>
+      <div class="tk-cat-actions">
+        <select data-ar-resp-type="${i}"${dis}>
+          <option value="text"${isEmbed ? "" : " selected"}>${escapeHtml(dt("autoReply.typeText"))}</option>
+          <option value="embed"${isEmbed ? " selected" : ""}>${escapeHtml(dt("autoReply.typeEmbed"))}</option>
+        </select>
+        <button class="btn ghost small danger-text" type="button" data-ar-btn="remove-response" data-i="${i}"${ro || busy ? " disabled" : ""}>${escapeHtml(dt("autoReply.removeResponse"))}</button>
+      </div>
+    </div>
+    ${body}
+  </div>`;
+}
+
+function autoReplyEditorHtml(e, ro, busy) {
+  const dis = ro || busy ? " disabled" : "";
+  const matchOptions = ["exact", "contains", "starts_with"]
+    .map((m) => `<option value="${m}"${e.match_type === m ? " selected" : ""}>${escapeHtml(dt(`autoReply.match.${m}`))}</option>`)
+    .join("");
+  const responses = e.responses.map((r, i) => autoReplyResponseHtml(r, i, ro, busy)).join("");
+  const vars = (state.autoReply.data?.variables || ["{mention}", "{user}", "{username}", "{server}", "{channel}"]).join(" ");
+  return `<section class="panel-card ar-editor" id="arEditor">
+    <div class="panel-head">
+      <h3>${escapeHtml(dt(e.isNew ? "autoReply.editor.titleNew" : "autoReply.editor.titleEdit"))}</h3>
+      <span class="badge brand">${escapeHtml(e.isNew ? dt("autoReply.editor.badgeNew") : dt("autoReply.editor.badgeEdit"))}</span>
+    </div>
+    <div class="lv-grid-2">
+      <div class="field">
+        <label>${escapeHtml(dt("autoReply.editor.name"))}</label>
+        <input type="text" maxlength="80" data-ar-field="name" value="${escapeHtml(e.name)}" placeholder="${escapeHtml(dt("autoReply.editor.namePh"))}"${dis} />
+        <p class="hint">${escapeHtml(dt("autoReply.editor.nameHint"))}</p>
+      </div>
+      <div class="field">
+        <label class="checkbox-row"><input type="checkbox" data-ar-field="enabled"${e.enabled ? " checked" : ""}${dis} /><span>${escapeHtml(dt("autoReply.editor.enabled"))}</span></label>
+        <p class="hint">${escapeHtml(dt("autoReply.editor.enabledDesc"))}</p>
+      </div>
+    </div>
+    <div class="lv-grid-2">
+      <div class="field">
+        <label>${escapeHtml(dt("autoReply.editor.match"))}</label>
+        <select data-ar-field="match_type"${dis}>${matchOptions}</select>
+        <p class="hint">${escapeHtml(dt("autoReply.editor.matchHint"))}</p>
+      </div>
+      <div class="field">
+        <label class="checkbox-row"><input type="checkbox" data-ar-field="ignore_case"${e.ignore_case ? " checked" : ""}${dis} /><span>${escapeHtml(dt("autoReply.editor.ignoreCase"))}</span></label>
+        <p class="hint">${escapeHtml(dt("autoReply.editor.ignoreCaseDesc"))}</p>
+      </div>
+    </div>
+    <div class="field">
+      <label>${escapeHtml(dt("autoReply.editor.triggers"))}</label>
+      <textarea rows="3" maxlength="2600" data-ar-field="triggersText" placeholder="${escapeHtml(dt("autoReply.editor.triggersPh"))}"${dis}>${escapeHtml(e.triggersText)}</textarea>
+      <p class="hint">${escapeHtml(dt("autoReply.editor.triggersHint"))}</p>
+    </div>
+    <div class="lv-grid-2">
+      <div class="field">
+        <label>${escapeHtml(dt("autoReply.editor.responseMode"))}</label>
+        <select data-ar-field="response_mode"${dis}>
+          <option value="fixed"${e.response_mode === "fixed" ? " selected" : ""}>${escapeHtml(dt("autoReply.mode.fixed"))}</option>
+          <option value="random"${e.response_mode === "random" ? " selected" : ""}>${escapeHtml(dt("autoReply.mode.random"))}</option>
+        </select>
+        <p class="hint">${escapeHtml(dt("autoReply.editor.responseModeHint"))}</p>
+      </div>
+    </div>
+    <div class="field">
+      <label>${escapeHtml(dt("autoReply.editor.responses"))}</label>
+      ${responses || `<p class="hint">${escapeHtml(dt("autoReply.editor.noResponses"))}</p>`}
+      <button class="btn secondary small" type="button" data-ar-btn="add-response"${dis}>${escapeHtml(dt("autoReply.addResponse"))}</button>
+      <p class="hint">${escapeHtml(dt("autoReply.variablesHint", { vars }))}</p>
+    </div>
+    <div class="lv-grid-2">
+      <div class="field">
+        <label>${escapeHtml(dt("autoReply.editor.cooldown"))}</label>
+        <input type="number" min="0" max="86400" step="1" data-ar-field="cooldown_seconds" value="${escapeHtml(String(e.cooldown_seconds))}"${dis} />
+        <p class="hint">${escapeHtml(dt("autoReply.editor.cooldownHint"))}</p>
+      </div>
+      <div class="field">
+        <label>${escapeHtml(dt("autoReply.editor.cooldownScope"))}</label>
+        <select data-ar-field="cooldown_scope"${dis}>
+          <option value="rule"${e.cooldown_scope === "rule" ? " selected" : ""}>${escapeHtml(dt("autoReply.cooldownScope.rule"))}</option>
+          <option value="user"${e.cooldown_scope === "user" ? " selected" : ""}>${escapeHtml(dt("autoReply.cooldownScope.user"))}</option>
+        </select>
+        <p class="hint">${escapeHtml(dt("autoReply.editor.cooldownScopeHint"))}</p>
+      </div>
+    </div>
+    <div class="lv-grid-2">
+      <div class="field">
+        <label class="checkbox-row"><input type="checkbox" data-ar-field="stop_after_match"${e.stop_after_match ? " checked" : ""}${dis} /><span>${escapeHtml(dt("autoReply.editor.stopAfterMatch"))}</span></label>
+        <p class="hint">${escapeHtml(dt("autoReply.editor.stopAfterMatchDesc"))}</p>
+      </div>
+      <div class="field">
+        <label class="checkbox-row"><input type="checkbox" data-ar-field="ignore_bots"${e.ignore_bots ? " checked" : ""}${dis} /><span>${escapeHtml(dt("autoReply.editor.ignoreBots"))}</span></label>
+        <p class="hint">${escapeHtml(dt("autoReply.editor.ignoreBotsDesc"))}</p>
+        <label class="checkbox-row"><input type="checkbox" data-ar-field="ignore_webhooks"${e.ignore_webhooks ? " checked" : ""}${dis} /><span>${escapeHtml(dt("autoReply.editor.ignoreWebhooks"))}</span></label>
+        <p class="hint">${escapeHtml(dt("autoReply.editor.ignoreWebhooksDesc"))}</p>
+      </div>
+    </div>
+    <div class="lv-grid-2">
+      <div class="field">
+        <label>${escapeHtml(dt("autoReply.editor.channels"))}</label>
+        ${autoReplyScopeHtml("channels", e.channels, ro, busy)}
+        <p class="hint">${escapeHtml(dt("autoReply.editor.channelsHint"))}</p>
+      </div>
+      <div class="field">
+        <label>${escapeHtml(dt("autoReply.editor.roles"))}</label>
+        ${autoReplyScopeHtml("roles", e.roles, ro, busy)}
+        <p class="hint">${escapeHtml(dt("autoReply.editor.rolesHint"))}</p>
+      </div>
+    </div>
+    <div class="lv-actions">
+      <button class="btn primary small" type="button" data-ar-btn="save"${dis}>${escapeHtml(dt("autoReply.editor.save"))}</button>
+      <button class="btn secondary small" type="button" data-ar-btn="cancel"${busy ? " disabled" : ""}>${escapeHtml(dt("autoReply.editor.cancel"))}</button>
+      <span class="lv-status ${escapeHtml(busy ? "saving" : state.autoReply.messageKind)}">${escapeHtml(busy ? dt("autoReply.editor.saving") : state.autoReply.message || "")}</span>
+    </div>
+  </section>`;
+}
+
+function autoReplyScopeSummary(scope, kind) {
+  const mode = scope?.mode || "all";
+  if (mode === "all") return dt("autoReply.scope.all");
+  const n = (scope.ids || []).length;
+  return dt(mode === "only" ? "autoReply.scope.onlyN" : "autoReply.scope.exceptN", { n });
+}
+
+function autoReplyRuleHtml(rule, ro, busy) {
+  const dis = ro || busy ? " disabled" : "";
+  const title = rule.name || rule.triggers[0] || rule.id;
+  const triggers = rule.triggers.map((t) => `<span class="ar-chip trigger">${escapeHtml(t)}</span>`).join("");
+  const first = rule.responses[0];
+  const previewText = !first ? "" : first.type === "embed" ? [first.title, first.description].filter(Boolean).join(" — ") : first.text;
+  const preview = previewText.length > 160 ? `${previewText.slice(0, 159)}…` : previewText;
+  const meta = [
+    dt(`autoReply.match.${rule.match_type}`),
+    dt(rule.response_mode === "random" ? "autoReply.mode.random" : "autoReply.mode.fixed"),
+    rule.cooldown_seconds > 0
+      ? dt(rule.cooldown_scope === "user" ? "autoReply.card.cooldownUser" : "autoReply.card.cooldownRule", { n: rule.cooldown_seconds })
+      : dt("autoReply.card.noCooldown"),
+    rule.ignore_case ? dt("autoReply.card.ignoreCase") : dt("autoReply.card.caseSensitive"),
+    `${dt("autoReply.editor.channels")}: ${autoReplyScopeSummary(rule.channels)}`,
+    `${dt("autoReply.editor.roles")}: ${autoReplyScopeSummary(rule.roles)}`,
+  ];
+  return `<article class="ar-rule${rule.enabled ? "" : " off"}">
+    <div class="ar-rule-head">
+      <div class="ar-rule-title">
+        <b>${escapeHtml(title)}</b>
+        <span class="badge ${rule.enabled ? "ok" : ""}">${escapeHtml(dt(rule.enabled ? "autoReply.card.on" : "autoReply.card.off"))}</span>
+        <span class="badge brand">${escapeHtml(dt("autoReply.card.replies", { n: rule.responses.length }))}</span>
+      </div>
+      <div class="tk-cat-actions">
+        <button class="btn secondary small" type="button" data-ar-btn="edit" data-id="${escapeHtml(rule.id)}"${dis}>${escapeHtml(dt("autoReply.card.edit"))}</button>
+        <button class="btn ghost small" type="button" data-ar-btn="toggle" data-id="${escapeHtml(rule.id)}"${dis}>${escapeHtml(dt(rule.enabled ? "autoReply.card.disable" : "autoReply.card.enable"))}</button>
+        <button class="btn ghost small danger-text" type="button" data-ar-btn="delete" data-id="${escapeHtml(rule.id)}"${dis}>${escapeHtml(dt("autoReply.card.delete"))}</button>
+      </div>
+    </div>
+    <div class="ar-chips">${triggers}</div>
+    <div class="ar-meta">${meta.map((m) => `<span>${escapeHtml(m)}</span>`).join("")}</div>
+    ${preview ? `<div class="ar-preview">${escapeHtml(preview)}</div>` : ""}
+    ${rule.ignore_bots ? "" : `<p class="hint">${escapeHtml(dt("autoReply.card.botsOn"))}</p>`}
+  </article>`;
+}
+
+function autoReplyVisibleRules(rules) {
+  const ar = state.autoReply;
+  const q = String(ar.search || "").trim().toLowerCase();
+  return (rules || []).filter((r) => {
+    if (ar.filter === "enabled" && !r.enabled) return false;
+    if (ar.filter === "disabled" && r.enabled) return false;
+    if (!q) return true;
+    const hay = [r.name, ...r.triggers, ...r.responses.map((x) => `${x.text} ${x.title} ${x.description}`)].join(" ").toLowerCase();
+    return hay.includes(q);
+  });
+}
+
+function renderAutoReply() {
+  const body = $("autoReplyBody");
+  if (!body) return;
+  const ar = state.autoReply;
+  const d = ar.data;
+  const ready = ar.status === "ready" && d;
+  const rules = ready ? d.rules || [] : [];
+  const enabledCount = rules.filter((r) => r.enabled).length;
+  const badge = $("autoReplyBadge");
+  if (badge) badge.textContent = ready ? dt("autoReply.badge", { n: rules.length }) : "—";
+  const roBadge = $("autoReplyReadOnly");
+  if (roBadge) roBadge.textContent = state.me?.authenticated ? "" : dt("autoReply.readOnly");
+  const countEl = $("countAutoReply");
+  if (countEl) countEl.textContent = ready ? String(enabledCount) : "0";
+
+  if (!state.guildId) {
+    body.innerHTML = `<div class="empty-state small">${escapeHtml(dt("autoReply.needServer"))}</div>`;
+    return;
+  }
+  if (ar.status === "loading" && !d) {
+    body.innerHTML = `<div class="empty-state small"><span class="tk-spinner"></span>${escapeHtml(dt("autoReply.loading"))}</div>`;
+    return;
+  }
+  if (ar.status === "error" && !d) {
+    body.innerHTML = `<div class="panel-card"><div class="empty-state small">${escapeHtml(dt("autoReply.loadError", { msg: ar.error || "?" }))}</div><div class="settings-actions"><button class="btn secondary small" type="button" data-ar-btn="retry">${escapeHtml(dt("autoReply.retry"))}</button></div></div>`;
+    return;
+  }
+  if (!ready) {
+    body.innerHTML = `<div class="empty-state small">${escapeHtml(dt("autoReply.loading"))}</div>`;
+    return;
+  }
+
+  const ro = state.me?.authenticated ? "" : " disabled";
+  const busy = Boolean(ar.saving);
+  const intent = d.intents?.message_content;
+  let intentCard = "";
+  if (intent === false) {
+    intentCard = `<section class="panel-card ar-intent">
+      <h3>⚠ ${escapeHtml(dt("autoReply.intent.title"))}</h3>
+      <p class="panel-desc">${escapeHtml(dt("autoReply.intent.desc"))}</p>
+      <ol>
+        <li>${escapeHtml(dt("autoReply.intent.step1"))}</li>
+        <li>${escapeHtml(dt("autoReply.intent.step2"))}</li>
+        <li>${escapeHtml(dt("autoReply.intent.step3"))}</li>
+      </ol>
+      <p class="hint">${escapeHtml(dt("autoReply.intent.after"))}</p>
+    </section>`;
+  } else if (intent === null) {
+    intentCard = `<p class="hint">${escapeHtml(dt("autoReply.intent.unknown"))}</p>`;
+  }
+
+  const toolbar = `<div class="ar-toolbar">
+    <div class="search-box">
+      <span>⌕</span>
+      <input type="search" data-ar-search value="${escapeHtml(ar.search)}" placeholder="${escapeHtml(dt("autoReply.searchPh"))}" autocomplete="off" />
+    </div>
+    <div class="filters">
+      ${["all", "enabled", "disabled"].map((f) => `<button class="filter-btn${ar.filter === f ? " active" : ""}" data-ar-filter="${f}" type="button">${escapeHtml(dt(`filter.${f}`))}</button>`).join("")}
+    </div>
+    <button class="btn primary small ar-add" type="button" data-ar-btn="add"${ro || busy ? " disabled" : ""}>+ ${escapeHtml(dt("autoReply.addRule"))}</button>
+  </div>`;
+
+  const editor = ar.editing ? autoReplyEditorHtml(ar.editing, ro, busy) : "";
+  const visible = autoReplyVisibleRules(rules);
+  const list = visible.length
+    ? visible.map((r) => autoReplyRuleHtml(r, ro, busy)).join("")
+    : `<div class="empty-state small">${escapeHtml(dt(rules.length ? "autoReply.emptyFiltered" : "autoReply.empty"))}</div>`;
+
+  body.innerHTML = `<div class="leveling-stack">${intentCard}${toolbar}${editor}<div class="ar-rules">${list}</div></div>`;
+}
+
+async function autoReplyRequest(path, options = {}) {
+  const guildId = state.guildId ? String(state.guildId) : "";
+  const ar = state.autoReply;
+  if (!guildId) {
+    notify(dt("autoReply.pickServer"), true);
+    return null;
+  }
+  try {
+    return await apiFetch(`/api/guilds/${encodeURIComponent(guildId)}/auto-reply${path}`, options);
+  } catch (err) {
+    ar.saving = false;
+    ar.message = err.message || dt("autoReply.saveFailed");
+    ar.messageKind = "error";
+    notify(ar.message, true);
+    renderAutoReply();
+    return null;
+  }
+}
+
+function autoReplyDraftPayload(e) {
+  const triggers = String(e.triggersText || "")
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const responses = (e.responses || []).map((r) =>
+    r.type === "embed"
+      ? { type: "embed", title: String(r.title || "").trim(), description: String(r.description || "").trim(), color: logColorValid(r.color) ? normalizeLogHex(r.color) : "#5865f2" }
+      : { type: "text", text: String(r.text || "").trim() },
+  );
+  return {
+    name: String(e.name || "").replace(/\s+/g, " ").trim(),
+    enabled: Boolean(e.enabled),
+    match_type: e.match_type,
+    ignore_case: Boolean(e.ignore_case),
+    triggers,
+    response_mode: e.response_mode,
+    responses,
+    cooldown_seconds: Math.max(0, Math.min(86400, Math.trunc(Number(e.cooldown_seconds) || 0))),
+    cooldown_scope: e.cooldown_scope,
+    stop_after_match: Boolean(e.stop_after_match),
+    ignore_bots: Boolean(e.ignore_bots),
+    ignore_webhooks: Boolean(e.ignore_webhooks),
+    channels: { mode: e.channels.mode, ids: [...(e.channels.ids || [])].map(String) },
+    roles: { mode: e.roles.mode, ids: [...(e.roles.ids || [])].map(String) },
+  };
+}
+
+async function saveAutoReplyRule() {
+  const ar = state.autoReply;
+  const e = ar.editing;
+  if (!e || ar.saving) return;
+  const payload = autoReplyDraftPayload(e);
+  if (!payload.triggers.length) {
+    ar.message = dt("autoReply.error.noTriggers");
+    ar.messageKind = "error";
+    notify(ar.message, true);
+    renderAutoReply();
+    return;
+  }
+  if (!payload.responses.length) {
+    ar.message = dt("autoReply.error.noResponses");
+    ar.messageKind = "error";
+    notify(ar.message, true);
+    renderAutoReply();
+    return;
+  }
+  const emptyResponse = payload.responses.some((r) => (r.type === "text" ? !r.text : !r.title && !r.description));
+  if (emptyResponse) {
+    ar.message = dt("autoReply.error.emptyResponse");
+    ar.messageKind = "error";
+    notify(ar.message, true);
+    renderAutoReply();
+    return;
+  }
+  ar.saving = true;
+  ar.message = "";
+  ar.messageKind = "";
+  renderAutoReply();
+  const isNew = !e.id;
+  const data = await autoReplyRequest(isNew ? "/rules" : `/rules/${encodeURIComponent(e.id)}`, {
+    method: isNew ? "POST" : "PUT",
+    body: JSON.stringify(payload),
+  });
+  if (!data) return;
+  ar.saving = false;
+  ar.editing = null;
+  applyAutoReplyPayload(data);
+  ar.message = dt("autoReply.saved");
+  ar.messageKind = "ok";
+  pushRecent(dt("autoReply.saved"));
+  notify(dt("autoReply.saved"));
+  renderAutoReply();
+  renderOverview();
+}
+
+async function toggleAutoReplyRule(ruleId) {
+  const ar = state.autoReply;
+  const rule = (ar.data?.rules || []).find((r) => r.id === ruleId);
+  if (!rule || ar.saving) return;
+  ar.saving = true;
+  renderAutoReply();
+  const data = await autoReplyRequest(`/rules/${encodeURIComponent(ruleId)}`, {
+    method: "PUT",
+    body: JSON.stringify({ enabled: !rule.enabled }),
+  });
+  if (!data) return;
+  ar.saving = false;
+  applyAutoReplyPayload(data);
+  const msg = dt(rule.enabled ? "autoReply.disabled" : "autoReply.enabled", { name: rule.name || rule.triggers[0] || "" });
+  ar.message = msg;
+  ar.messageKind = "ok";
+  notify(msg);
+  renderAutoReply();
+  renderOverview();
+}
+
+async function deleteAutoReplyRule(ruleId) {
+  const ar = state.autoReply;
+  const rule = (ar.data?.rules || []).find((r) => r.id === ruleId);
+  if (!rule || ar.saving) return;
+  if (!window.confirm(dt("autoReply.confirmDelete", { name: rule.name || rule.triggers[0] || "" }))) return;
+  ar.saving = true;
+  renderAutoReply();
+  const data = await autoReplyRequest(`/rules/${encodeURIComponent(ruleId)}`, { method: "DELETE" });
+  if (!data) return;
+  ar.saving = false;
+  if (ar.editing && ar.editing.id === ruleId) ar.editing = null;
+  applyAutoReplyPayload(data);
+  ar.message = dt("autoReply.deleted");
+  ar.messageKind = "ok";
+  pushRecent(dt("autoReply.deleted"));
+  notify(dt("autoReply.deleted"));
+  renderAutoReply();
+  renderOverview();
+}
+
+const autoReplyBodyEl = $("autoReplyBody");
+if (autoReplyBodyEl) {
+  autoReplyBodyEl.addEventListener("click", (e) => {
+    const filterBtn = e.target.closest?.("[data-ar-filter]");
+    if (filterBtn) {
+      state.autoReply.filter = filterBtn.dataset.arFilter;
+      renderAutoReply();
+      return;
+    }
+    const btn = e.target.closest?.("[data-ar-btn]");
+    if (!btn) return;
+    const kind = btn.dataset.arBtn;
+    const ar = state.autoReply;
+    const id = btn.dataset.id || "";
+    if (kind === "retry") loadAutoReply();
+    else if (kind === "add") {
+      if (!ar.data || ar.saving) return;
+      ar.editing = autoReplyNewDraft();
+      ar.message = "";
+      ar.messageKind = "";
+      renderAutoReply();
+      const ed = $("arEditor");
+      ed?.scrollIntoView({ behavior: "smooth", block: "start" });
+      ed?.querySelector("[data-ar-field='name']")?.focus();
+    } else if (kind === "cancel") {
+      if (ar.saving) return;
+      ar.editing = null;
+      ar.message = "";
+      ar.messageKind = "";
+      renderAutoReply();
+    } else if (kind === "save") saveAutoReplyRule();
+    else if (kind === "edit") {
+      if (!ar.data || ar.saving || !id) return;
+      const rule = ar.data.rules.find((r) => r.id === id);
+      if (!rule) return;
+      ar.editing = autoReplyEditDraft(rule);
+      ar.message = "";
+      ar.messageKind = "";
+      renderAutoReply();
+      const ed = $("arEditor");
+      ed?.scrollIntoView({ behavior: "smooth", block: "start" });
+      ed?.querySelector("[data-ar-field='name']")?.focus();
+    } else if (kind === "toggle") toggleAutoReplyRule(id);
+    else if (kind === "delete") deleteAutoReplyRule(id);
+    else if (kind === "add-response") {
+      const ed = ar.editing;
+      if (!ed || ed.responses.length >= 10) return;
+      ed.responses.push({ type: "text", text: "", title: "", description: "", color: "#5865f2" });
+      renderAutoReply();
+    } else if (kind === "remove-response") {
+      const ed = ar.editing;
+      const i = Number(btn.dataset.i);
+      if (!ed || !Number.isInteger(i)) return;
+      ed.responses.splice(i, 1);
+      renderAutoReply();
+    }
+  });
+
+  autoReplyBodyEl.addEventListener("input", (e) => {
+    const t = e.target;
+    const ar = state.autoReply;
+    if (t?.dataset?.arSearch !== undefined) {
+      ar.search = String(t.value || "");
+      renderAutoReply();
+      const again = autoReplyBodyEl.querySelector("[data-ar-search]");
+      if (again) {
+        again.focus();
+        try { again.setSelectionRange(again.value.length, again.value.length); } catch { /* ignore */ }
+      }
+      return;
+    }
+    const ed = ar.editing;
+    if (!ed || !t?.dataset) return;
+    if (t.dataset.arField === "name" || t.dataset.arField === "triggersText") {
+      ed[t.dataset.arField] = String(t.value || "");
+      return;
+    }
+    if (t.dataset.arRespField && t.dataset.arRespField !== "color") {
+      const r = ed.responses[Number(t.dataset.i)];
+      if (r) r[t.dataset.arRespField] = String(t.value || "");
+    }
+  });
+
+  autoReplyBodyEl.addEventListener("change", (e) => {
+    const t = e.target;
+    const ar = state.autoReply;
+    const ed = ar.editing;
+    if (!ed || !t?.dataset) return;
+    if (t.dataset.arField) {
+      const field = t.dataset.arField;
+      if (field === "cooldown_seconds") {
+        ed.cooldown_seconds = Math.max(0, Math.min(86400, Math.trunc(Number(t.value) || 0)));
+        return;
+      }
+      if (["enabled", "ignore_case", "stop_after_match", "ignore_bots", "ignore_webhooks"].includes(field)) {
+        ed[field] = Boolean(t.checked);
+        return;
+      }
+      if (["match_type", "response_mode", "cooldown_scope"].includes(field)) {
+        ed[field] = String(t.value || "");
+        return;
+      }
+    }
+    if (t.dataset.arRespType !== undefined) {
+      const r = ed.responses[Number(t.dataset.arRespType)];
+      if (r) {
+        r.type = t.value === "embed" ? "embed" : "text";
+        renderAutoReply();
+      }
+      return;
+    }
+    if (t.dataset.arRespField === "color") {
+      const r = ed.responses[Number(t.dataset.i)];
+      if (r) r.color = normalizeLogHex(t.value || "#5865f2");
+      return;
+    }
+    if (t.dataset.arScope) {
+      const kind = t.dataset.arScope;
+      if (ed[kind]) {
+        ed[kind].mode = String(t.value || "all");
+        renderAutoReply();
+      }
+      return;
+    }
+    if (t.dataset.arIds) {
+      const kind = t.dataset.arIds;
+      if (ed[kind]) {
+        ed[kind].ids = [...(t.selectedOptions || [])].map((o) => String(o.value));
+      }
+    }
+  });
+}
+
 /* ---------- Status ---------- */
 
 function renderStatus(status) {
@@ -7210,6 +8246,7 @@ $("refreshBtn").addEventListener("click", async () => {
   await loadLeveling();
   await loadWelcome();
   await loadApplications();
+  await loadAutoReply();
   notify("Dashboard refreshed.");
 });
 

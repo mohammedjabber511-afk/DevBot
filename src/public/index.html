@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#070a12" />
   <title>DevBot — Discord Control Panel</title>
-  <link rel="stylesheet" href="/static/styles.css?v=32" />
+  <link rel="stylesheet" href="/static/styles.css?v=33" />
 </head>
 <body>
   <!-- Guest landing page: the first thing a visitor sees. -->
@@ -225,6 +225,10 @@
           <span class="nav-ico">👋</span> <span data-i18n="nav.welcome">Welcome</span>
           <span class="nav-count" id="countWelcome">0</span>
         </button>
+        <button class="nav-btn" data-tab="auto-reply">
+          <span class="nav-ico">💬</span> <span data-i18n="nav.autoReply">Auto Reply</span>
+          <span class="nav-count" id="countAutoReply">0</span>
+        </button>
         <button class="nav-btn" data-tab="leveling">
           <span class="nav-ico">★</span> <span data-i18n="nav.leveling">Leveling</span>
           <span class="nav-count" id="countLeveling">0</span>
@@ -348,6 +352,12 @@
                 <span class="quick-status" id="ovQuickWelcome">—</span>
                 <span class="arrow">→</span>
               </button>
+              <button class="quick-item" data-open-tab="auto-reply">
+                <span class="quick-ico">💬</span>
+                <span><b data-i18n="quick.autoReply">Auto Reply</b><small data-i18n="quick.autoReplySub">Automatic answers for keywords, with text or embed replies.</small></span>
+                <span class="quick-status" id="ovQuickAutoReply">—</span>
+                <span class="arrow">→</span>
+              </button>
               <button class="quick-item" data-open-tab="leveling">
                 <span class="quick-ico">★</span>
                 <span><b data-i18n="quick.leveling">Leveling</b><small data-i18n="quick.levelingSub">XP, levels, level-up messages and reward roles.</small></span>
@@ -395,6 +405,10 @@
               <button class="glance-item" data-open-tab="welcome">
                 <span data-i18n="glance.welcome">Welcome</span>
                 <b id="ovGlanceWelcome">—</b>
+              </button>
+              <button class="glance-item" data-open-tab="auto-reply">
+                <span data-i18n="glance.autoReply">Auto Reply</span>
+                <b id="ovGlanceAutoReply">—</b>
               </button>
               <button class="glance-item" data-open-tab="leveling">
                 <span data-i18n="glance.leveling">Leveling</span>
@@ -560,6 +574,22 @@
         </div>
       </section>
 
+      <section id="tab-auto-reply" class="tab">
+        <div class="logs-hero">
+          <div class="logs-hero-copy">
+            <span class="logs-kicker" data-i18n="autoReply.kicker">Automatic answers</span>
+            <p class="panel-desc" data-i18n="autoReply.intro">Answer member messages automatically with your own rules. Use text or embed replies with variables, cooldowns and channel or role filters. Free for every server.</p>
+          </div>
+          <div class="logs-summary">
+            <span class="badge brand" id="autoReplyBadge">—</span>
+            <span class="badge" id="autoReplyReadOnly"></span>
+          </div>
+        </div>
+        <div id="autoReplyBody" class="leveling-stack">
+          <div class="empty-state small" data-i18n="autoReply.loading">Loading auto reply rules…</div>
+        </div>
+      </section>
+
       <section id="tab-leveling" class="tab">
         <div class="logs-hero">
           <div class="logs-hero-copy">
@@ -693,6 +723,6 @@
 
   <div id="toast" class="toast hidden" role="status"></div>
 
-  <script src="/static/app.js?v=32"></script>
+  <script src="/static/app.js?v=33"></script>
 </body>
 </html>

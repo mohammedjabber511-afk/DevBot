@@ -15,6 +15,7 @@ import { attachLeveling } from "./leveling.js";
 import { attachWelcome } from "./welcome.js";
 import { attachApplications } from "./applications.js";
 import { attachSpamGuard } from "./spamGuard.js";
+import { attachAutoReply, hasMessageContentIntent } from "./autoReply.js";
 
 function errorMessageFor(error, lang = "en") {
   if (!error) return t(lang, "errors.generic");
@@ -101,6 +102,7 @@ async function main() {
   attachWelcome(client);
   attachApplications(client);
   attachSpamGuard(client);
+  attachAutoReply(client);
   client.db = await getDatabase();
   const allCommands = registerCommands(client);
 
@@ -122,6 +124,7 @@ async function main() {
       commands: client.commands.size,
       uptimeSeconds: Math.round(process.uptime()),
       prefix: config.prefix,
+      messageContentIntent: hasMessageContentIntent(client),
       ...overrides,
     });
   };

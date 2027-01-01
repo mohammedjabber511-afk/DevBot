@@ -7,6 +7,14 @@ import { getGuildSettings, updateGuildSettings, normalizeGuildSettings } from ".
 import { LOG_EVENTS, isLogType, loadLogConfig, normalizeLogColor, updateLogConfig } from "../lib/logConfig.js";
 import { isAutomodFeatureKey, loadAutomodPending, saveAutomodPending, loadSpamGuard, saveSpamGuard } from "../lib/automodConfig.js";
 import {
+  AUTO_REPLY_LIMITS,
+  AUTO_REPLY_VARIABLES,
+  loadAutoReplyConfig,
+  newAutoReplyId,
+  saveAutoReplyConfig,
+  validateAutoReplyRuleInput,
+} from "../lib/autoReplyConfig.js";
+import {
   DEFAULT_LEVELUP_MESSAGE,
   LEVELING_LIMITS,
   loadLevelingConfig,
@@ -1168,6 +1176,88 @@ export function createApp() {
     } catch (err) {
       logger.error("Saving spam timeout settings failed:", err);
       return res.status(500).json({ detail: err.message || "Could not save AutoMod settings." });
+    }
+  });
+
+  // Auto Reply rules, saved per server. Free for every server.
+  function autoReplyResponse(guildId) {
+    const cfg = loadAutoReplyConfig(guildId);
+    const bot = readBotStatus();
+    const intent = typeof bot.messageContentIntent === "boolean" ? bot.messageContentIntent : null;
+    return {
+      guildId,
+      rules: cfg.rules,
+      limits: AUTO_REPLY_LIMITS,
+      variables: AUTO_REPLY_VARIABLES,
+      intents: { message_content: intent },
+    };
+  }
+
+  app.get("/api/guilds/:guildId/auto-reply", requireRead, (req, res) => {
+    const guildId = String(req.params.guildId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    return res.json(autoReplyResponse(guildId));
+  });
+
+  app.post("/api/guilds/:guildId/auto-reply/rules", requireWrite, (req, res) => {
+    const guildId = String(req.params.guildId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    const { value, error } = validateAutoReplyRuleInput(req.body);
+    if (error) return res.status(400).json({ detail: error });
+    try {
+      const cfg = loadAutoReplyConfig(guildId);
+      if (cfg.rules.length >= AUTO_REPLY_LIMITS.rules) {
+        return res.status(400).json({ detail: `You can add up to ${AUTO_REPLY_LIMITS.rules} auto reply rules.` });
+      }
+      const rule = { ...value, id: newAutoReplyId() };
+      cfg.rules.push(rule);
+      saveAutoReplyConfig(guildId, cfg);
+      return res.json({ ...autoReplyResponse(guildId), rule });
+    } catch (err) {
+      logger.error("Saving auto reply rule failed:", err);
+      return res.status(500).json({ detail: err.message || "Could not save the auto reply rule." });
+    }
+  });
+
+  app.put("/api/guilds/:guildId/auto-reply/rules/:ruleId", requireWrite, (req, res) => {
+    const guildId = String(req.params.guildId);
+    const ruleId = String(req.params.ruleId || "");
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    if (!/^ar_[a-f0-9]{6,16}$/.test(ruleId)) return res.status(400).json({ detail: "Invalid rule ID." });
+    if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+      return res.status(400).json({ detail: "Invalid payload." });
+    }
+    try {
+      const cfg = loadAutoReplyConfig(guildId);
+      const index = cfg.rules.findIndex((r) => r.id === ruleId);
+      if (index < 0) return res.status(404).json({ detail: "Auto reply rule not found." });
+      const merged = { ...cfg.rules[index], ...req.body, id: ruleId };
+      const { value, error } = validateAutoReplyRuleInput(merged);
+      if (error) return res.status(400).json({ detail: error });
+      cfg.rules[index] = value;
+      saveAutoReplyConfig(guildId, cfg);
+      return res.json({ ...autoReplyResponse(guildId), rule: value });
+    } catch (err) {
+      logger.error("Saving auto reply rule failed:", err);
+      return res.status(500).json({ detail: err.message || "Could not save the auto reply rule." });
+    }
+  });
+
+  app.delete("/api/guilds/:guildId/auto-reply/rules/:ruleId", requireWrite, (req, res) => {
+    const guildId = String(req.params.guildId);
+    const ruleId = String(req.params.ruleId || "");
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    if (!/^ar_[a-f0-9]{6,16}$/.test(ruleId)) return res.status(400).json({ detail: "Invalid rule ID." });
+    try {
+      const cfg = loadAutoReplyConfig(guildId);
+      const before = cfg.rules.length;
+      cfg.rules = cfg.rules.filter((r) => r.id !== ruleId);
+      if (cfg.rules.length === before) return res.status(404).json({ detail: "Auto reply rule not found." });
+      saveAutoReplyConfig(guildId, cfg);
+      return res.json({ ...autoReplyResponse(guildId), deleted: ruleId });
+    } catch (err) {
+      logger.error("Deleting auto reply rule failed:", err);
+      return res.status(500).json({ detail: err.message || "Could not delete the auto reply rule." });
     }
   });
 

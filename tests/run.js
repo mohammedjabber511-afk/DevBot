@@ -22,7 +22,7 @@ const { generalCommands } = await import("../src/bot/commands/general.js");
 const { moderationCommands } = await import("../src/bot/commands/moderation.js");
 const { createApp } = await import("../src/server/app.js");
 const { sanitizeNextPath, BOT_PERMISSIONS, AuthService } = await import("../src/server/oauth.js");
-const { APPLICATION_CONFIG_PATH, AUTOMOD_CONFIG_PATH, COMMAND_CONFIG_PATH, GUILD_SETTINGS_PATH, LEVELING_CONFIG_PATH, LEVELS_PATH, LOG_CONFIG_PATH, STATUS_PATH, TICKET_CONFIG_PATH, WELCOME_CONFIG_PATH, WELCOME_BACKGROUND_DIR } = await import("../src/config.js");
+const { APPLICATION_CONFIG_PATH, AUTOMOD_CONFIG_PATH, AUTO_REPLY_CONFIG_PATH, COMMAND_CONFIG_PATH, GUILD_SETTINGS_PATH, LEVELING_CONFIG_PATH, LEVELS_PATH, LOG_CONFIG_PATH, STATUS_PATH, TICKET_CONFIG_PATH, WELCOME_CONFIG_PATH, WELCOME_BACKGROUND_DIR } = await import("../src/config.js");
 const {
   APPLICATION_LIMITS,
   DEFAULT_ACCEPT_MESSAGE,
@@ -1155,6 +1155,7 @@ const backupGuildSettings = fs.existsSync(GUILD_SETTINGS_PATH) ? fs.readFileSync
 const backupLogConfig = fs.existsSync(LOG_CONFIG_PATH) ? fs.readFileSync(LOG_CONFIG_PATH) : null;
 const backupTicketConfig = fs.existsSync(TICKET_CONFIG_PATH) ? fs.readFileSync(TICKET_CONFIG_PATH) : null;
 const backupAutomodConfig = fs.existsSync(AUTOMOD_CONFIG_PATH) ? fs.readFileSync(AUTOMOD_CONFIG_PATH) : null;
+const backupAutoReplyConfig = fs.existsSync(AUTO_REPLY_CONFIG_PATH) ? fs.readFileSync(AUTO_REPLY_CONFIG_PATH) : null;
 const backupApplicationConfig = fs.existsSync(APPLICATION_CONFIG_PATH) ? fs.readFileSync(APPLICATION_CONFIG_PATH) : null;
 const testGuildId = "987654321098765432";
 const app = createApp();
@@ -1729,6 +1730,218 @@ try {
     assert.equal(onDisk.guilds[testGuildId].role_given.channel_id, "77");
   });
 
+  await test("Auto reply rules save per server", async () => {
+    const id = testGuildId;
+    const url = `${base}/api/guilds/${id}/auto-reply`;
+    assert.equal((await fetch(`${base}/api/guilds/bad-id/auto-reply`)).status, 400);
+    const initial = await (await fetch(url)).json();
+    assert.deepEqual(initial.rules, []);
+    assert.equal(initial.intents.message_content, null);
+    assert.ok(initial.variables.includes("{mention}"));
+    const headers = { "Content-Type": "application/json", "X-Panel-Key": key };
+    assert.equal((await fetch(`${url}/rules`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).status, 401);
+    const noTriggers = await fetch(`${url}/rules`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ triggers: [], responses: [{ type: "text", text: "hi" }] }),
+    });
+    assert.equal(noTriggers.status, 400);
+    assert.equal((await noTriggers.json()).detail, "Add at least one trigger.");
+
+    const created = await fetch(`${url}/rules`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        name: "Greeting",
+        match_type: "contains",
+        ignore_case: true,
+        triggers: ["hello", "HELLO", "hi"],
+        response_mode: "random",
+        responses: [
+          { type: "text", text: "Hi {mention}" },
+          { type: "embed", title: "Hello", description: "From {server}", color: "#12AB34" },
+        ],
+        cooldown_seconds: 30,
+        cooldown_scope: "user",
+        channels: { mode: "only", ids: ["111"] },
+        roles: { mode: "exclude", ids: ["222"] },
+      }),
+    });
+    assert.equal(created.status, 200);
+    const createdBody = await created.json();
+    assert.match(createdBody.rule.id, /^ar_[a-f0-9]{8}$/);
+    assert.deepEqual(createdBody.rule.triggers, ["hello", "hi"]);
+    assert.equal(createdBody.rule.responses[1].color, "#12ab34");
+    const ruleId = createdBody.rule.id;
+
+    const loaded = await (await fetch(url)).json();
+    assert.equal(loaded.rules.length, 1);
+    assert.equal(loaded.rules[0].name, "Greeting");
+    const other = await (await fetch(`${base}/api/guilds/444444444444444444/auto-reply`)).json();
+    assert.equal(other.rules.length, 0);
+
+    const toggled = await fetch(`${url}/rules/${ruleId}`, { method: "PUT", headers, body: JSON.stringify({ enabled: false }) });
+    assert.equal(toggled.status, 200);
+    assert.equal((await toggled.json()).rule.enabled, false);
+    const badCooldown = await fetch(`${url}/rules/${ruleId}`, { method: "PUT", headers, body: JSON.stringify({ cooldown_seconds: 999999 }) });
+    assert.equal(badCooldown.status, 400);
+    const missing = await fetch(`${url}/rules/ar_00000000`, { method: "PUT", headers, body: JSON.stringify({ enabled: true }) });
+    assert.equal(missing.status, 404);
+
+    const onDisk = JSON.parse(fs.readFileSync(AUTO_REPLY_CONFIG_PATH, "utf8"));
+    assert.equal(onDisk.guilds[id].rules[0].id, ruleId);
+    assert.equal(onDisk.guilds[id].rules[0].enabled, false);
+
+    const removed = await fetch(`${url}/rules/${ruleId}`, { method: "DELETE", headers });
+    assert.equal(removed.status, 200);
+    assert.equal((await removed.json()).rules.length, 0);
+    assert.equal((await fetch(`${url}/rules/${ruleId}`, { method: "DELETE", headers })).status, 404);
+  });
+
+  await test("Auto reply bot answers matching messages", async () => {
+    const { handleAutoReplyMessage, resetAutoReplyRuntime } = await import("../src/bot/autoReply.js");
+    const { matchAutoReplyRule, renderAutoReplyText, scopeAllows } = await import("../src/lib/autoReplyConfig.js");
+    resetAutoReplyRuntime();
+    const sent = [];
+    const channel = {
+      id: "222",
+      name: "general",
+      send: async (payload) => {
+        sent.push(payload);
+      },
+    };
+    const guild = { id: "987654321098765432", name: "Dev Server" };
+    let seq = 0;
+    const makeMessage = (over = {}) => {
+      seq += 1;
+      return {
+        id: `m${seq}`,
+        guild,
+        guildId: guild.id,
+        channelId: "222",
+        channel,
+        author: { id: "999", bot: false, username: "mohamed" },
+        member: { id: "999", displayName: "Mohamed", user: { id: "999", username: "mohamed" }, roles: { cache: new Map() } },
+        content: "hello there",
+        ...over,
+      };
+    };
+    const client = { user: { id: "1" }, options: { intents: { has: () => true } } };
+    const rule = (over = {}) => ({
+      id: "ar_aaaaaaaa",
+      name: "Greeting",
+      enabled: true,
+      match_type: "contains",
+      ignore_case: true,
+      triggers: ["hello"],
+      response_mode: "fixed",
+      responses: [{ type: "text", text: "Hi {mention} from {user} ({username}) in {server} / {channel}" }],
+      cooldown_seconds: 0,
+      cooldown_scope: "rule",
+      stop_after_match: true,
+      ignore_bots: true,
+      ignore_webhooks: true,
+      channels: { mode: "all", ids: [] },
+      roles: { mode: "all", ids: [] },
+      ...over,
+    });
+    const cfg = (rules) => ({ rules });
+
+    // Matching types and case folding.
+    assert.equal(matchAutoReplyRule(rule({ match_type: "exact" }), "  HeLLo  "), true);
+    assert.equal(matchAutoReplyRule(rule({ match_type: "exact" }), "hello there"), false);
+    assert.equal(matchAutoReplyRule(rule({ match_type: "starts_with" }), "hello there"), true);
+    assert.equal(matchAutoReplyRule(rule({ match_type: "starts_with" }), "say hello"), false);
+    assert.equal(matchAutoReplyRule(rule({ ignore_case: false }), "HELLO"), false);
+    assert.equal(scopeAllows({ mode: "only", ids: ["111"] }, "222"), false);
+    assert.equal(scopeAllows({ mode: "exclude", ids: ["111"] }, "222"), true);
+    assert.equal(scopeAllows({ mode: "only", ids: ["r1"] }, ["r1", "r2"], { isRole: true }), true);
+    assert.equal(
+      renderAutoReplyText("{user} ({username}) {server} {channel}", {
+        member: { id: "1", displayName: "Mo", user: { username: "mo" } },
+        guild: { name: "G" },
+        channel: { name: "gen" },
+      }),
+      "Mo (mo) G #gen",
+    );
+
+    // First match replies with variables; a second matching rule is skipped.
+    const both = cfg([
+      rule(),
+      rule({ id: "ar_bbbbbbbb", triggers: ["hello"], responses: [{ type: "text", text: "Second reply" }] }),
+    ]);
+    const first = await handleAutoReplyMessage(makeMessage(), client, { config: both, now: 1000 });
+    assert.equal(first.status, "replied");
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].content, "Hi <@999> from Mohamed (mohamed) in Dev Server / #general");
+    assert.deepEqual(sent[0].allowedMentions.users, ["999"]);
+    assert.deepEqual(sent[0].allowedMentions.parse, []);
+
+    // Same message id is not answered twice.
+    const msg = makeMessage();
+    await handleAutoReplyMessage(msg, client, { config: both, now: 2000 });
+    const dup = await handleAutoReplyMessage(msg, client, { config: both, now: 2001 });
+    assert.equal(dup.status, "duplicate");
+
+    // Bots, webhooks, disabled rules and the bot itself are ignored.
+    assert.equal((await handleAutoReplyMessage(makeMessage({ author: { id: "5", bot: true } }), client, { config: both })).status, "no_match");
+    assert.equal((await handleAutoReplyMessage(makeMessage({ author: { id: "5", bot: false }, webhookId: "w1" }), client, { config: both })).status, "no_match");
+    assert.equal((await handleAutoReplyMessage(makeMessage(), client, { config: cfg([rule({ enabled: false })]) })).status, "no_match");
+    assert.equal((await handleAutoReplyMessage(makeMessage({ author: { id: "1", bot: false } }), client, { config: both })).status, "ignored");
+
+    // Missing Message Content intent returns a clear status instead of silence.
+    const noIntent = { user: { id: "1" }, options: { intents: { has: () => false } } };
+    const missing = await handleAutoReplyMessage(makeMessage({ content: "" }), noIntent, { config: both });
+    assert.equal(missing.status, "missing_intent");
+
+    // Cooldown per member: the same member waits, another member gets a reply.
+    resetAutoReplyRuntime();
+    sent.length = 0;
+    const cool = cfg([rule({ cooldown_seconds: 60, cooldown_scope: "user" })]);
+    assert.equal((await handleAutoReplyMessage(makeMessage(), client, { config: cool, now: 1000 })).status, "replied");
+    const blocked = await handleAutoReplyMessage(makeMessage(), client, { config: cool, now: 2000 });
+    assert.equal(blocked.status, "no_match");
+    const otherMember = makeMessage({
+      author: { id: "888", bot: false, username: "sara" },
+      member: { id: "888", displayName: "Sara", user: { username: "sara" }, roles: { cache: new Map() } },
+    });
+    assert.equal((await handleAutoReplyMessage(otherMember, client, { config: cool, now: 2000 })).status, "replied");
+    assert.equal((await handleAutoReplyMessage(makeMessage(), client, { config: cool, now: 61000 })).status, "replied");
+
+    // Random mode picks from all replies; embed replies use an embed payload.
+    resetAutoReplyRuntime();
+    sent.length = 0;
+    const randomCfg = cfg([
+      rule({
+        response_mode: "random",
+        triggers: ["hello"],
+        responses: [
+          { type: "text", text: "A" },
+          { type: "embed", title: "T {server}", description: "D {channel}", color: "#ff0000" },
+        ],
+      }),
+    ]);
+    await handleAutoReplyMessage(makeMessage(), client, { config: randomCfg, random: 0 });
+    assert.equal(sent[0].content, "A");
+    await handleAutoReplyMessage(makeMessage(), client, { config: randomCfg, random: 0.99 });
+    assert.equal(sent[1].embeds[0].title, "T Dev Server");
+    assert.equal(sent[1].embeds[0].description, "D #general");
+    assert.equal(sent[1].embeds[0].color, 0xff0000);
+
+    // Channel and role filters from the saved rule are enforced.
+    resetAutoReplyRuntime();
+    sent.length = 0;
+    const scoped = cfg([rule({ channels: { mode: "exclude", ids: ["222"] } })]);
+    assert.equal((await handleAutoReplyMessage(makeMessage(), client, { config: scoped })).status, "no_match");
+    const roleOnly = cfg([rule({ roles: { mode: "only", ids: ["r1"] } })]);
+    assert.equal((await handleAutoReplyMessage(makeMessage(), client, { config: roleOnly })).status, "no_match");
+    const withRole = makeMessage({
+      member: { id: "999", displayName: "Mohamed", user: { username: "mohamed" }, roles: { cache: new Map([["r1", {}]]) } },
+    });
+    assert.equal((await handleAutoReplyMessage(withRole, client, { config: roleOnly })).status, "replied");
+    assert.equal(sent.length, 1);
+  });
+
   await test("dashboard index and static assets are served", async () => {
     const page = await fetch(`${base}/`);
     assert.equal(page.status, 200);
@@ -1736,8 +1949,14 @@ try {
     const statusRes = await fetch(`${base}/api/status`);
     assert.equal(statusRes.headers.get("cache-control"), "no-store");
     const html = await page.text();
-    assert.match(html, /app\.js\?v=32/);
-    assert.match(html, /styles\.css\?v=32/);
+    assert.match(html, /app\.js\?v=33/);
+    assert.match(html, /styles\.css\?v=33/);
+    // Auto reply tab and its controls exist in the dashboard.
+    assert.match(html, /data-tab="auto-reply"/);
+    assert.match(html, /id="tab-auto-reply"/);
+    assert.match(html, /id="autoReplyBody"/);
+    assert.match(html, /id="ovGlanceAutoReply"/);
+    assert.match(html, /id="ovQuickAutoReply"/);
     // Staff applications tab and its controls exist in the dashboard.
     assert.match(html, /data-tab="applications"/);
     assert.match(html, /id="tab-applications"/);
@@ -1746,6 +1965,14 @@ try {
     assert.match(html, /id="ovGlanceApplications"/);
     assert.match(html, /id="ovQuickApplications"/);
     const appSource = await fs.promises.readFile("src/public/app.js", "utf8");
+    assert.match(appSource, /function renderAutoReply/);
+    assert.match(appSource, /async function saveAutoReplyRule/);
+    assert.match(appSource, /\/auto-reply\$\{path\}/);
+    assert.ok(appSource.includes('"nav.autoReply": "الرد التلقائي"'));
+    assert.ok(appSource.includes('"nav.autoReply": "Auto-Antwort"'));
+    const botSource = await fs.promises.readFile("src/bot/autoReply.js", "utf8");
+    assert.match(botSource, /attachAutoReply/);
+    assert.match(botSource, /missing_intent/);
     assert.match(appSource, /function renderApplications/);
     assert.match(appSource, /async function publishApplicationPanel/);
     assert.match(appSource, /async function addApplicationQuestion/);
@@ -3079,6 +3306,15 @@ try {
       if (!Object.keys(cleaned.guilds).length) {
         fs.writeFileSync(AUTOMOD_CONFIG_PATH, JSON.stringify({}, null, 2));
       }
+    }
+  }
+  if (backupAutoReplyConfig) {
+    fs.writeFileSync(AUTO_REPLY_CONFIG_PATH, backupAutoReplyConfig);
+  } else if (fs.existsSync(AUTO_REPLY_CONFIG_PATH)) {
+    const cleaned = JSON.parse(fs.readFileSync(AUTO_REPLY_CONFIG_PATH, "utf8"));
+    if (cleaned.guilds) {
+      for (const id of [testGuildId, "444444444444444444"]) delete cleaned.guilds[id];
+      fs.writeFileSync(AUTO_REPLY_CONFIG_PATH, JSON.stringify(cleaned, null, 2));
     }
   }
   if (backupLogConfig) {
