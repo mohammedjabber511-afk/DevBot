@@ -1247,7 +1247,9 @@ const DASH_T = {
     "am.minutes": "minutes (0 = off)",
     "am.limit": "Mention limit",
     "am.raid": "Block mention raids",
-    "am.spamNote": "Discord detects fast repeated messages automatically. No extra settings are needed.",
+    "am.spamNote": "Discord blocks fast repeated messages automatically. Discord does not allow a timeout on spam rules, so DevBot applies the timeout below. Set it to 0 to turn it off.",
+    "am.spamMax": "Max messages in window",
+    "am.spamWindow": "Time window (seconds)",
     "am.saved": "saved",
     "am.enabled": "enabled",
     "am.disabled": "disabled",
@@ -1895,7 +1897,9 @@ const DASH_T = {
     "am.minutes": "دقائق (0 = إيقاف)",
     "am.limit": "حد المنشنات",
     "am.raid": "حظر هجمات المنشن",
-    "am.spamNote": "ديسكورد يكتشف الرسائل المتكررة بسرعة تلقائيًا. ما يحتاج إعدادات إضافية.",
+    "am.spamNote": "ديسكورد يحظر الرسائل المتكررة بسرعة تلقائيًا. ديسكورد ما يسمحش بتايم أوت في قواعد السبام، فـ DevBot يطبّق التايم أوت اللي تحت. خلّيها 0 لإيقافه.",
+    "am.spamMax": "أقصى عدد رسائل في النافذة",
+    "am.spamWindow": "مدة النافذة (ثانية)",
     "am.saved": "تم الحفظ",
     "am.enabled": "مفعل",
     "am.disabled": "موقوف",
@@ -2543,7 +2547,9 @@ const DASH_T = {
     "am.minutes": "Minuten (0 = aus)",
     "am.limit": "Mention-Limit",
     "am.raid": "Mention-Raids blockieren",
-    "am.spamNote": "Discord erkennt schnelle Wiederholungen automatisch. Keine weiteren Einstellungen nötig.",
+    "am.spamNote": "Discord blockiert schnelle Wiederholungen automatisch. Discord erlaubt keinen Timeout bei Spam-Regeln, daher setzt DevBot den Timeout unten. 0 schaltet ihn aus.",
+    "am.spamMax": "Max. Nachrichten im Fenster",
+    "am.spamWindow": "Zeitfenster (Sekunden)",
     "am.saved": "gespeichert",
     "am.enabled": "aktiviert",
     "am.disabled": "deaktiviert",
@@ -2805,6 +2811,9 @@ function defaultAutomodDraft() {
     exemptChannels: [],
     alertChannel: "",
     timeoutMin: 0,
+    spamMax: 5,
+    spamWindow: 10,
+    spamTimeout: 0,
   };
 }
 
@@ -2873,7 +2882,8 @@ function automodPayload(feature, draft) {
   if (draft.alertChannel && /^\d{1,25}$/.test(String(draft.alertChannel))) {
     actions.push({ type: 2, metadata: { channel_id: String(draft.alertChannel) } });
   }
-  const mins = Number(draft.timeoutMin) || 0;
+  // Discord does not allow a timeout action on SPAM rules. DevBot applies the spam timeout itself.
+  const mins = feature.triggerType === 3 ? 0 : Number(draft.timeoutMin) || 0;
   if (mins > 0) {
     actions.push({ type: 3, metadata: { duration_seconds: Math.round(Math.min(mins, 40320) * 60) } });
   }
@@ -2972,6 +2982,34 @@ async function commitAutomod(key, { keepOpen = false } = {}) {
       renderAutomod();
       return;
     }
+    notify(err.message, true);
+  }
+  renderAutomod();
+}
+
+// Saves the DevBot spam timeout settings (Discord does not allow a timeout on SPAM rules).
+async function commitSpamGuard() {
+  const draft = state.automodDraft.spam;
+  if (!draft) return;
+  if (!state.me?.authenticated) {
+    notify(dt("msg.loginNeeded"), true);
+    renderAutomod();
+    return;
+  }
+  try {
+    const saved = await apiFetch(`/api/guilds/${encodeURIComponent(String(state.guildId))}/spam-guard`, {
+      method: "PUT",
+      body: JSON.stringify({
+        max_messages: draft.spamMax,
+        window_seconds: draft.spamWindow,
+        timeout_minutes: draft.spamTimeout,
+      }),
+    });
+    draft.spamMax = Number(saved?.max_messages) || draft.spamMax;
+    draft.spamWindow = Number(saved?.window_seconds) || draft.spamWindow;
+    draft.spamTimeout = Number(saved?.timeout_minutes) || 0;
+    notify(`${dt("am.spam.name")}: ${dt("am.saved")}`);
+  } catch (err) {
     notify(err.message, true);
   }
   renderAutomod();
@@ -3162,6 +3200,12 @@ function automodFeatureCard(feature) {
     </div>`);
   }
   if (feature.key === "spam") {
+    const spamMax = Math.max(2, Math.min(50, Number(draft.spamMax) || 5));
+    const spamWindow = Math.max(3, Math.min(120, Number(draft.spamWindow) || 10));
+    fields.push(`<div class="am-grid2">
+      <div class="field"><label for="amSpamMax">${escapeHtml(dt("am.spamMax"))}</label><input id="amSpamMax" type="number" min="2" max="50" step="1" data-am-spam-max="${key}" value="${spamMax}" ${dis} /></div>
+      <div class="field"><label for="amSpamWindow">${escapeHtml(dt("am.spamWindow"))}</label><input id="amSpamWindow" type="number" min="3" max="120" step="1" data-am-spam-window="${key}" value="${spamWindow}" ${dis} /></div>
+    </div>`);
     fields.push(`<p class="am-note">${escapeHtml(dt("am.spamNote"))}</p>`);
   }
 
@@ -3190,9 +3234,11 @@ function automodFeatureCard(feature) {
             ${channelOptions(alertChannels, draft.alertChannel ? [String(draft.alertChannel)] : [])}
           </select>
         </div>
-        <div class="am-action ${Number(draft.timeoutMin) > 0 ? "active" : ""}">
+        <div class="am-action ${Number(feature.key === "spam" ? draft.spamTimeout : draft.timeoutMin) > 0 ? "active" : ""}">
           <div class="am-act-main"><span class="am-act-ico">◷</span><span>${escapeHtml(dt("am.timeout"))}</span></div>
-          <input type="number" min="0" max="40320" data-am-timeout="${key}" value="${Number(draft.timeoutMin) || 0}" ${dis} aria-label="${escapeHtml(dt("am.timeoutDuration"))}" />
+          ${feature.key === "spam"
+            ? `<input type="number" min="0" max="40320" data-am-spam-timeout="${key}" value="${Number(draft.spamTimeout) || 0}" ${dis} aria-label="${escapeHtml(dt("am.timeoutDuration"))}" />`
+            : `<input type="number" min="0" max="40320" data-am-timeout="${key}" value="${Number(draft.timeoutMin) || 0}" ${dis} aria-label="${escapeHtml(dt("am.timeoutDuration"))}" />`}
           <span class="am-note">${escapeHtml(dt("am.minutes"))}</span>
         </div>
       </div>
@@ -3290,14 +3336,17 @@ async function loadAutomod() {
   renderAutomod();
   const gid = encodeURIComponent(requestedGuild);
   let pending = {};
+  let spamGuard = null;
   try {
-    const [rules, pendingRes] = await Promise.all([
+    const [rules, pendingRes, spamGuardRes] = await Promise.all([
       apiFetch(`/api/discord/guilds/${gid}/automod`),
       apiFetch(`/api/guilds/${gid}/automod-pending`).catch(() => ({ drafts: {} })),
+      apiFetch(`/api/guilds/${gid}/spam-guard`).catch(() => null),
     ]);
     if (String(state.guildId) !== requestedGuild) return;
     state.automod = Array.isArray(rules) ? rules : [];
     pending = pendingRes && pendingRes.drafts && typeof pendingRes.drafts === "object" ? pendingRes.drafts : {};
+    spamGuard = spamGuardRes && typeof spamGuardRes === "object" ? spamGuardRes : null;
     state.automodStatus = "ready";
   } catch (err) {
     if (String(state.guildId) !== requestedGuild) return;
@@ -3317,6 +3366,13 @@ async function loadAutomod() {
     }
     state.automodDraft[f.key] = draft;
   });
+  // Bot spam timeout settings come from the server storage, not from the Discord rule.
+  const spamDraft = state.automodDraft.spam;
+  if (spamDraft && spamGuard) {
+    spamDraft.spamMax = Number(spamGuard.max_messages) || 5;
+    spamDraft.spamWindow = Number(spamGuard.window_seconds) || 10;
+    spamDraft.spamTimeout = Number(spamGuard.timeout_minutes) || 0;
+  }
   renderAutomod();
 }
 
@@ -3470,6 +3526,13 @@ $("automodList").addEventListener("change", async (e) => {
   if ("amLimit" in t.dataset) draft.limit = Number(t.value) || 5;
   if ("amRaid" in t.dataset) draft.raid = t.checked;
   if ("amAlert" in t.dataset) draft.alertChannel = t.value;
+  if ("amSpamTimeout" in t.dataset || "amSpamMax" in t.dataset || "amSpamWindow" in t.dataset) {
+    if ("amSpamTimeout" in t.dataset) draft.spamTimeout = Math.max(0, Math.min(40320, Math.round(Number(t.value) || 0)));
+    if ("amSpamMax" in t.dataset) draft.spamMax = Math.max(2, Math.min(50, Math.round(Number(t.value) || 5)));
+    if ("amSpamWindow" in t.dataset) draft.spamWindow = Math.max(3, Math.min(120, Math.round(Number(t.value) || 10)));
+    await commitSpamGuard();
+    return;
+  }
   if ("amTimeout" in t.dataset) draft.timeoutMin = Math.max(0, Math.min(40320, Number(t.value) || 0));
   await commitAutomod(key);
 });

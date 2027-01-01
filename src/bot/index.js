@@ -14,6 +14,7 @@ import { attachTickets } from "./tickets.js";
 import { attachLeveling } from "./leveling.js";
 import { attachWelcome } from "./welcome.js";
 import { attachApplications } from "./applications.js";
+import { attachSpamGuard } from "./spamGuard.js";
 
 function errorMessageFor(error, lang = "en") {
   if (!error) return t(lang, "errors.generic");
@@ -99,6 +100,7 @@ async function main() {
   attachLeveling(client);
   attachWelcome(client);
   attachApplications(client);
+  attachSpamGuard(client);
   client.db = await getDatabase();
   const allCommands = registerCommands(client);
 

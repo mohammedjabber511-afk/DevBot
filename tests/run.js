@@ -1553,6 +1553,75 @@ try {
     assert.deepEqual(loadAutomodPending(id).links, { exempt_roles: [], exempt_channels: ["5"] });
   });
 
+  await test("AutoMod spam timeout saves per server", async () => {
+    const id = "123456789012345678";
+    const url = `${base}/api/guilds/${id}/spam-guard`;
+    assert.equal((await fetch(`${base}/api/guilds/bad-id/spam-guard`)).status, 400);
+    const initial = await (await fetch(url)).json();
+    assert.deepEqual(initial, { guildId: id, max_messages: 5, window_seconds: 10, timeout_minutes: 0 });
+
+    const headers = { "Content-Type": "application/json", "X-Panel-Key": key };
+    assert.equal((await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: "{}" })).status, 401);
+    const badTimeout = await fetch(url, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ max_messages: 5, window_seconds: 10, timeout_minutes: 50000 }),
+    });
+    assert.equal(badTimeout.status, 400);
+
+    const saved = await fetch(url, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ max_messages: 4, window_seconds: 12, timeout_minutes: 15 }),
+    });
+    assert.equal(saved.status, 200);
+    assert.deepEqual(await saved.json(), { guildId: id, max_messages: 4, window_seconds: 12, timeout_minutes: 15 });
+    assert.deepEqual(await (await fetch(url)).json(), { guildId: id, max_messages: 4, window_seconds: 12, timeout_minutes: 15 });
+    // Other servers keep their own settings.
+    const other = await (await fetch(`${base}/api/guilds/444444444444444444/spam-guard`)).json();
+    assert.equal(other.timeout_minutes, 0);
+
+    // The bot times out a member who sends more messages than allowed in the window.
+    const { handleSpamGuardMessage, resetSpamGuardRuntime } = await import("../src/bot/spamGuard.js");
+    resetSpamGuardRuntime();
+    const timedOut = [];
+    const member = {
+      id: "999999999999999999",
+      permissions: { has: () => false },
+      roles: { cache: new Map() },
+      timeout: async (ms, reason) => timedOut.push({ ms, reason }),
+    };
+    const message = {
+      guild: { id, channels: { fetch: async () => null } },
+      guildId: id,
+      channelId: "555",
+      author: { id: member.id, bot: false, tag: "spammer#0001" },
+      member,
+      content: "hi",
+    };
+    const client = { user: { id: "1", tag: "DevBot#0001" } };
+    const exempt = { exemptRoles: new Set(), exemptChannels: new Set() };
+    const results = [];
+    for (let i = 0; i < 5; i += 1) {
+      results.push(await handleSpamGuardMessage(message, client, { now: 1000 + i * 100, exempt }));
+    }
+    assert.equal(timedOut.length, 1);
+    assert.equal(timedOut[0].ms, 15 * 60_000);
+    assert.equal(results[4].status, "timed_out");
+    // A member with a moderation permission is never timed out.
+    resetSpamGuardRuntime();
+    const staff = { ...member, id: "888888888888888888", permissions: { has: (p) => p === "ManageMessages" }, timeout: async () => timedOut.push({ staff: true }) };
+    for (let i = 0; i < 5; i += 1) {
+      await handleSpamGuardMessage({ ...message, author: { id: staff.id, bot: false, tag: "mod#0001" }, member: staff }, client, { now: 1000 + i * 100, exempt });
+    }
+    assert.equal(timedOut.length, 1);
+    // Timeout 0 turns the guard off.
+    await fetch(url, { method: "PUT", headers, body: JSON.stringify({ max_messages: 4, window_seconds: 12, timeout_minutes: 0 }) });
+    resetSpamGuardRuntime();
+    const off = await handleSpamGuardMessage(message, client, { now: 2000, exempt });
+    assert.equal(off.status, "disabled");
+  });
+
   await test("AutoMod cards, dashboard language, and single slash command registration", async () => {
     const fs = await import("node:fs");
     const appJs = await fs.promises.readFile("src/public/app.js", "utf8");
@@ -1667,8 +1736,8 @@ try {
     const statusRes = await fetch(`${base}/api/status`);
     assert.equal(statusRes.headers.get("cache-control"), "no-store");
     const html = await page.text();
-    assert.match(html, /app\.js\?v=31/);
-    assert.match(html, /styles\.css\?v=31/);
+    assert.match(html, /app\.js\?v=32/);
+    assert.match(html, /styles\.css\?v=32/);
     // Staff applications tab and its controls exist in the dashboard.
     assert.match(html, /data-tab="applications"/);
     assert.match(html, /id="tab-applications"/);

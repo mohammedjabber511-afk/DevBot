@@ -35,6 +35,57 @@ export function isAutomodFeatureKey(key) {
   return AUTOMOD_FEATURE_KEYS.includes(String(key));
 }
 
+// Bot-side spam protection. Discord does not allow a timeout action on SPAM rules,
+// so DevBot times out members who send too many messages in a short window.
+export const SPAM_GUARD_DEFAULTS = { max_messages: 5, window_seconds: 10, timeout_minutes: 0 };
+
+function clampInt(value, min, max, fallback) {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= min && n <= max ? n : fallback;
+}
+
+export function normalizeSpamGuard(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  return {
+    max_messages: clampInt(src.max_messages, 2, 50, SPAM_GUARD_DEFAULTS.max_messages),
+    window_seconds: clampInt(src.window_seconds, 3, 120, SPAM_GUARD_DEFAULTS.window_seconds),
+    timeout_minutes: clampInt(src.timeout_minutes, 0, 40320, SPAM_GUARD_DEFAULTS.timeout_minutes),
+  };
+}
+
+export function loadSpamGuard(guildId = "") {
+  const gid = String(guildId ?? "").trim();
+  const all = readRaw();
+  const stored = /^\d{1,25}$/.test(gid) && all.guilds && typeof all.guilds === "object" ? all.guilds[gid] : null;
+  return normalizeSpamGuard(stored && typeof stored === "object" ? stored.spam_guard : null);
+}
+
+// Saves the spam timeout settings of one server. Verifies the write by reading it back from disk.
+export function saveSpamGuard(guildId, data) {
+  const gid = String(guildId ?? "").trim();
+  if (!/^\d{1,25}$/.test(gid)) throw new Error("Server ID is required to save AutoMod settings.");
+  const entry = normalizeSpamGuard(data);
+  const all = readRaw();
+  if (!all.guilds || typeof all.guilds !== "object") all.guilds = {};
+  if (!all.guilds[gid] || typeof all.guilds[gid] !== "object") all.guilds[gid] = {};
+  all.guilds[gid].spam_guard = entry;
+
+  fs.mkdirSync(path.dirname(AUTOMOD_CONFIG_PATH), { recursive: true });
+  const tmp = `${AUTOMOD_CONFIG_PATH}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(all, null, 2) + "\n", "utf8");
+  fs.renameSync(tmp, AUTOMOD_CONFIG_PATH);
+
+  const stored = loadSpamGuard(gid);
+  if (
+    stored.max_messages !== entry.max_messages ||
+    stored.window_seconds !== entry.window_seconds ||
+    stored.timeout_minutes !== entry.timeout_minutes
+  ) {
+    throw new Error("AutoMod settings were not saved. Check that the data folder is writable.");
+  }
+  return entry;
+}
+
 // Pending exempt roles/channels for a feature that has no Discord rule yet. Kept per server.
 export function loadAutomodPending(guildId = "") {
   const gid = String(guildId ?? "").trim();

@@ -5,7 +5,7 @@ import { config, PUBLIC_DIR, ROOT_DIR } from "../config.js";
 import { loadCommandConfig, saveCommandConfig, normalizeCommandConfig } from "../lib/commandConfig.js";
 import { getGuildSettings, updateGuildSettings, normalizeGuildSettings } from "../lib/guildSettings.js";
 import { LOG_EVENTS, isLogType, loadLogConfig, normalizeLogColor, updateLogConfig } from "../lib/logConfig.js";
-import { isAutomodFeatureKey, loadAutomodPending, saveAutomodPending } from "../lib/automodConfig.js";
+import { isAutomodFeatureKey, loadAutomodPending, saveAutomodPending, loadSpamGuard, saveSpamGuard } from "../lib/automodConfig.js";
 import {
   DEFAULT_LEVELUP_MESSAGE,
   LEVELING_LIMITS,
@@ -225,6 +225,10 @@ function validateAutomodRule(body) {
     }
   }
   if (!hasBlock) return { error: "Block message action is required." };
+  // Discord only allows a timeout action on Keyword and Mention Spam rules.
+  if (triggerType === 3 && hasTimeout) {
+    return { error: "Discord does not allow a timeout action on Spam rules." };
+  }
 
   return {
     value: {
@@ -1128,6 +1132,41 @@ export function createApp() {
       return res.json({ guildId, key, ...saved });
     } catch (err) {
       logger.error("Saving AutoMod settings failed:", err);
+      return res.status(500).json({ detail: err.message || "Could not save AutoMod settings." });
+    }
+  });
+
+  // Bot-side spam timeout settings. Discord does not allow a timeout action on SPAM rules.
+  app.get("/api/guilds/:guildId/spam-guard", requireRead, (req, res) => {
+    const guildId = String(req.params.guildId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    return res.json({ guildId, ...loadSpamGuard(guildId) });
+  });
+
+  app.put("/api/guilds/:guildId/spam-guard", requireWrite, (req, res) => {
+    const guildId = String(req.params.guildId);
+    if (!/^\d{1,25}$/.test(guildId)) return res.status(400).json({ detail: "Invalid server ID." });
+    const body = req.body;
+    if (!body || typeof body !== "object") return res.status(400).json({ detail: "Invalid payload." });
+    const checks = [
+      ["max_messages", 2, 50, "Message limit must be from 2 to 50."],
+      ["window_seconds", 3, 120, "Time window must be from 3 to 120 seconds."],
+      ["timeout_minutes", 0, 40320, "Timeout must be from 0 to 40320 minutes."],
+    ];
+    for (const [field, min, max, message] of checks) {
+      if (body[field] === undefined) continue;
+      const n = Number(body[field]);
+      if (!Number.isInteger(n) || n < min || n > max) return res.status(400).json({ detail: message });
+    }
+    try {
+      const saved = saveSpamGuard(guildId, {
+        max_messages: body.max_messages,
+        window_seconds: body.window_seconds,
+        timeout_minutes: body.timeout_minutes,
+      });
+      return res.json({ guildId, ...saved });
+    } catch (err) {
+      logger.error("Saving spam timeout settings failed:", err);
       return res.status(500).json({ detail: err.message || "Could not save AutoMod settings." });
     }
   });
