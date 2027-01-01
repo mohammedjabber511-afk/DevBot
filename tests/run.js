@@ -1792,9 +1792,32 @@ try {
     assert.equal(onDisk.guilds[id].rules[0].id, ruleId);
     assert.equal(onDisk.guilds[id].rules[0].enabled, false);
 
+    // Optional image attachment: upload, read, remove.
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
+    const attachUrl = `${url}/rules/${ruleId}/attachment`;
+    assert.equal((await fetch(attachUrl, { method: "POST", headers: { "Content-Type": "image/png" }, body: png })).status, 401);
+    assert.equal((await fetch(attachUrl, { method: "POST", headers: { "Content-Type": "text/plain", "X-Panel-Key": key }, body: "not an image" })).status, 400);
+    const uploaded = await fetch(attachUrl, { method: "POST", headers: { "Content-Type": "image/png", "X-Panel-Key": key }, body: png });
+    assert.equal(uploaded.status, 200);
+    const uploadedBody = await uploaded.json();
+    assert.equal(uploadedBody.rules[0].attachment.exists, true);
+    const imgRes = await fetch(attachUrl);
+    assert.equal(imgRes.status, 200);
+    assert.equal(imgRes.headers.get("content-type"), "image/png");
+    assert.equal(Buffer.from(await imgRes.arrayBuffer()).length, png.length);
+    const listed = await (await fetch(url)).json();
+    assert.equal(listed.rules[0].attachment.exists, true);
+    const removedImg = await fetch(attachUrl, { method: "DELETE", headers: { "X-Panel-Key": key } });
+    assert.equal(removedImg.status, 200);
+    assert.equal((await removedImg.json()).rules[0].attachment.exists, false);
+    assert.equal((await fetch(attachUrl)).status, 404);
+
+    // Deleting the rule also removes its image.
+    await fetch(attachUrl, { method: "POST", headers: { "Content-Type": "image/png", "X-Panel-Key": key }, body: png });
     const removed = await fetch(`${url}/rules/${ruleId}`, { method: "DELETE", headers });
     assert.equal(removed.status, 200);
     assert.equal((await removed.json()).rules.length, 0);
+    assert.equal((await fetch(attachUrl)).status, 404);
     assert.equal((await fetch(`${url}/rules/${ruleId}`, { method: "DELETE", headers })).status, 404);
   });
 
@@ -1940,6 +1963,24 @@ try {
     });
     assert.equal((await handleAutoReplyMessage(withRole, client, { config: roleOnly })).status, "replied");
     assert.equal(sent.length, 1);
+
+    // Mention toggle and embed are sent together with the message.
+    resetAutoReplyRuntime();
+    sent.length = 0;
+    const rich = cfg([
+      rule({
+        mention_user: true,
+        responses: [
+          { type: "text", text: "Hello {user}" },
+          { type: "embed", title: "Guide", description: "Read {channel}", color: "#00ff00" },
+        ],
+      }),
+    ]);
+    assert.equal((await handleAutoReplyMessage(makeMessage(), client, { config: rich })).status, "replied");
+    assert.equal(sent[0].content, "<@999> Hello Mohamed");
+    assert.equal(sent[0].embeds[0].title, "Guide");
+    assert.equal(sent[0].embeds[0].description, "Read #general");
+    assert.deepEqual(sent[0].allowedMentions.users, ["999"]);
   });
 
   await test("dashboard index and static assets are served", async () => {
@@ -1949,8 +1990,8 @@ try {
     const statusRes = await fetch(`${base}/api/status`);
     assert.equal(statusRes.headers.get("cache-control"), "no-store");
     const html = await page.text();
-    assert.match(html, /app\.js\?v=33/);
-    assert.match(html, /styles\.css\?v=33/);
+    assert.match(html, /app\.js\?v=34/);
+    assert.match(html, /styles\.css\?v=34/);
     // Auto reply tab and its controls exist in the dashboard.
     assert.match(html, /data-tab="auto-reply"/);
     assert.match(html, /id="tab-auto-reply"/);

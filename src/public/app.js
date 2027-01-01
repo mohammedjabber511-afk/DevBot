@@ -1562,6 +1562,39 @@ const DASH_T = {
     "autoReply.intent.step3": "Save changes, then restart the bot.",
     "autoReply.intent.after": "After you restart, this warning disappears and rules start working.",
     "autoReply.intent.unknown": "The bot is offline. The panel cannot check the Message Content intent until the bot reconnects.",
+    "autoReply.form.titleNew": "Create Auto Reply",
+    "autoReply.form.titleEdit": "Edit Auto Reply",
+    "autoReply.form.badgeNew": "New",
+    "autoReply.form.badgeEdit": "Editing",
+    "autoReply.form.trigger": "Trigger *",
+    "autoReply.form.triggerPh": "Enter the trigger word or phrase...",
+    "autoReply.form.triggerHint": "DevBot replies when a message contains this word or phrase. Upper and lower case do not matter.",
+    "autoReply.form.message": "Message",
+    "autoReply.form.messagePh": "Enter the reply message...",
+    "autoReply.form.mention": "Mention User",
+    "autoReply.form.mentionDesc": "Mention the user who triggered the auto-reply.",
+    "autoReply.form.attachment": "Attachment",
+    "autoReply.form.attachmentChoose": "Click to upload an image",
+    "autoReply.form.attachmentReplace": "Click to choose another image",
+    "autoReply.form.attachmentRemove": "Remove image",
+    "autoReply.form.attachmentHint": "Maximum file size: 5MB. PNG, JPG, WebP or GIF. Optional.",
+    "autoReply.form.attachmentTooBig": "Image is too large. Use an image up to 5 MB.",
+    "autoReply.form.attachmentBad": "Choose a PNG, JPG, WebP or GIF image.",
+    "autoReply.form.embed": "Embed (optional)",
+    "autoReply.form.embedHint": "Fill the title or description to send a rich embed with the message.",
+    "autoReply.form.enabledChannels": "Enabled Channels",
+    "autoReply.form.enabledChannelsHint": "Leave empty to reply in all channels.",
+    "autoReply.form.allowedRoles": "Allowed Roles",
+    "autoReply.form.allowedRolesHint": "Leave empty to reply to everyone.",
+    "autoReply.form.everyone": "Everyone",
+    "autoReply.form.create": "Create",
+    "autoReply.form.save": "Save",
+    "autoReply.form.cancel": "Cancel",
+    "autoReply.error.needTrigger": "Add a trigger word or phrase.",
+    "autoReply.error.needReply": "Add a message, an embed or an image.",
+    "autoReply.card.embed": "Embed",
+    "autoReply.card.image": "Image",
+    "autoReply.card.mention": "Mention",
   },
   ar: {
     "brand.sub": "لوحة التحكم",
@@ -2324,6 +2357,39 @@ const DASH_T = {
     "autoReply.intent.step3": "احفظ التغييرات ثم أعد تشغيل البوت.",
     "autoReply.intent.after": "بعد إعادة التشغيل يختفي هذا التنبيه وتبدأ القواعد بالعمل.",
     "autoReply.intent.unknown": "البوت غير متصل. البانل لا يستطيع فحص خاصية Message Content حتى يرجع البوت.",
+    "autoReply.form.titleNew": "إنشاء رد تلقائي",
+    "autoReply.form.titleEdit": "تعديل الرد التلقائي",
+    "autoReply.form.badgeNew": "جديد",
+    "autoReply.form.badgeEdit": "تعديل",
+    "autoReply.form.trigger": "الكلمة المفتاحية *",
+    "autoReply.form.triggerPh": "اكتب الكلمة أو العبارة...",
+    "autoReply.form.triggerHint": "DevBot يرد لما الرسالة تحتوي على الكلمة أو العبارة دي. حالة الأحرف مش فارقة.",
+    "autoReply.form.message": "الرسالة",
+    "autoReply.form.messagePh": "اكتب نص الرد...",
+    "autoReply.form.mention": "منشن العضو",
+    "autoReply.form.mentionDesc": "منشن العضو اللي شغّل الرد التلقائي.",
+    "autoReply.form.attachment": "مرفق",
+    "autoReply.form.attachmentChoose": "اضغط لرفع صورة",
+    "autoReply.form.attachmentReplace": "اضغط لاختيار صورة أخرى",
+    "autoReply.form.attachmentRemove": "حذف الصورة",
+    "autoReply.form.attachmentHint": "أقصى حجم: 5 ميجا. PNG أو JPG أو WebP أو GIF. اختياري.",
+    "autoReply.form.attachmentTooBig": "الصورة كبيرة أوي. استخدم صورة لحد 5 ميجا.",
+    "autoReply.form.attachmentBad": "اختر صورة PNG أو JPG أو WebP أو GIF.",
+    "autoReply.form.embed": "إيمبد (اختياري)",
+    "autoReply.form.embedHint": "املأ العنوان أو الوصف لإرسال إيمبد مع الرسالة.",
+    "autoReply.form.enabledChannels": "الرومات المفعّلة",
+    "autoReply.form.enabledChannelsHint": "اتركه فاضي للرد في كل الرومات.",
+    "autoReply.form.allowedRoles": "الرولات المسموحة",
+    "autoReply.form.allowedRolesHint": "اتركه فاضي للرد على الجميع.",
+    "autoReply.form.everyone": "الجميع",
+    "autoReply.form.create": "إنشاء",
+    "autoReply.form.save": "حفظ",
+    "autoReply.form.cancel": "إلغاء",
+    "autoReply.error.needTrigger": "أضف كلمة أو عبارة مفتاحية.",
+    "autoReply.error.needReply": "أضف رسالة أو إيمبد أو صورة.",
+    "autoReply.card.embed": "إيمبد",
+    "autoReply.card.image": "صورة",
+    "autoReply.card.mention": "منشن",
   },
   de: {
     "brand.sub": "Systemsteuerung",
@@ -3086,6 +3152,39 @@ const DASH_T = {
     "autoReply.intent.step3": "Speichere und starte den Bot neu.",
     "autoReply.intent.after": "Nach dem Neustart verschwindet diese Warnung und die Regeln funktionieren.",
     "autoReply.intent.unknown": "Der Bot ist offline. Das Panel kann den Message-Content-Intent erst nach der Verbindung prüfen.",
+    "autoReply.form.titleNew": "Auto-Antwort erstellen",
+    "autoReply.form.titleEdit": "Auto-Antwort bearbeiten",
+    "autoReply.form.badgeNew": "Neu",
+    "autoReply.form.badgeEdit": "Bearbeiten",
+    "autoReply.form.trigger": "Auslöser *",
+    "autoReply.form.triggerPh": "Stichwort oder Satz eingeben...",
+    "autoReply.form.triggerHint": "DevBot antwortet, wenn eine Nachricht dieses Wort oder diesen Satz enthält. Groß- und Kleinschreibung spielt keine Rolle.",
+    "autoReply.form.message": "Nachricht",
+    "autoReply.form.messagePh": "Antwortnachricht eingeben...",
+    "autoReply.form.mention": "Mitglied erwähnen",
+    "autoReply.form.mentionDesc": "Erwähne das Mitglied, das die Auto-Antwort ausgelöst hat.",
+    "autoReply.form.attachment": "Anhang",
+    "autoReply.form.attachmentChoose": "Klicken, um ein Bild hochzuladen",
+    "autoReply.form.attachmentReplace": "Klicken, um ein anderes Bild zu wählen",
+    "autoReply.form.attachmentRemove": "Bild entfernen",
+    "autoReply.form.attachmentHint": "Maximale Dateigröße: 5 MB. PNG, JPG, WebP oder GIF. Optional.",
+    "autoReply.form.attachmentTooBig": "Das Bild ist zu groß. Nutze ein Bild bis 5 MB.",
+    "autoReply.form.attachmentBad": "Wähle ein PNG-, JPG-, WebP- oder GIF-Bild.",
+    "autoReply.form.embed": "Embed (optional)",
+    "autoReply.form.embedHint": "Fülle Titel oder Beschreibung aus, um ein Embed mit der Nachricht zu senden.",
+    "autoReply.form.enabledChannels": "Aktive Kanäle",
+    "autoReply.form.enabledChannelsHint": "Leer lassen, um in allen Kanälen zu antworten.",
+    "autoReply.form.allowedRoles": "Erlaubte Rollen",
+    "autoReply.form.allowedRolesHint": "Leer lassen, um allen zu antworten.",
+    "autoReply.form.everyone": "Alle",
+    "autoReply.form.create": "Erstellen",
+    "autoReply.form.save": "Speichern",
+    "autoReply.form.cancel": "Abbrechen",
+    "autoReply.error.needTrigger": "Füge ein Stichwort oder einen Satz hinzu.",
+    "autoReply.error.needReply": "Füge eine Nachricht, ein Embed oder ein Bild hinzu.",
+    "autoReply.card.embed": "Embed",
+    "autoReply.card.image": "Bild",
+    "autoReply.card.mention": "Erwähnung",
   },
 };
 
@@ -7507,37 +7606,30 @@ function resetAutoReplyState() {
   state.autoReply = emptyAutoReplyState();
 }
 
-const AR_MATCH_TYPES = ["exact", "contains", "starts_with"];
-const AR_SCOPE_MODES = ["all", "only", "exclude"];
-
 function autoReplyRuleView(raw) {
   const src = raw && typeof raw === "object" ? raw : {};
-  const scope = (v) => ({
-    mode: AR_SCOPE_MODES.includes(v?.mode) ? v.mode : "all",
-    ids: Array.isArray(v?.ids) ? v.ids.map(String) : [],
-  });
+  const responses = Array.isArray(src.responses) ? src.responses : [];
+  const text = responses.find((r) => r && r.type !== "embed");
+  const embed = responses.find((r) => r && r.type === "embed");
+  const ids = (v) => (Array.isArray(v?.ids) ? v.ids.map(String) : []);
   return {
     id: String(src.id || ""),
     name: String(src.name || ""),
     enabled: src.enabled !== false,
-    match_type: AR_MATCH_TYPES.includes(src.match_type) ? src.match_type : "contains",
-    ignore_case: src.ignore_case !== false,
     triggers: (Array.isArray(src.triggers) ? src.triggers : []).map(String),
-    response_mode: src.response_mode === "random" ? "random" : "fixed",
-    responses: (Array.isArray(src.responses) ? src.responses : []).map((r) => ({
-      type: r?.type === "embed" ? "embed" : "text",
-      text: r?.type === "embed" ? "" : String(r?.text || ""),
-      title: String(r?.title || ""),
-      description: String(r?.description || ""),
-      color: String(r?.color || "#5865f2"),
-    })),
-    cooldown_seconds: Number.isFinite(Number(src.cooldown_seconds)) ? Math.max(0, Math.trunc(Number(src.cooldown_seconds))) : 0,
-    cooldown_scope: src.cooldown_scope === "user" ? "user" : "rule",
-    stop_after_match: src.stop_after_match !== false,
-    ignore_bots: src.ignore_bots !== false,
-    ignore_webhooks: src.ignore_webhooks !== false,
-    channels: scope(src.channels),
-    roles: scope(src.roles),
+    message: String(text?.text || ""),
+    mention_user: Boolean(src.mention_user),
+    embed: {
+      title: String(embed?.title || ""),
+      description: String(embed?.description || ""),
+      color: String(embed?.color || "#5865f2"),
+    },
+    channels: { mode: ids(src.channels).length ? "only" : "all", ids: ids(src.channels) },
+    roles: { mode: ids(src.roles).length ? "only" : "all", ids: ids(src.roles) },
+    attachment: {
+      exists: Boolean(src.attachment?.exists),
+      version: String(src.attachment?.version || ""),
+    },
   };
 }
 
@@ -7587,15 +7679,34 @@ async function loadAutoReply() {
 
 function autoReplyNewDraft() {
   return {
-    ...autoReplyRuleView({ enabled: true, match_type: "contains", ignore_case: true, response_mode: "fixed" }),
     id: "",
-    triggersText: "",
-    isNew: true,
+    trigger: "",
+    message: "",
+    mention_user: false,
+    embed: { title: "", description: "", color: "#5865f2" },
+    channelIds: [],
+    roleIds: [],
+    file: null,
+    fileName: "",
+    removeAttachment: false,
+    attachment: { exists: false, version: "" },
   };
 }
 
 function autoReplyEditDraft(rule) {
-  return { ...autoReplyRuleView(rule), triggersText: (rule.triggers || []).join("\n"), isNew: false };
+  return {
+    id: rule.id,
+    trigger: rule.triggers[0] || rule.name || "",
+    message: rule.message,
+    mention_user: rule.mention_user,
+    embed: { ...rule.embed },
+    channelIds: [...rule.channels.ids],
+    roleIds: [...rule.roles.ids],
+    file: null,
+    fileName: "",
+    removeAttachment: false,
+    attachment: { ...rule.attachment },
+  };
 }
 
 function autoReplyChannelChoices(selected) {
@@ -7608,7 +7719,7 @@ function autoReplyChannelChoices(selected) {
   for (const id of ids) {
     if (!known.has(id)) html += `<option value="${escapeHtml(id)}" selected>${escapeHtml(dt("autoReply.missingItem", { id }))}</option>`;
   }
-  return html;
+  return html || `<option disabled>${escapeHtml(dt("autoReply.noneLoaded"))}</option>`;
 }
 
 function autoReplyRoleChoices(selected) {
@@ -7621,190 +7732,114 @@ function autoReplyRoleChoices(selected) {
   for (const id of ids) {
     if (!known.has(id)) html += `<option value="${escapeHtml(id)}" selected>${escapeHtml(dt("autoReply.missingItem", { id }))}</option>`;
   }
-  return html;
-}
-
-function autoReplyScopeHtml(kind, scope, ro, busy) {
-  const dis = ro || busy ? " disabled" : "";
-  const modeOptions = AR_SCOPE_MODES.map((m) =>
-    `<option value="${m}"${scope.mode === m ? " selected" : ""}>${escapeHtml(dt(`autoReply.scope.${m}`))}</option>`,
-  ).join("");
-  const choices = kind === "channels" ? autoReplyChannelChoices(scope.ids) : autoReplyRoleChoices(scope.ids);
-  const list = choices || `<option disabled>${escapeHtml(dt("autoReply.noneLoaded"))}</option>`;
-  return `<div class="ar-scope">
-    <select data-ar-scope="${kind}"${dis}>${modeOptions}</select>
-    <select multiple class="ar-ids" size="4" data-ar-ids="${kind}"${ro || busy || scope.mode === "all" ? " disabled" : ""}>${list}</select>
-  </div>`;
-}
-
-function autoReplyResponseHtml(r, i, ro, busy) {
-  const dis = ro || busy ? " disabled" : "";
-  const isEmbed = r.type === "embed";
-  const color = logColorValid(r.color) ? normalizeLogHex(r.color) : "#5865f2";
-  const body = isEmbed
-    ? `<div class="field">
-        <label>${escapeHtml(dt("autoReply.embedTitle"))}</label>
-        <input type="text" maxlength="256" data-ar-resp-field="title" data-i="${i}" value="${escapeHtml(r.title)}" placeholder="${escapeHtml(dt("autoReply.embedTitlePh"))}"${dis} />
-      </div>
-      <div class="field">
-        <label>${escapeHtml(dt("autoReply.embedDesc"))}</label>
-        <textarea rows="3" maxlength="2000" data-ar-resp-field="description" data-i="${i}"${dis}>${escapeHtml(r.description)}</textarea>
-      </div>
-      <div class="field">
-        <label>${escapeHtml(dt("autoReply.embedColor"))}</label>
-        <input type="color" class="wl-color" data-ar-resp-field="color" data-i="${i}" value="${escapeHtml(color)}"${dis} />
-      </div>`
-    : `<div class="field">
-        <label>${escapeHtml(dt("autoReply.textLabel"))}</label>
-        <textarea rows="3" maxlength="2000" data-ar-resp-field="text" data-i="${i}" placeholder="${escapeHtml(dt("autoReply.textPh"))}"${dis}>${escapeHtml(r.text)}</textarea>
-      </div>`;
-  return `<div class="ar-response">
-    <div class="ar-resp-head">
-      <b>${escapeHtml(dt("autoReply.replyN", { n: i + 1 }))}</b>
-      <div class="tk-cat-actions">
-        <select data-ar-resp-type="${i}"${dis}>
-          <option value="text"${isEmbed ? "" : " selected"}>${escapeHtml(dt("autoReply.typeText"))}</option>
-          <option value="embed"${isEmbed ? " selected" : ""}>${escapeHtml(dt("autoReply.typeEmbed"))}</option>
-        </select>
-        <button class="btn ghost small danger-text" type="button" data-ar-btn="remove-response" data-i="${i}"${ro || busy ? " disabled" : ""}>${escapeHtml(dt("autoReply.removeResponse"))}</button>
-      </div>
-    </div>
-    ${body}
-  </div>`;
+  return html || `<option disabled>${escapeHtml(dt("autoReply.noneLoaded"))}</option>`;
 }
 
 function autoReplyEditorHtml(e, ro, busy) {
   const dis = ro || busy ? " disabled" : "";
-  const matchOptions = ["exact", "contains", "starts_with"]
-    .map((m) => `<option value="${m}"${e.match_type === m ? " selected" : ""}>${escapeHtml(dt(`autoReply.match.${m}`))}</option>`)
-    .join("");
-  const responses = e.responses.map((r, i) => autoReplyResponseHtml(r, i, ro, busy)).join("");
-  const vars = (state.autoReply.data?.variables || ["{mention}", "{user}", "{username}", "{server}", "{channel}"]).join(" ");
+  const color = logColorValid(e.embed.color) ? normalizeLogHex(e.embed.color) : "#5865f2";
+  const hasImage = Boolean(e.file) || (e.attachment.exists && !e.removeAttachment);
+  const imgSrc = e.attachment.exists && !e.removeAttachment
+    ? `/api/guilds/${encodeURIComponent(String(state.guildId))}/auto-reply/rules/${encodeURIComponent(e.id)}/attachment?v=${encodeURIComponent(e.attachment.version)}`
+    : "";
+  const preview = e.file
+    ? `<div class="ar-upload-file">🖼 ${escapeHtml(e.fileName)}</div>`
+    : e.attachment.exists && !e.removeAttachment
+      ? `<img class="ar-upload-preview" src="${escapeHtml(imgSrc)}" alt="" />`
+      : "";
   return `<section class="panel-card ar-editor" id="arEditor">
     <div class="panel-head">
-      <h3>${escapeHtml(dt(e.isNew ? "autoReply.editor.titleNew" : "autoReply.editor.titleEdit"))}</h3>
-      <span class="badge brand">${escapeHtml(e.isNew ? dt("autoReply.editor.badgeNew") : dt("autoReply.editor.badgeEdit"))}</span>
-    </div>
-    <div class="lv-grid-2">
-      <div class="field">
-        <label>${escapeHtml(dt("autoReply.editor.name"))}</label>
-        <input type="text" maxlength="80" data-ar-field="name" value="${escapeHtml(e.name)}" placeholder="${escapeHtml(dt("autoReply.editor.namePh"))}"${dis} />
-        <p class="hint">${escapeHtml(dt("autoReply.editor.nameHint"))}</p>
-      </div>
-      <div class="field">
-        <label class="checkbox-row"><input type="checkbox" data-ar-field="enabled"${e.enabled ? " checked" : ""}${dis} /><span>${escapeHtml(dt("autoReply.editor.enabled"))}</span></label>
-        <p class="hint">${escapeHtml(dt("autoReply.editor.enabledDesc"))}</p>
-      </div>
-    </div>
-    <div class="lv-grid-2">
-      <div class="field">
-        <label>${escapeHtml(dt("autoReply.editor.match"))}</label>
-        <select data-ar-field="match_type"${dis}>${matchOptions}</select>
-        <p class="hint">${escapeHtml(dt("autoReply.editor.matchHint"))}</p>
-      </div>
-      <div class="field">
-        <label class="checkbox-row"><input type="checkbox" data-ar-field="ignore_case"${e.ignore_case ? " checked" : ""}${dis} /><span>${escapeHtml(dt("autoReply.editor.ignoreCase"))}</span></label>
-        <p class="hint">${escapeHtml(dt("autoReply.editor.ignoreCaseDesc"))}</p>
-      </div>
+      <h3>${escapeHtml(dt(e.id ? "autoReply.form.titleEdit" : "autoReply.form.titleNew"))}</h3>
+      <span class="badge brand">${escapeHtml(dt(e.id ? "autoReply.form.badgeEdit" : "autoReply.form.badgeNew"))}</span>
     </div>
     <div class="field">
-      <label>${escapeHtml(dt("autoReply.editor.triggers"))}</label>
-      <textarea rows="3" maxlength="2600" data-ar-field="triggersText" placeholder="${escapeHtml(dt("autoReply.editor.triggersPh"))}"${dis}>${escapeHtml(e.triggersText)}</textarea>
-      <p class="hint">${escapeHtml(dt("autoReply.editor.triggersHint"))}</p>
-    </div>
-    <div class="lv-grid-2">
-      <div class="field">
-        <label>${escapeHtml(dt("autoReply.editor.responseMode"))}</label>
-        <select data-ar-field="response_mode"${dis}>
-          <option value="fixed"${e.response_mode === "fixed" ? " selected" : ""}>${escapeHtml(dt("autoReply.mode.fixed"))}</option>
-          <option value="random"${e.response_mode === "random" ? " selected" : ""}>${escapeHtml(dt("autoReply.mode.random"))}</option>
-        </select>
-        <p class="hint">${escapeHtml(dt("autoReply.editor.responseModeHint"))}</p>
-      </div>
+      <label>${escapeHtml(dt("autoReply.form.trigger"))}</label>
+      <input type="text" maxlength="200" data-ar-f="trigger" value="${escapeHtml(e.trigger)}" placeholder="${escapeHtml(dt("autoReply.form.triggerPh"))}"${dis} />
+      <p class="hint">${escapeHtml(dt("autoReply.form.triggerHint"))}</p>
     </div>
     <div class="field">
-      <label>${escapeHtml(dt("autoReply.editor.responses"))}</label>
-      ${responses || `<p class="hint">${escapeHtml(dt("autoReply.editor.noResponses"))}</p>`}
-      <button class="btn secondary small" type="button" data-ar-btn="add-response"${dis}>${escapeHtml(dt("autoReply.addResponse"))}</button>
-      <p class="hint">${escapeHtml(dt("autoReply.variablesHint", { vars }))}</p>
+      <label>${escapeHtml(dt("autoReply.form.message"))}</label>
+      <textarea rows="4" maxlength="2000" data-ar-f="message" placeholder="${escapeHtml(dt("autoReply.form.messagePh"))}"${dis}>${escapeHtml(e.message)}</textarea>
+      <p class="hint">${escapeHtml(dt("autoReply.variablesHint", { vars: "{mention} {user} {username} {server} {channel}" }))}</p>
+    </div>
+    <div class="ar-toggle-row">
+      <div>
+        <b>${escapeHtml(dt("autoReply.form.mention"))}</b>
+        <p class="hint">${escapeHtml(dt("autoReply.form.mentionDesc"))}</p>
+      </div>
+      <label class="ar-switch">
+        <input type="checkbox" data-ar-f="mention_user"${e.mention_user ? " checked" : ""}${dis} />
+        <span class="ar-switch-track"></span>
+      </label>
+    </div>
+    <div class="field">
+      <label>${escapeHtml(dt("autoReply.form.attachment"))}</label>
+      <div class="ar-upload">
+        ${preview}
+        <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-ar-file class="hidden" />
+        <button type="button" class="btn secondary small" data-ar-btn="pick-file"${dis}>${escapeHtml(dt(hasImage ? "autoReply.form.attachmentReplace" : "autoReply.form.attachmentChoose"))}</button>
+        ${hasImage ? `<button type="button" class="btn ghost small danger-text" data-ar-btn="remove-attachment"${dis}>${escapeHtml(dt("autoReply.form.attachmentRemove"))}</button>` : ""}
+      </div>
+      <p class="hint">${escapeHtml(dt("autoReply.form.attachmentHint"))}</p>
+    </div>
+    <div class="field">
+      <label>${escapeHtml(dt("autoReply.form.embed"))}</label>
+      <p class="hint">${escapeHtml(dt("autoReply.form.embedHint"))}</p>
+      <div class="lv-grid-2">
+        <div class="field">
+          <label>${escapeHtml(dt("autoReply.embedTitle"))}</label>
+          <input type="text" maxlength="256" data-ar-f="embedTitle" value="${escapeHtml(e.embed.title)}" placeholder="${escapeHtml(dt("autoReply.embedTitlePh"))}"${dis} />
+        </div>
+        <div class="field">
+          <label>${escapeHtml(dt("autoReply.embedColor"))}</label>
+          <input type="color" class="wl-color" data-ar-f="embedColor" value="${escapeHtml(color)}"${dis} />
+        </div>
+      </div>
+      <div class="field">
+        <label>${escapeHtml(dt("autoReply.embedDesc"))}</label>
+        <textarea rows="3" maxlength="2000" data-ar-f="embedDescription"${dis}>${escapeHtml(e.embed.description)}</textarea>
+      </div>
     </div>
     <div class="lv-grid-2">
       <div class="field">
-        <label>${escapeHtml(dt("autoReply.editor.cooldown"))}</label>
-        <input type="number" min="0" max="86400" step="1" data-ar-field="cooldown_seconds" value="${escapeHtml(String(e.cooldown_seconds))}"${dis} />
-        <p class="hint">${escapeHtml(dt("autoReply.editor.cooldownHint"))}</p>
+        <label>${escapeHtml(dt("autoReply.form.enabledChannels"))}</label>
+        <select multiple class="ar-ids" size="5" data-ar-ids="channelIds"${dis}>${autoReplyChannelChoices(e.channelIds)}</select>
+        <p class="hint">${escapeHtml(dt("autoReply.form.enabledChannelsHint"))}</p>
       </div>
       <div class="field">
-        <label>${escapeHtml(dt("autoReply.editor.cooldownScope"))}</label>
-        <select data-ar-field="cooldown_scope"${dis}>
-          <option value="rule"${e.cooldown_scope === "rule" ? " selected" : ""}>${escapeHtml(dt("autoReply.cooldownScope.rule"))}</option>
-          <option value="user"${e.cooldown_scope === "user" ? " selected" : ""}>${escapeHtml(dt("autoReply.cooldownScope.user"))}</option>
-        </select>
-        <p class="hint">${escapeHtml(dt("autoReply.editor.cooldownScopeHint"))}</p>
-      </div>
-    </div>
-    <div class="lv-grid-2">
-      <div class="field">
-        <label class="checkbox-row"><input type="checkbox" data-ar-field="stop_after_match"${e.stop_after_match ? " checked" : ""}${dis} /><span>${escapeHtml(dt("autoReply.editor.stopAfterMatch"))}</span></label>
-        <p class="hint">${escapeHtml(dt("autoReply.editor.stopAfterMatchDesc"))}</p>
-      </div>
-      <div class="field">
-        <label class="checkbox-row"><input type="checkbox" data-ar-field="ignore_bots"${e.ignore_bots ? " checked" : ""}${dis} /><span>${escapeHtml(dt("autoReply.editor.ignoreBots"))}</span></label>
-        <p class="hint">${escapeHtml(dt("autoReply.editor.ignoreBotsDesc"))}</p>
-        <label class="checkbox-row"><input type="checkbox" data-ar-field="ignore_webhooks"${e.ignore_webhooks ? " checked" : ""}${dis} /><span>${escapeHtml(dt("autoReply.editor.ignoreWebhooks"))}</span></label>
-        <p class="hint">${escapeHtml(dt("autoReply.editor.ignoreWebhooksDesc"))}</p>
-      </div>
-    </div>
-    <div class="lv-grid-2">
-      <div class="field">
-        <label>${escapeHtml(dt("autoReply.editor.channels"))}</label>
-        ${autoReplyScopeHtml("channels", e.channels, ro, busy)}
-        <p class="hint">${escapeHtml(dt("autoReply.editor.channelsHint"))}</p>
-      </div>
-      <div class="field">
-        <label>${escapeHtml(dt("autoReply.editor.roles"))}</label>
-        ${autoReplyScopeHtml("roles", e.roles, ro, busy)}
-        <p class="hint">${escapeHtml(dt("autoReply.editor.rolesHint"))}</p>
+        <label>${escapeHtml(dt("autoReply.form.allowedRoles"))}</label>
+        <select multiple class="ar-ids" size="5" data-ar-ids="roleIds"${dis}>${autoReplyRoleChoices(e.roleIds)}</select>
+        <p class="hint">${escapeHtml(dt("autoReply.form.allowedRolesHint"))}</p>
       </div>
     </div>
     <div class="lv-actions">
-      <button class="btn primary small" type="button" data-ar-btn="save"${dis}>${escapeHtml(dt("autoReply.editor.save"))}</button>
-      <button class="btn secondary small" type="button" data-ar-btn="cancel"${busy ? " disabled" : ""}>${escapeHtml(dt("autoReply.editor.cancel"))}</button>
+      <button class="btn primary small" type="button" data-ar-btn="save"${dis}>${escapeHtml(dt(e.id ? "autoReply.form.save" : "autoReply.form.create"))}</button>
+      <button class="btn secondary small" type="button" data-ar-btn="cancel"${busy ? " disabled" : ""}>${escapeHtml(dt("autoReply.form.cancel"))}</button>
       <span class="lv-status ${escapeHtml(busy ? "saving" : state.autoReply.messageKind)}">${escapeHtml(busy ? dt("autoReply.editor.saving") : state.autoReply.message || "")}</span>
     </div>
   </section>`;
 }
 
-function autoReplyScopeSummary(scope, kind) {
-  const mode = scope?.mode || "all";
-  if (mode === "all") return dt("autoReply.scope.all");
-  const n = (scope.ids || []).length;
-  return dt(mode === "only" ? "autoReply.scope.onlyN" : "autoReply.scope.exceptN", { n });
-}
-
 function autoReplyRuleHtml(rule, ro, busy) {
   const dis = ro || busy ? " disabled" : "";
-  const title = rule.name || rule.triggers[0] || rule.id;
-  const triggers = rule.triggers.map((t) => `<span class="ar-chip trigger">${escapeHtml(t)}</span>`).join("");
-  const first = rule.responses[0];
-  const previewText = !first ? "" : first.type === "embed" ? [first.title, first.description].filter(Boolean).join(" — ") : first.text;
-  const preview = previewText.length > 160 ? `${previewText.slice(0, 159)}…` : previewText;
+  const trigger = rule.triggers[0] || rule.name || rule.id;
+  const hasEmbed = Boolean(rule.embed.title || rule.embed.description);
+  const preview = rule.message || [rule.embed.title, rule.embed.description].filter(Boolean).join(" — ");
+  const clipped = preview.length > 160 ? `${preview.slice(0, 159)}…` : preview;
+  const channels = rule.channels.ids.length ? dt("autoReply.scope.onlyN", { n: rule.channels.ids.length }) : dt("autoReply.scope.all");
+  const roles = rule.roles.ids.length ? dt("autoReply.scope.onlyN", { n: rule.roles.ids.length }) : dt("autoReply.form.everyone");
   const meta = [
-    dt(`autoReply.match.${rule.match_type}`),
-    dt(rule.response_mode === "random" ? "autoReply.mode.random" : "autoReply.mode.fixed"),
-    rule.cooldown_seconds > 0
-      ? dt(rule.cooldown_scope === "user" ? "autoReply.card.cooldownUser" : "autoReply.card.cooldownRule", { n: rule.cooldown_seconds })
-      : dt("autoReply.card.noCooldown"),
-    rule.ignore_case ? dt("autoReply.card.ignoreCase") : dt("autoReply.card.caseSensitive"),
-    `${dt("autoReply.editor.channels")}: ${autoReplyScopeSummary(rule.channels)}`,
-    `${dt("autoReply.editor.roles")}: ${autoReplyScopeSummary(rule.roles)}`,
+    `${dt("autoReply.form.enabledChannels")}: ${channels}`,
+    `${dt("autoReply.form.allowedRoles")}: ${roles}`,
   ];
   return `<article class="ar-rule${rule.enabled ? "" : " off"}">
     <div class="ar-rule-head">
       <div class="ar-rule-title">
-        <b>${escapeHtml(title)}</b>
+        <b>${escapeHtml(trigger)}</b>
         <span class="badge ${rule.enabled ? "ok" : ""}">${escapeHtml(dt(rule.enabled ? "autoReply.card.on" : "autoReply.card.off"))}</span>
-        <span class="badge brand">${escapeHtml(dt("autoReply.card.replies", { n: rule.responses.length }))}</span>
+        ${hasEmbed ? `<span class="badge brand">${escapeHtml(dt("autoReply.card.embed"))}</span>` : ""}
+        ${rule.attachment.exists ? `<span class="badge brand">${escapeHtml(dt("autoReply.card.image"))}</span>` : ""}
+        ${rule.mention_user ? `<span class="badge brand">${escapeHtml(dt("autoReply.card.mention"))}</span>` : ""}
       </div>
       <div class="tk-cat-actions">
         <button class="btn secondary small" type="button" data-ar-btn="edit" data-id="${escapeHtml(rule.id)}"${dis}>${escapeHtml(dt("autoReply.card.edit"))}</button>
@@ -7812,10 +7847,8 @@ function autoReplyRuleHtml(rule, ro, busy) {
         <button class="btn ghost small danger-text" type="button" data-ar-btn="delete" data-id="${escapeHtml(rule.id)}"${dis}>${escapeHtml(dt("autoReply.card.delete"))}</button>
       </div>
     </div>
-    <div class="ar-chips">${triggers}</div>
     <div class="ar-meta">${meta.map((m) => `<span>${escapeHtml(m)}</span>`).join("")}</div>
-    ${preview ? `<div class="ar-preview">${escapeHtml(preview)}</div>` : ""}
-    ${rule.ignore_bots ? "" : `<p class="hint">${escapeHtml(dt("autoReply.card.botsOn"))}</p>`}
+    ${clipped ? `<div class="ar-preview">${escapeHtml(clipped)}</div>` : ""}
   </article>`;
 }
 
@@ -7826,7 +7859,7 @@ function autoReplyVisibleRules(rules) {
     if (ar.filter === "enabled" && !r.enabled) return false;
     if (ar.filter === "disabled" && r.enabled) return false;
     if (!q) return true;
-    const hay = [r.name, ...r.triggers, ...r.responses.map((x) => `${x.text} ${x.title} ${x.description}`)].join(" ").toLowerCase();
+    const hay = [r.name, ...r.triggers, r.message, r.embed.title, r.embed.description].join(" ").toLowerCase();
     return hay.includes(q);
   });
 }
@@ -7921,31 +7954,38 @@ async function autoReplyRequest(path, options = {}) {
   }
 }
 
-function autoReplyDraftPayload(e) {
-  const triggers = String(e.triggersText || "")
-    .split(/\r?\n/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const responses = (e.responses || []).map((r) =>
-    r.type === "embed"
-      ? { type: "embed", title: String(r.title || "").trim(), description: String(r.description || "").trim(), color: logColorValid(r.color) ? normalizeLogHex(r.color) : "#5865f2" }
-      : { type: "text", text: String(r.text || "").trim() },
-  );
+function autoReplyDraftPayload(e, existing) {
+  const responses = [];
+  const message = String(e.message || "").trim();
+  if (message) responses.push({ type: "text", text: message });
+  const title = String(e.embed.title || "").trim();
+  const description = String(e.embed.description || "").trim();
+  if (title || description) {
+    responses.push({
+      type: "embed",
+      title,
+      description,
+      color: logColorValid(e.embed.color) ? normalizeLogHex(e.embed.color) : "#5865f2",
+    });
+  }
+  const channels = [...(e.channelIds || [])].map(String);
+  const roles = [...(e.roleIds || [])].map(String);
   return {
-    name: String(e.name || "").replace(/\s+/g, " ").trim(),
-    enabled: Boolean(e.enabled),
-    match_type: e.match_type,
-    ignore_case: Boolean(e.ignore_case),
-    triggers,
-    response_mode: e.response_mode,
+    name: String(e.trigger || "").slice(0, 80),
+    enabled: existing ? existing.enabled !== false : true,
+    match_type: "contains",
+    ignore_case: true,
+    triggers: [String(e.trigger || "").trim()],
+    mention_user: Boolean(e.mention_user),
+    response_mode: "fixed",
     responses,
-    cooldown_seconds: Math.max(0, Math.min(86400, Math.trunc(Number(e.cooldown_seconds) || 0))),
-    cooldown_scope: e.cooldown_scope,
-    stop_after_match: Boolean(e.stop_after_match),
-    ignore_bots: Boolean(e.ignore_bots),
-    ignore_webhooks: Boolean(e.ignore_webhooks),
-    channels: { mode: e.channels.mode, ids: [...(e.channels.ids || [])].map(String) },
-    roles: { mode: e.roles.mode, ids: [...(e.roles.ids || [])].map(String) },
+    cooldown_seconds: 0,
+    cooldown_scope: "rule",
+    stop_after_match: true,
+    ignore_bots: true,
+    ignore_webhooks: true,
+    channels: { mode: channels.length ? "only" : "all", ids: channels },
+    roles: { mode: roles.length ? "only" : "all", ids: roles },
   };
 }
 
@@ -7953,24 +7993,19 @@ async function saveAutoReplyRule() {
   const ar = state.autoReply;
   const e = ar.editing;
   if (!e || ar.saving) return;
-  const payload = autoReplyDraftPayload(e);
-  if (!payload.triggers.length) {
-    ar.message = dt("autoReply.error.noTriggers");
+  const guildId = state.guildId ? String(state.guildId) : "";
+  if (!String(e.trigger || "").trim()) {
+    ar.message = dt("autoReply.error.needTrigger");
     ar.messageKind = "error";
     notify(ar.message, true);
     renderAutoReply();
     return;
   }
-  if (!payload.responses.length) {
-    ar.message = dt("autoReply.error.noResponses");
-    ar.messageKind = "error";
-    notify(ar.message, true);
-    renderAutoReply();
-    return;
-  }
-  const emptyResponse = payload.responses.some((r) => (r.type === "text" ? !r.text : !r.title && !r.description));
-  if (emptyResponse) {
-    ar.message = dt("autoReply.error.emptyResponse");
+  const existing = e.id ? (ar.data?.rules || []).find((r) => r.id === e.id) : null;
+  const payload = autoReplyDraftPayload(e, existing);
+  const keepsImage = Boolean(e.file) || (e.attachment.exists && !e.removeAttachment);
+  if (!payload.responses.length && !keepsImage) {
+    ar.message = dt("autoReply.error.needReply");
     ar.messageKind = "error";
     notify(ar.message, true);
     renderAutoReply();
@@ -7981,18 +8016,42 @@ async function saveAutoReplyRule() {
   ar.messageKind = "";
   renderAutoReply();
   const isNew = !e.id;
-  const data = await autoReplyRequest(isNew ? "/rules" : `/rules/${encodeURIComponent(e.id)}`, {
+  let data = await autoReplyRequest(isNew ? "/rules" : `/rules/${encodeURIComponent(e.id)}`, {
     method: isNew ? "POST" : "PUT",
     body: JSON.stringify(payload),
   });
   if (!data) return;
+  const ruleId = data.rule?.id || e.id;
+  let uploadError = "";
+  try {
+    if (e.file) {
+      const res = await fetch(`/api/guilds/${encodeURIComponent(guildId)}/auto-reply/rules/${encodeURIComponent(ruleId)}/attachment`, {
+        method: "POST",
+        headers: { "Content-Type": e.file.type || "application/octet-stream" },
+        body: e.file,
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.detail || dt("autoReply.saveFailed"));
+      data = body;
+    } else if (e.removeAttachment && e.attachment.exists) {
+      data = await apiFetch(`/api/guilds/${encodeURIComponent(guildId)}/auto-reply/rules/${encodeURIComponent(ruleId)}/attachment`, { method: "DELETE" });
+    }
+  } catch (err) {
+    uploadError = err.message || dt("autoReply.saveFailed");
+  }
   ar.saving = false;
   ar.editing = null;
   applyAutoReplyPayload(data);
-  ar.message = dt("autoReply.saved");
-  ar.messageKind = "ok";
-  pushRecent(dt("autoReply.saved"));
-  notify(dt("autoReply.saved"));
+  if (uploadError) {
+    ar.message = uploadError;
+    ar.messageKind = "error";
+    notify(uploadError, true);
+  } else {
+    ar.message = dt("autoReply.saved");
+    ar.messageKind = "ok";
+    pushRecent(dt("autoReply.saved"));
+    notify(dt("autoReply.saved"));
+  }
   renderAutoReply();
   renderOverview();
 }
@@ -8010,7 +8069,7 @@ async function toggleAutoReplyRule(ruleId) {
   if (!data) return;
   ar.saving = false;
   applyAutoReplyPayload(data);
-  const msg = dt(rule.enabled ? "autoReply.disabled" : "autoReply.enabled", { name: rule.name || rule.triggers[0] || "" });
+  const msg = dt(rule.enabled ? "autoReply.disabled" : "autoReply.enabled", { name: rule.triggers[0] || rule.name || "" });
   ar.message = msg;
   ar.messageKind = "ok";
   notify(msg);
@@ -8022,7 +8081,7 @@ async function deleteAutoReplyRule(ruleId) {
   const ar = state.autoReply;
   const rule = (ar.data?.rules || []).find((r) => r.id === ruleId);
   if (!rule || ar.saving) return;
-  if (!window.confirm(dt("autoReply.confirmDelete", { name: rule.name || rule.triggers[0] || "" }))) return;
+  if (!window.confirm(dt("autoReply.confirmDelete", { name: rule.triggers[0] || rule.name || "" }))) return;
   ar.saving = true;
   renderAutoReply();
   const data = await autoReplyRequest(`/rules/${encodeURIComponent(ruleId)}`, { method: "DELETE" });
@@ -8061,7 +8120,7 @@ if (autoReplyBodyEl) {
       renderAutoReply();
       const ed = $("arEditor");
       ed?.scrollIntoView({ behavior: "smooth", block: "start" });
-      ed?.querySelector("[data-ar-field='name']")?.focus();
+      ed?.querySelector("[data-ar-f='trigger']")?.focus();
     } else if (kind === "cancel") {
       if (ar.saving) return;
       ar.editing = null;
@@ -8079,19 +8138,16 @@ if (autoReplyBodyEl) {
       renderAutoReply();
       const ed = $("arEditor");
       ed?.scrollIntoView({ behavior: "smooth", block: "start" });
-      ed?.querySelector("[data-ar-field='name']")?.focus();
+      ed?.querySelector("[data-ar-f='trigger']")?.focus();
     } else if (kind === "toggle") toggleAutoReplyRule(id);
     else if (kind === "delete") deleteAutoReplyRule(id);
-    else if (kind === "add-response") {
+    else if (kind === "pick-file") $("arEditor")?.querySelector("[data-ar-file]")?.click();
+    else if (kind === "remove-attachment") {
       const ed = ar.editing;
-      if (!ed || ed.responses.length >= 10) return;
-      ed.responses.push({ type: "text", text: "", title: "", description: "", color: "#5865f2" });
-      renderAutoReply();
-    } else if (kind === "remove-response") {
-      const ed = ar.editing;
-      const i = Number(btn.dataset.i);
-      if (!ed || !Number.isInteger(i)) return;
-      ed.responses.splice(i, 1);
+      if (!ed) return;
+      ed.file = null;
+      ed.fileName = "";
+      if (ed.attachment.exists) ed.removeAttachment = true;
       renderAutoReply();
     }
   });
@@ -8111,14 +8167,12 @@ if (autoReplyBodyEl) {
     }
     const ed = ar.editing;
     if (!ed || !t?.dataset) return;
-    if (t.dataset.arField === "name" || t.dataset.arField === "triggersText") {
-      ed[t.dataset.arField] = String(t.value || "");
-      return;
-    }
-    if (t.dataset.arRespField && t.dataset.arRespField !== "color") {
-      const r = ed.responses[Number(t.dataset.i)];
-      if (r) r[t.dataset.arRespField] = String(t.value || "");
-    }
+    const field = t.dataset.arF;
+    if (!field) return;
+    if (field === "trigger" || field === "message") ed[field] = String(t.value || "");
+    else if (field === "embedTitle") ed.embed.title = String(t.value || "");
+    else if (field === "embedDescription") ed.embed.description = String(t.value || "");
+    else if (field === "embedColor") ed.embed.color = normalizeLogHex(t.value || "#5865f2");
   });
 
   autoReplyBodyEl.addEventListener("change", (e) => {
@@ -8126,47 +8180,36 @@ if (autoReplyBodyEl) {
     const ar = state.autoReply;
     const ed = ar.editing;
     if (!ed || !t?.dataset) return;
-    if (t.dataset.arField) {
-      const field = t.dataset.arField;
-      if (field === "cooldown_seconds") {
-        ed.cooldown_seconds = Math.max(0, Math.min(86400, Math.trunc(Number(t.value) || 0)));
+    if (t.dataset.arFile !== undefined) {
+      const file = (t.files && t.files[0]) || null;
+      if (!file) return;
+      if (file.size > 5 * 1024 * 1024) {
+        notify(dt("autoReply.form.attachmentTooBig"), true);
+        t.value = "";
         return;
       }
-      if (["enabled", "ignore_case", "stop_after_match", "ignore_bots", "ignore_webhooks"].includes(field)) {
-        ed[field] = Boolean(t.checked);
+      if (!/^image\/(png|jpeg|webp|gif)$/i.test(file.type || "")) {
+        notify(dt("autoReply.form.attachmentBad"), true);
+        t.value = "";
         return;
       }
-      if (["match_type", "response_mode", "cooldown_scope"].includes(field)) {
-        ed[field] = String(t.value || "");
-        return;
-      }
-    }
-    if (t.dataset.arRespType !== undefined) {
-      const r = ed.responses[Number(t.dataset.arRespType)];
-      if (r) {
-        r.type = t.value === "embed" ? "embed" : "text";
-        renderAutoReply();
-      }
+      ed.file = file;
+      ed.fileName = file.name || "image";
+      ed.removeAttachment = false;
+      renderAutoReply();
       return;
     }
-    if (t.dataset.arRespField === "color") {
-      const r = ed.responses[Number(t.dataset.i)];
-      if (r) r.color = normalizeLogHex(t.value || "#5865f2");
+    if (t.dataset.arF === "mention_user") {
+      ed.mention_user = Boolean(t.checked);
       return;
     }
-    if (t.dataset.arScope) {
-      const kind = t.dataset.arScope;
-      if (ed[kind]) {
-        ed[kind].mode = String(t.value || "all");
-        renderAutoReply();
-      }
+    if (t.dataset.arF === "embedColor") {
+      ed.embed.color = normalizeLogHex(t.value || "#5865f2");
       return;
     }
     if (t.dataset.arIds) {
-      const kind = t.dataset.arIds;
-      if (ed[kind]) {
-        ed[kind].ids = [...(t.selectedOptions || [])].map((o) => String(o.value));
-      }
+      const field = t.dataset.arIds;
+      if (Array.isArray(ed[field])) ed[field] = [...(t.selectedOptions || [])].map((o) => String(o.value));
     }
   });
 }

@@ -1,4 +1,4 @@
-import { Events, GatewayIntentBits } from "discord.js";
+import { AttachmentBuilder, Events, GatewayIntentBits } from "discord.js";
 import { logger } from "../lib/logger.js";
 import {
   loadAutoReplyConfig,
@@ -6,6 +6,7 @@ import {
   renderAutoReplyText,
   scopeAllows,
 } from "../lib/autoReplyConfig.js";
+import { loadAutoReplyAttachment } from "../lib/autoReplyAttachment.js";
 
 // Auto Reply system: reads saved rules for the server and replies to matching
 // member messages. Needs the Message Content intent in the Discord Developer Portal,
@@ -43,8 +44,8 @@ function cooldownKey(guildId, rule, userId) {
   return rule.cooldown_scope === "user" ? `${guildId}:${rule.id}:${userId}` : `${guildId}:${rule.id}`;
 }
 
-function pickResponse(rule, random) {
-  const list = Array.isArray(rule.responses) ? rule.responses : [];
+function pickText(rule, random) {
+  const list = (Array.isArray(rule.responses) ? rule.responses : []).filter((r) => r && r.type !== "embed" && String(r.text || "").trim());
   if (!list.length) return null;
   if (rule.response_mode === "random" && list.length > 1) {
     const r = Math.min(0.999999, Math.max(0, Number(random) || 0));
@@ -53,26 +54,50 @@ function pickResponse(rule, random) {
   return list[0];
 }
 
+// Builds one reply: text message, optional embed and optional image.
+// The mention toggle adds the member mention in front of the message.
 function buildPayload(rule, message, random) {
-  const response = pickResponse(rule, random);
-  if (!response) return null;
   const ctx = { member: message.member, guild: message.guild, channel: message.channel };
   const authorId = String(message.author?.id || "");
-  if (response.type === "embed") {
-    const title = renderAutoReplyText(response.title || "", ctx).trim();
-    const description = renderAutoReplyText(response.description || "", ctx).trim();
-    const color = /^#[0-9a-fA-F]{6}$/.test(String(response.color || "")) ? parseInt(String(response.color).slice(1), 16) : 0x5865f2;
-    const embed = { color };
-    if (title) embed.title = title.slice(0, 256);
-    if (description) embed.description = description.slice(0, 2000);
-    return { embeds: [embed], allowedMentions: { parse: [], users: authorId && description.includes(`<@${authorId}>`) ? [authorId] : [], roles: [] } };
+  const textResp = pickText(rule, random);
+  let content = textResp ? renderAutoReplyText(textResp.text || "", ctx).trim() : "";
+  if (rule.mention_user && authorId) content = `<@${authorId}> ${content}`.trim();
+  content = content.slice(0, 2000);
+
+  const embedResp = (Array.isArray(rule.responses) ? rule.responses : []).find((r) => r && r.type === "embed");
+  let embed = null;
+  if (embedResp) {
+    const title = renderAutoReplyText(embedResp.title || "", ctx).trim().slice(0, 256);
+    const description = renderAutoReplyText(embedResp.description || "", ctx).trim().slice(0, 2000);
+    if (title || description) {
+      const color = /^#[0-9a-fA-F]{6}$/.test(String(embedResp.color || ""))
+        ? parseInt(String(embedResp.color).slice(1), 16)
+        : 0x5865f2;
+      embed = { color };
+      if (title) embed.title = title;
+      if (description) embed.description = description;
+    }
   }
-  const content = renderAutoReplyText(response.text || "", ctx).trim().slice(0, 2000);
-  if (!content) return null;
-  return {
-    content,
+
+  let file = null;
+  const guildId = String(message.guild?.id || message.guildId || "");
+  if (guildId && rule.id) {
+    try {
+      const saved = loadAutoReplyAttachment(guildId, rule.id);
+      if (saved) file = new AttachmentBuilder(saved.buffer, { name: `auto-reply.${saved.ext}` });
+    } catch (err) {
+      logger.warn(`Auto reply could not load attachment for rule ${rule.id}:`, err.message);
+    }
+  }
+
+  if (!content && !embed && !file) return null;
+  const payload = {
     allowedMentions: { parse: [], users: authorId && content.includes(`<@${authorId}>`) ? [authorId] : [], roles: [] },
   };
+  if (content) payload.content = content;
+  if (embed) payload.embeds = [embed];
+  if (file) payload.files = [file];
+  return payload;
 }
 
 // Handles one message. Returns a small result object (also used by tests).

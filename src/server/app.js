@@ -15,6 +15,14 @@ import {
   validateAutoReplyRuleInput,
 } from "../lib/autoReplyConfig.js";
 import {
+  AUTO_REPLY_ATTACHMENT_MAX_BYTES,
+  AUTO_REPLY_ATTACHMENT_TYPES,
+  autoReplyAttachmentInfo,
+  deleteAutoReplyAttachment,
+  loadAutoReplyAttachment,
+  saveAutoReplyAttachment,
+} from "../lib/autoReplyAttachment.js";
+import {
   DEFAULT_LEVELUP_MESSAGE,
   LEVELING_LIMITS,
   loadLevelingConfig,
@@ -1186,8 +1194,12 @@ export function createApp() {
     const intent = typeof bot.messageContentIntent === "boolean" ? bot.messageContentIntent : null;
     return {
       guildId,
-      rules: cfg.rules,
-      limits: AUTO_REPLY_LIMITS,
+      rules: cfg.rules.map((rule) => ({ ...rule, attachment: autoReplyAttachmentInfo(guildId, rule.id) })),
+      limits: {
+        ...AUTO_REPLY_LIMITS,
+        attachment_max_bytes: AUTO_REPLY_ATTACHMENT_MAX_BYTES,
+        attachment_types: AUTO_REPLY_ATTACHMENT_TYPES,
+      },
       variables: AUTO_REPLY_VARIABLES,
       intents: { message_content: intent },
     };
@@ -1254,10 +1266,82 @@ export function createApp() {
       cfg.rules = cfg.rules.filter((r) => r.id !== ruleId);
       if (cfg.rules.length === before) return res.status(404).json({ detail: "Auto reply rule not found." });
       saveAutoReplyConfig(guildId, cfg);
+      deleteAutoReplyAttachment(guildId, ruleId);
       return res.json({ ...autoReplyResponse(guildId), deleted: ruleId });
     } catch (err) {
       logger.error("Deleting auto reply rule failed:", err);
       return res.status(500).json({ detail: err.message || "Could not delete the auto reply rule." });
+    }
+  });
+
+  // Optional image attached to one Auto Reply rule (raw image body, not multipart).
+  const rawAutoReplyImage = express.raw({ type: () => true, limit: AUTO_REPLY_ATTACHMENT_MAX_BYTES });
+  app.post(
+    "/api/guilds/:guildId/auto-reply/rules/:ruleId/attachment",
+    requireWrite,
+    (req, res, next) => {
+      rawAutoReplyImage(req, res, (err) => {
+        if (err) {
+          const tooLarge = err.type === "entity.too.large" || err.status === 413;
+          return res.status(tooLarge ? 413 : 400).json({
+            detail: tooLarge
+              ? "Image is too large. Use an image up to 5 MB."
+              : "Could not read the uploaded image. Try again.",
+          });
+        }
+        next();
+      });
+    },
+    (req, res) => {
+      const guildId = String(req.params.guildId);
+      const ruleId = String(req.params.ruleId || "");
+      if (!/^\d{1,25}$/.test(guildId) || !/^ar_[a-f0-9]{6,16}$/.test(ruleId)) {
+        return res.status(400).json({ detail: "Invalid server or rule ID." });
+      }
+      const cfg = loadAutoReplyConfig(guildId);
+      if (!cfg.rules.some((r) => r.id === ruleId)) return res.status(404).json({ detail: "Auto reply rule not found." });
+      const body = Buffer.isBuffer(req.body) ? req.body : null;
+      if (!body || !body.length) return res.status(400).json({ detail: "Choose an image file to upload." });
+      try {
+        saveAutoReplyAttachment(guildId, ruleId, body, req.get("content-type") || "");
+        return res.json(autoReplyResponse(guildId));
+      } catch (err) {
+        const msg = err?.message || "Could not save the uploaded image.";
+        const badInput = /PNG|JPG|WebP|GIF|empty|too large|Unsupported/i.test(msg);
+        if (!badInput) logger.error("Saving auto reply attachment failed:", msg);
+        return res.status(badInput ? 400 : 500).json({ detail: msg });
+      }
+    },
+  );
+
+  app.get("/api/guilds/:guildId/auto-reply/rules/:ruleId/attachment", requireRead, (req, res) => {
+    const guildId = String(req.params.guildId);
+    const ruleId = String(req.params.ruleId || "");
+    if (!/^\d{1,25}$/.test(guildId) || !/^ar_[a-f0-9]{6,16}$/.test(ruleId)) {
+      return res.status(400).json({ detail: "Invalid server or rule ID." });
+    }
+    const file = loadAutoReplyAttachment(guildId, ruleId);
+    if (!file) return res.status(404).json({ detail: "No image uploaded for this rule yet." });
+    res.setHeader("Content-Type", file.mime || "image/png");
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Content-Length", String(file.buffer.length));
+    return res.send(file.buffer);
+  });
+
+  app.delete("/api/guilds/:guildId/auto-reply/rules/:ruleId/attachment", requireWrite, (req, res) => {
+    const guildId = String(req.params.guildId);
+    const ruleId = String(req.params.ruleId || "");
+    if (!/^\d{1,25}$/.test(guildId) || !/^ar_[a-f0-9]{6,16}$/.test(ruleId)) {
+      return res.status(400).json({ detail: "Invalid server or rule ID." });
+    }
+    try {
+      const cfg = loadAutoReplyConfig(guildId);
+      if (!cfg.rules.some((r) => r.id === ruleId)) return res.status(404).json({ detail: "Auto reply rule not found." });
+      deleteAutoReplyAttachment(guildId, ruleId);
+      return res.json(autoReplyResponse(guildId));
+    } catch (err) {
+      logger.error("Deleting auto reply attachment failed:", err);
+      return res.status(500).json({ detail: err.message || "Could not remove the image." });
     }
   });
 

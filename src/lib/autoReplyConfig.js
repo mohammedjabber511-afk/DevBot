@@ -24,6 +24,7 @@ export const AUTO_REPLY_LIMITS = {
   embed_description_length: 2000,
   cooldown_seconds: 86400,
   scope_ids: 50,
+  attachment_max_bytes: 5 * 1024 * 1024,
 };
 
 const GUILD_ID_RE = /^\d{1,25}$/;
@@ -104,6 +105,7 @@ export function normalizeAutoReplyRule(raw) {
     responses,
     cooldown_seconds: Number.isInteger(cooldown) && cooldown >= 0 && cooldown <= AUTO_REPLY_LIMITS.cooldown_seconds ? cooldown : 0,
     cooldown_scope: COOLDOWN_SCOPES.includes(src.cooldown_scope) ? src.cooldown_scope : "rule",
+    mention_user: Boolean(src.mention_user),
     stop_after_match: src.stop_after_match === undefined ? true : Boolean(src.stop_after_match),
     ignore_bots: src.ignore_bots === undefined ? true : Boolean(src.ignore_bots),
     ignore_webhooks: src.ignore_webhooks === undefined ? true : Boolean(src.ignore_webhooks),
@@ -124,7 +126,7 @@ export function validateAutoReplyRuleInput(body, { partial = false } = {}) {
       return { error: `Rule name must be ${AUTO_REPLY_LIMITS.name_length} characters or less.` };
     }
   }
-  for (const key of ["enabled", "ignore_case", "stop_after_match", "ignore_bots", "ignore_webhooks"]) {
+  for (const key of ["enabled", "ignore_case", "stop_after_match", "ignore_bots", "ignore_webhooks", "mention_user"]) {
     if (has(key) && typeof body[key] !== "boolean") return { error: `${key} must be true or false.` };
   }
   if (has("match_type") && !MATCH_TYPES.includes(body.match_type)) {
@@ -164,7 +166,6 @@ export function validateAutoReplyRuleInput(body, { partial = false } = {}) {
   }
   if (has("responses")) {
     if (!Array.isArray(body.responses)) return { error: "Responses must be a list." };
-    if (!body.responses.length) return { error: "Add at least one response." };
     if (body.responses.length > AUTO_REPLY_LIMITS.responses) {
       return { error: `A rule can have up to ${AUTO_REPLY_LIMITS.responses} responses.` };
     }
@@ -192,8 +193,6 @@ export function validateAutoReplyRuleInput(body, { partial = false } = {}) {
         }
       }
     }
-  } else if (!partial) {
-    return { error: "Add at least one response." };
   }
   for (const key of ["channels", "roles"]) {
     if (!has(key)) continue;
@@ -222,7 +221,7 @@ export function normalizeAutoReplyConfig(raw) {
   for (const item of Array.isArray(src.rules) ? src.rules.slice(0, AUTO_REPLY_LIMITS.rules) : []) {
     const rule = normalizeAutoReplyRule(item);
     if (seen.has(rule.id)) rule.id = newAutoReplyId();
-    if (!rule.triggers.length || !rule.responses.length) continue;
+    if (!rule.triggers.length) continue;
     seen.add(rule.id);
     rules.push(rule);
   }
@@ -268,7 +267,8 @@ export function scopeAllows(scope, ids, { isRole = false } = {}) {
   const src = scope && typeof scope === "object" ? scope : { mode: "all", ids: [] };
   const list = Array.isArray(src.ids) ? src.ids.map(String) : [];
   const has = Array.isArray(ids) ? ids.map(String) : [String(ids ?? "")];
-  if (src.mode === "only") return has.some((id) => list.includes(id));
+  // An empty "only" list means no restriction (all channels or all members).
+  if (src.mode === "only") return !list.length || has.some((id) => list.includes(id));
   if (src.mode === "exclude") return !has.some((id) => list.includes(id));
   return true;
 }
