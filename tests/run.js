@@ -1990,8 +1990,8 @@ try {
     const statusRes = await fetch(`${base}/api/status`);
     assert.equal(statusRes.headers.get("cache-control"), "no-store");
     const html = await page.text();
-    assert.match(html, /app\.js\?v=36/);
-    assert.match(html, /styles\.css\?v=36/);
+    assert.match(html, /app\.js\?v=37/);
+    assert.match(html, /styles\.css\?v=37/);
     // Auto reply tab and its controls exist in the dashboard.
     assert.match(html, /data-tab="auto-reply"/);
     assert.match(html, /id="tab-auto-reply"/);
