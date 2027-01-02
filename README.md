@@ -5,7 +5,7 @@
 <h1 align="center">DevBot</h1>
 
 <p align="center">
-  بوت Discord لإدارة السيرفرات مع لوحة تحكم ويب كاملة، مكتوب بـ <b>Node.js (JavaScript)</b>.
+  A Discord server management bot with a full web control panel, written in <b>Node.js (JavaScript)</b>.
 </p>
 
 <p align="center">
@@ -17,141 +17,141 @@
 
 ---
 
-## المحتويات
+## Table of Contents
 
-- [نظرة عامة](#نظرة-عامة)
-- [الميزات](#الميزات)
-- [بنية المشروع](#بنية-المشروع)
-- [التشغيل السريع](#التشغيل-السريع)
-- [متغيرات البيئة](#متغيرات-البيئة)
-- [الأوامر](#الأوامر)
-- [لوحة التحكم](#لوحة-التحكم)
-- [مسارات API](#مسارات-api)
-- [البيانات والتخزين](#البيانات-والتخزين)
-- [الأمان](#الأمان)
-- [الاختبارات](#الاختبارات)
-- [النشر على استضافة Node.js](#النشر-على-استضافة-nodejs)
-- [حل المشاكل الشائعة](#حل-المشاكل-الشائعة)
-
----
-
-## نظرة عامة
-
-**DevBot** يوفّر لبوت Discord كل ما يحتاجه السيرفر في مكان واحد:
-
-- **24 أمر Slash** (عامة وإشراف وتحكم في الـ XP) تعمل أيضاً بأوامر البادئة والاختصارات.
-- **لوحة تحكم ويب** حديثة ومتجاوبة، بثلاث لغات: English، العربية (RTL)، Deutsch.
-- **أنظمة مجانية بالكامل** لكل سيرفر: Auto Mod، Discord Logs، Tickets، Welcome، Auto Reply، Leveling، وStaff Applications. لا يوجد أي Premium أو VIP.
-- **تسجيل دخول بحساب Discord (OAuth2)** مع صفحة هبوط للزوار وإمكانية إضافة البوت لسيرفراتك مباشرة.
-
-> كل الإعدادات محفوظة لكل سيرفر على حدة، وتعمل مباشرة بعد الحفظ بدون إعادة تشغيل البوت.
+- [Overview](#overview)
+- [Features](#features)
+- [Project Structure](#project-structure)
+- [Quick Start](#quick-start)
+- [Environment Variables](#environment-variables)
+- [Commands](#commands)
+- [Dashboard](#dashboard)
+- [API Routes](#api-routes)
+- [Data and Storage](#data-and-storage)
+- [Security](#security)
+- [Tests](#tests)
+- [Deploying to a Node.js Host](#deploying-to-a-nodejs-host)
+- [Troubleshooting](#troubleshooting)
 
 ---
 
-## الميزات
+## Overview
 
-### الأوامر والإشراف
-- **24 أمر Slash**: 7 أوامر عامة و17 أمر إشراف.
-- **أوامر البادئة والاختصارات**: كل أمر يمكن تشغيله بالبادئة مثل `!ping`، ويمكن إضافة اختصارات (aliases) من اللوحة.
-- **نظام صلاحيات مرن لكل أمر**: تعطيل الأمر، قصره على المشرفين، أدوار مسموحة/محظورة، قنوات مسموحة/محظورة.
-- **حذف تلقائي** لردود البوت ورسائل الأوامر (لأوامر البادئة).
-- **فحص هرمي للرتب** قبل أي إجراء إشرافي (لا يمكن الإشراف على رتبة أعلى أو مساوية).
-- **سجل إشراف**: كل عملية (حظر، طرد، كتم، إنذار…) تُخزَّن في قاعدة البيانات وتُرسل إلى قناة سجل عند تعيين `MOD_LOG_CHANNEL_ID`.
-- **تخزين التحذيرات** في قاعدة بيانات محلية (`data/mod.db`) مع الحفاظ على توافق كامل مع بيانات النسخ القديمة.
-- **مزامنة الأوامر تلقائياً** عند دخول البوت لأي سيرفر، وزر **Sync slash commands** في اللوحة.
-- **كتابة حالة البوت** في `data/status.json` لعرضها في اللوحة.
-- **رسائل خطأ واضحة** مترجمة بدل أكواد أخطاء Discord الداخلية.
+**DevBot** gives a Discord server everything it needs in one place:
+
+- **24 slash commands** (general, moderation and XP admin) that also work as prefix commands and aliases.
+- A **modern, responsive web dashboard** in three languages: English, Arabic (RTL) and German.
+- **Free systems for every server**: Auto Mod, Discord Logs, Tickets, Welcome, Auto Reply, Leveling and Staff Applications. There is no Premium or VIP tier.
+- **Discord OAuth2 login** with a guest landing page and one-click bot invites to your servers.
+
+> All settings are saved per server and apply right after you save them, with no bot restart.
+
+---
+
+## Features
+
+### Commands and Moderation
+- **24 slash commands**: 7 general and 17 moderation commands.
+- **Prefix commands and aliases**: every command works with the prefix, for example `!ping`. You can add aliases from the dashboard.
+- **Flexible per-command access**: disable a command, limit it to admins, allow or block roles, allow or block channels.
+- **Auto-delete** for bot replies and command messages (prefix commands only).
+- **Role hierarchy check** before every moderation action. The bot never touches a role at or above its own.
+- **Moderation log**: every action (ban, kick, timeout, warning…) is saved to the database and sent to a log channel when `MOD_LOG_CHANNEL_ID` is set.
+- **Warnings** are stored in a local database (`data/mod.db`). Old data stays compatible.
+- **Automatic command sync** when the bot joins a server, plus a **Sync slash commands** button in the dashboard.
+- **Bot status** is written to `data/status.json` and shown in the dashboard.
+- **Clear error messages** translated into the server language instead of raw Discord error codes.
 
 ### General
-- **Auto Role**: رتبة تُعطى تلقائياً لكل عضو جديد.
-- **لغة البوت واللوحة**: English / العربية / Deutsch، وتُطبَّق فوراً على ردود البوت وواجهة اللوحة.
+- **Auto Role**: one role given to every new member.
+- **Bot and dashboard language**: English, Arabic or German. The change applies to bot replies and the dashboard right away.
 
 ### Auto Mod
-- تشغيل وتخصيص فلاتر Discord AutoMod المدمجة: **Bad Words، Spam، Link Filtering (نطاقات مسموحة)، Mention Spam (حد + حماية رايد)، Mass Caps، Discord Invites**.
-- لكل فلتر: كلمات ممنوعة/مسموحة، استثناء قنوات ورتب، وإجراءات: حظر الرسالة، قناة تنبيه، Timeout بالدقائق.
-- **تجريد تلقائي (Bot Spam Guard)**: حماية إضافية من الرسائل المتكررة عبر Timeout مؤقت، لأن Discord لا يدعم Timeout على قواعد SPAM.
-- القواعد تعمل حتى عندما يكون البوت غير متصل (لأنها قواعد Discord أصلية).
+- Turn on and configure the built-in Discord AutoMod filters: **Bad Words, Spam, Link Filtering (allowed domains), Mention Spam (limit + raid protection), Mass Caps, Discord Invites**.
+- Each filter has blocked/allowed words, exempt channels and roles, and actions: block message, alert channel, timeout in minutes.
+- **Bot Spam Guard**: extra protection from message floods using a temporary timeout, because Discord does not support a timeout action on SPAM rules.
+- Discord AutoMod rules keep working even when the bot is offline.
 
 ### Discord Logs
-- **أكثر من 30 حدث** قابل للتسجيل: الأعضاء، الأدوار، الرسائل، القنوات والثريدات، والصوت.
-- لكل حدث: مفتاح تشغيل/إيقاف، قناة الوجهة، ولون الـ Embed.
+- **Over 30 loggable events**: members, roles, messages, channels and threads, and voice.
+- Each event has an on/off switch, a target channel and an embed color.
 
 ### Tickets
-- **فئات تذاكر متعددة** (حتى 25 فئة)، كل فئة لها قناة، قناة سجل، أدوار إدارية، وصف، وأيقونة.
-- **لوحة عامة** تُنشر في قناة: أزرار للفئات (حتى 5) أو قائمة اختيار (حتى 25 خياراً).
-- **قناة خاصة لكل تذكرة** مع إجراءات: Claim، Close، Delete (بتأكيد)، Add users، Copy، Reminder.
-- **صلاحيات منفصلة** للإدارة والمستخدم على كل إجراء.
-- **ساعات عمل اختيارية** بمنطقة زمنية، ورسالة توضيحية عندما يكون الفريق خارج الدوام.
-- إغلاق التذكرة تلقائياً عند مغادرة صاحبها للسيرفر (اختياري).
+- **Multiple ticket categories** (up to 25). Each category has a channel, a log channel, admin roles, a description and an icon.
+- **Public panel** posted in a channel: buttons for categories (up to 5) or a select menu (up to 25 options).
+- **Private channel per ticket** with actions: Claim, Close, Delete (with a confirm click), Add users, Copy, Reminder.
+- **Separate admin and user permissions** for each action.
+- **Optional working hours** with a time zone, plus a note to members when the team is off duty.
+- Close a ticket when its owner leaves the server (optional).
 
 ### Welcome
-- **رسالة ترحيب نصية** تدعم المتغيرات: `{user}`، `{username}`، `{mention}`، `{server}`، `{count}`، `{id}`.
-- **صورة ترحيب PNG** تُرسم محلياً (بدون أي خدمة صور خارجية) مع خيار رفع خلفية مخصصة، وإنشاء معاينة من اللوحة.
+- **Welcome text message** with variables: `{user}`, `{username}`, `{mention}`, `{server}`, `{count}`, `{id}`.
+- **Welcome PNG image card** drawn locally (no external image service), with a custom background upload option and a preview button in the dashboard.
 
 ### Auto Reply
-- **قواعد رد تلقائي لكل سيرفر** (حتى 50 قاعدة، و10 مشغّلات لكل قاعدة).
-- **أنواع المطابقة**: exact، contains، starts_with، مع تجاهل حالة الأحرف.
-- **ردود متعددة**: نص أو Embed أو صورة مرفقة (حتى 5MB)، بنمط ثابت أو عشوائي.
-- **خيارات متقدمة**: منشن العضو، Cooldown لكل قاعدة أو لكل مستخدم، تجاهل البوتات والويبهوكس، وتصفية بالقنوات والأدوار.
-- متغيرات الرد: `{mention}`، `{user}`، `{username}`، `{server}`، `{channel}`.
+- **Per-server auto reply rules** (up to 50 rules, 10 triggers per rule).
+- **Match types**: exact, contains, starts with. Case-insensitive matching is supported.
+- **Multiple responses**: text, embed or image attachment (up to 5MB), sent as a fixed reply or a random pick.
+- **Advanced options**: mention the member, cooldown per rule or per user, ignore bots and webhooks, and filter by channels and roles.
+- Reply variables: `{mention}`, `{user}`, `{username}`, `{server}`, `{channel}`.
 
 ### Leveling
-- **XP مقابل رسائل الأعضاء** مع Cooldown وحماية من السبام.
-- **رتب مكافأة** عند مستويات محددة، ورسالة ترقية قابلة للتخصيص.
-- **قنوات وأدوار مستثناة** من احتساب الـ XP.
-- أمرا `/rank` و`/leaderboard`، وأوامر الإشراف `/addxp` و`/resetxp`.
-- بيانات XP محفوظة في ملف منفصل حتى لا تتأثر بتغيير الإعدادات.
+- **XP for member messages** with a cooldown and spam protection.
+- **Reward roles** at set levels and a custom level-up message.
+- **Exempt channels and roles** that do not give XP.
+- `/rank` and `/leaderboard` commands, plus `/addxp` and `/resetxp` admin commands.
+- XP data is saved in its own file, so changing settings never touches member progress.
 
 ### Staff Applications
-- **بانٍ لنماذج التقديم**: أسئلة غير محدودة (5 أسئلة لكل Modal في Discord)، مع خطوات متعددة تلقائياً.
-- **لوحة تقديم عامة** برسالة وزر.
-- **قناة مراجعة** تُرسل إليها الطلبات مع أزرار القبول والرفض.
-- **رتب مكافأة** عند القبول والرفض، ورسالة خاصة (DM) بنتيجة الطلب.
-- حالة كل طلب (قيد الانتظار / مقبول / مرفوض) ظاهرة في اللوحة.
+- **Form builder**: unlimited questions (5 questions per Discord modal), split into steps automatically.
+- **Public application panel** with a message and a button.
+- **Review channel** that receives each application with accept and reject buttons.
+- **Reward roles** on accept and reject, and a DM with the result.
+- Each application status (pending, accepted, rejected) is shown in the dashboard.
 
-### لوحة التحكم وصفحة الهبوط
-- **صفحة هبوط للزوار**: تعريف بالميزات، زر **Add DevBot**، زر **Login with Discord**، إحصائيات حية، وزر **Preview the dashboard**.
-- **تبويبات لكل نظام**: Overview، General، Auto Mod، General Commands، Moderation، Discord Logs، Tickets، Welcome، Auto Reply، Leveling، Applications.
-- **Overview** يعرض حالة البوت، زمن الاستجابة، الإحصائيات، حالة كل الميزات، وآخر التعديلات في الجلسة.
-- **تسجيل الدخول بحساب Discord**: يعرض فقط السيرفرات التي تملك فيها صلاحية Administrator أو Manage Server، مع زر لإضافة البوت إلى السيرفرات التي لا يوجد فيها.
-- تصميم داكن حديث (Graphite + Amber) متجاوب بالكامل مع الهاتف والتابلت وسطح المكتب.
+### Dashboard and Landing Page
+- **Guest landing page**: feature overview, **Add DevBot** button, **Login with Discord** button, live stats and a **Preview the dashboard** button.
+- **Tabs for every system**: Overview, General, Auto Mod, General Commands, Moderation, Discord Logs, Tickets, Welcome, Auto Reply, Leveling, Applications.
+- **Overview** shows bot status, latency, stats, the status of every feature and recent changes in the session.
+- **Discord login** shows only the servers where you have Administrator or Manage Server. It also lets you add the bot to servers that do not have it yet.
+- Modern dark design (graphite and amber), fully responsive on phone, tablet and desktop.
 
 ---
 
-## بنية المشروع
+## Project Structure
 
 ```text
 .
-├── index.js                         # نقطة الدخول (البوت + اللوحة في عملية واحدة)
+├── index.js                         # Entry point (bot + dashboard in one process)
 ├── package.json
 ├── .env.example
 ├── src/
-│   ├── index.js                     # يشغّل البوت وخادم اللوحة معاً
-│   ├── config.js                    # قراءة متغيرات البيئة والمسارات
-│   ├── assets/fonts/                # خط Roboto لصور الترحيب
+│   ├── index.js                     # Starts the bot and the panel server together
+│   ├── config.js                    # Reads environment variables and paths
+│   ├── assets/fonts/                # Roboto font for welcome images
 │   ├── bot/
-│   │   ├── index.js                 # تسجيل البوت، الأحداث، مزامنة الأوامر، Auto Role
+│   │   ├── index.js                 # Bot setup, events, command sync, Auto Role
 │   │   ├── commands/
 │   │   │   ├── general.js           # ping, userinfo, serverinfo, banners, rank, leaderboard
 │   │   │   └── moderation.js        # ban, unban, timeout, ..., addxp, resetxp
-│   │   ├── prefix.js                # محرك أوامر البادئة والاختصارات
-│   │   ├── permissions.js           # فحوصات الرتب والقنوات
-│   │   ├── modlog.js                # سجل الإشراف
-│   │   ├── helpers.js               # Embeds وأدوات مساعدة
-│   │   ├── autoReply.js             # تنفيذ قواعد الرد التلقائي
-│   │   ├── spamGuard.js             # Timeout تلقائي للرسائل المتكررة
-│   │   ├── discordLogs.js           # إرسال أحداث السيرفر إلى قنوات السجل
-│   │   ├── tickets.js               # نظام التذاكر
-│   │   ├── welcome.js               # رسائل وصور الترحيب
-│   │   ├── leveling.js              # احتساب XP والترقيات
-│   │   └── applications.js          # نظام التقديم على الإدارة
+│   │   ├── prefix.js                # Prefix command and alias engine
+│   │   ├── permissions.js           # Role and channel checks
+│   │   ├── modlog.js                # Moderation log
+│   │   ├── helpers.js               # Embeds and helper tools
+│   │   ├── autoReply.js             # Runs auto reply rules
+│   │   ├── spamGuard.js             # Auto timeout for message floods
+│   │   ├── discordLogs.js           # Sends server events to log channels
+│   │   ├── tickets.js               # Ticket system
+│   │   ├── welcome.js               # Welcome text and images
+│   │   ├── leveling.js              # XP and level-ups
+│   │   └── applications.js          # Staff application system
 │   ├── server/
-│   │   ├── app.js                   # تطبيق Express وكل مسارات API
-│   │   ├── index.js                 # تشغيل اللوحة وحدها
-│   │   ├── oauth.js                 # تسجيل الدخول عبر Discord OAuth2
-│   │   └── discordApi.js            # استدعاء Discord API
-│   ├── db/database.js               # قاعدة بيانات محلية (sql.js) للتحذيرات والسجل
-│   ├── lib/                         # إعدادات الأنظمة، الترجمة، الحماية، الحالة
+│   │   ├── app.js                   # Express app and all API routes
+│   │   ├── index.js                 # Runs the panel alone
+│   │   ├── oauth.js                 # Discord OAuth2 login
+│   │   └── discordApi.js            # Discord API calls
+│   ├── db/database.js               # Local database (sql.js) for warnings and logs
+│   ├── lib/                         # System configs, translations, guard, status
 │   │   ├── autoReplyConfig.js
 │   │   ├── automodConfig.js
 │   │   ├── logConfig.js
@@ -161,248 +161,248 @@
 │   │   ├── applicationConfig.js
 │   │   ├── i18n.js
 │   │   └── ...
-│   └── public/                      # اللوحة (HTML/CSS/JS بدون خطوة بناء)
+│   └── public/                      # Dashboard (HTML/CSS/JS, no build step)
 │       ├── index.html
 │       ├── styles.css
 │       ├── app.js
 │       ├── logo.png
 │       └── favicon.png
-├── data/                            # بيانات التشغيل (غير مرفوعة إلى Git)
-└── tests/run.js                     # اختبارات تلقائية
+├── data/                            # Runtime data (not in Git)
+└── tests/run.js                     # Automated tests
 ```
 
 ---
 
-## التشغيل السريع
+## Quick Start
 
-**المتطلبات:** Node.js 18 أو أحدث.
+**Requirements:** Node.js 18 or newer.
 
 ```bash
-# 1) تثبيت الحزم
+# 1) Install packages
 npm install
 
-# 2) إنشاء ملف البيئة
+# 2) Create the environment file
 cp .env.example .env
-# ضع DISCORD_TOKEN و DISCORD_CLIENT_ID و DISCORD_CLIENT_SECRET و PANEL_API_KEY
+# Set DISCORD_TOKEN, DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET and PANEL_API_KEY
 
-# 3) التشغيل (البوت + اللوحة معاً)
+# 3) Start the bot and the dashboard together
 npm start
 ```
 
-- اللوحة تعمل على `http://localhost:9683` (قابل للتغيير عبر `PORT`).
-- لتشغيلهما بشكل منفصل:
+- The dashboard runs on `http://localhost:9683` (change it with `PORT`).
+- To run them separately:
 
 ```bash
-npm run bot     # البوت فقط
-npm run panel   # اللوحة فقط
+npm run bot     # Bot only
+npm run panel   # Dashboard only
 ```
 
-### إعداد Discord Developer Portal
+### Discord Developer Portal Setup
 
-1. من **Bot**: فعّل `Message Content Intent` و `Server Members Intent`.
-   > `Message Content Intent` مطلوب لأوامر البادئة وAuto Reply وLeveling وSpam Guard، لأن Discord لا يرسل نص الرسائل بدونه.
-2. من **OAuth2 → General**: انسخ `Client ID` و `Client Secret` وضعهما في `DISCORD_CLIENT_ID` و `DISCORD_CLIENT_SECRET`.
-3. من **OAuth2 → Redirects** أضف رابط إعادة التوجيه:
+1. In **Bot**, turn on `Message Content Intent` and `Server Members Intent`.
+   > `Message Content Intent` is required for prefix commands, Auto Reply, Leveling and Spam Guard, because Discord sends no message text without it.
+2. In **OAuth2 → General**, copy `Client ID` and `Client Secret` into `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET`.
+3. In **OAuth2 → Redirects**, add the redirect URL:
    ```text
-   https://<عنوان-اللوحة>/auth/callback
+   https://<your-dashboard-host>/auth/callback
    ```
-   مثال: `https://devbot.freesrv.com/auth/callback` (وللتجربة المحلية: `http://localhost:9683/auth/callback`).
-4. لخاصية Auto Role: امنح البوت صلاحية `Manage Roles` واجعل رتبته أعلى من الرتبة المختارة.
-5. لصلاحيات الإشراف: امنح البوت `Manage Roles`، `Manage Messages`، `Manage Channels`، `Ban Members`، `Kick Members`، `Moderate Members`، و`Manage Server` لقواعد AutoMod. رابط **Add DevBot** في اللوحة يطلب هذه الصلاحيات مع `applications.commands` تلقائياً.
+   Example: `https://devbot.freesrv.com/auth/callback` (for local testing: `http://localhost:9683/auth/callback`).
+4. For Auto Role: give the bot `Manage Roles` and put its role above the selected role.
+5. For moderation: give the bot `Manage Roles`, `Manage Messages`, `Manage Channels`, `Ban Members`, `Kick Members`, `Moderate Members` and `Manage Server` for AutoMod rules. The **Add DevBot** invite link in the dashboard asks for these permissions plus `applications.commands`.
 
 ---
 
-## متغيرات البيئة
+## Environment Variables
 
-| المتغير | مطلوب | الوصف |
+| Variable | Required | Description |
 |---|---|---|
-| `DISCORD_TOKEN` | نعم | توكن البوت |
-| `DISCORD_CLIENT_ID` | نعم لتسجيل الدخول | Client ID من Discord Developer Portal |
-| `DISCORD_CLIENT_SECRET` | نعم لتسجيل الدخول | Client Secret من Discord Developer Portal |
-| `PANEL_API_KEY` | نعم (موصى به بقوة) | مفتاح حماية طلبات التعديل في API اللوحة |
-| `OAUTH_REDIRECT_URI` | لا | رابط إعادة التوجيه إذا اختلف عن رابط اللوحة العام |
-| `DASHBOARD_OWNER_IDS` | لا | معرفات Discord مسموح لها بالتعديل (افتراضياً صاحب تطبيق البوت) |
-| `GUILD_ID` | لا | سيرفر لمزامنة الأوامر فيه فوراً |
-| `DASHBOARD_URL` | لا | عنوان اللوحة العام |
-| `PORT` | لا | منفذ اللوحة (افتراضي `9683`) |
-| `HOST` | لا | عنوان الاستماع (افتراضي `0.0.0.0`) |
-| `PREFIX` | لا | بادئة أوامر الاختصارات (افتراضي `!`) |
-| `MOD_LOG_CHANNEL_ID` | لا | قناة سجل الإشراف |
-| `AUTO_DELETE_MS` | لا | مدة حذف ردود البادئة تلقائياً (افتراضي `5000`) |
+| `DISCORD_TOKEN` | Yes | Bot token |
+| `DISCORD_CLIENT_ID` | Yes, for login | Client ID from the Discord Developer Portal |
+| `DISCORD_CLIENT_SECRET` | Yes, for login | Client Secret from the Discord Developer Portal |
+| `PANEL_API_KEY` | Yes (strongly recommended) | Key that protects dashboard write API calls |
+| `OAUTH_REDIRECT_URI` | No | Redirect URL if it is not the public dashboard URL |
+| `DASHBOARD_OWNER_IDS` | No | Discord user IDs allowed to edit settings (default: bot application owner) |
+| `GUILD_ID` | No | Server to sync slash commands to right away |
+| `DASHBOARD_URL` | No | Public dashboard URL |
+| `PORT` | No | Dashboard port (default `9683`) |
+| `HOST` | No | Listen address (default `0.0.0.0`) |
+| `PREFIX` | No | Prefix for alias commands (default `!`) |
+| `MOD_LOG_CHANNEL_ID` | No | Moderation log channel |
+| `AUTO_DELETE_MS` | No | Auto-delete delay for prefix replies in milliseconds (default `5000`) |
 
 ---
 
-## الأوامر
+## Commands
 
-### عامة (7)
+### General (7)
 
-| الأمر | الوصف |
+| Command | Description |
 |---|---|
-| `/ping` | زمن استجابة البوت |
-| `/userinfo [member]` | معلومات عضو |
-| `/serverinfo` | معلومات السيرفر |
-| `/userbanner [user]` | بانر المستخدم |
-| `/serverbanner` | بانر السيرفر |
-| `/rank [member]` | مستوى العضو وترتيبه |
-| `/leaderboard` | قائمة أعلى الأعضاء في الـ XP |
+| `/ping` | Bot response time |
+| `/userinfo [member]` | Member information |
+| `/serverinfo` | Server information |
+| `/userbanner [user]` | User profile banner |
+| `/serverbanner` | Server banner |
+| `/rank [member]` | Member level and rank |
+| `/leaderboard` | Top members by XP |
 
-### الإشراف (17 — للمشرفين افتراضياً)
+### Moderation (17 — admin only by default)
 
-| الأمر | الوصف |
+| Command | Description |
 |---|---|
-| `/ban <member> [reason] [delete_days]` | حظر عضو |
-| `/unban <user_id> [reason]` | فك حظر |
-| `/timeout <member> <minutes> [reason]` | كتم مؤقت (1–40320 دقيقة) |
-| `/untimeout <member> [reason]` | إزالة الكتم المؤقت |
-| `/kick <member> [reason]` | طرد عضو |
-| `/warn <member> [reason]` | إنذار وحفظه |
-| `/warn_list <member>` | عرض الإنذارات |
-| `/unwarn <warning_id>` | حذف إنذار |
-| `/clear <amount>` | حذف 1–100 رسالة |
-| `/hide [channel]` / `/show [channel]` | إخفاء/إظهار قناة |
-| `/lock [channel]` / `/unlock [channel]` | قفل/فتح الكتابة في قناة |
-| `/voice_mute <member> [mute] [reason]` | كتم صوتي |
-| `/voice_kick <member> [reason]` | فصل من الصوت |
-| `/addxp <member> <amount>` | إضافة XP لعضو |
-| `/resetxp <member>` | تصفير XP ومستوى العضو |
+| `/ban <member> [reason] [delete_days]` | Ban a member |
+| `/unban <user_id> [reason]` | Unban a user |
+| `/timeout <member> <minutes> [reason]` | Temporary timeout (1–40320 minutes) |
+| `/untimeout <member> [reason]` | Remove a timeout |
+| `/kick <member> [reason]` | Kick a member |
+| `/warn <member> [reason]` | Warn a member and save it |
+| `/warn_list <member>` | Show warnings for a member |
+| `/unwarn <warning_id>` | Delete a warning |
+| `/clear <amount>` | Delete 1–100 messages |
+| `/hide [channel]` / `/show [channel]` | Hide or show a channel |
+| `/lock [channel]` / `/unlock [channel]` | Lock or unlock a channel |
+| `/voice_mute <member> [mute] [reason]` | Server mute or unmute in voice |
+| `/voice_kick <member> [reason]` | Disconnect a member from voice |
+| `/addxp <member> <amount>` | Add XP to a member |
+| `/resetxp <member>` | Reset a member's XP and level |
 
-> كل أمر يمكن تشغيله أيضاً بالبادئة، مثال: `!ban @member spam`. ويمكن إضافة اختصارات من محرر الأوامر في اللوحة.
-
----
-
-## لوحة التحكم
-
-- افتح اللوحة واضغط **Login with Discord** لعرض وتعديل إعدادات سيرفراتك.
-- بدون تسجيل دخول: اللوحة للعرض فقط. يمكن للزائر إضافة البوت لسيرفر عبر زر **Add DevBot**.
-- **Your Discord servers** تعرض السيرفرات التي لديك فيها صلاحية Administrator أو Manage Server، مع شارة توضح السيرفرات التي البوت موجود فيها.
-- كل أمر له مفتاح تشغيل/إيقاف وزر تعديل (اختصارات، أدوار، قنوات، حذف تلقائي، قصر على المشرفين)، وزر **Reset to defaults**.
-- **Language** في تبويب General يغيّر لغة البوت ولغة اللوحة معاً (العربية تجعل الاتجاه من اليمين لليسار).
+> Every command also works with the prefix, for example `!ban @member spam`. You can add aliases from the command editor in the dashboard.
 
 ---
 
-## مسارات API
+## Dashboard
 
-كل طلبات التعديل تحتاج جلسة تسجيل دخول صالحة أو ترويسة `X-Panel-Key`.
+- Open the dashboard and press **Login with Discord** to view and edit your server settings.
+- Without login, the dashboard is read-only. A guest can still add the bot to a server with the **Add DevBot** button.
+- **Your Discord servers** lists the servers where you have Administrator or Manage Server, with a badge for servers that have the bot.
+- Every command has an on/off switch and an edit button (aliases, roles, channels, auto-delete, admin only), plus a **Reset to defaults** button.
+- **Language** in the General tab changes the bot language and the dashboard language together. Arabic sets the layout to right-to-left.
 
-| المسار | الوصف |
+---
+
+## API Routes
+
+All edit requests need a valid login session or the `X-Panel-Key` header.
+
+| Route | Description |
 |---|---|
-| `GET /api/health` | فحص الصحة |
-| `GET /api/status` | حالة البوت واللوحة |
-| `GET /api/me` | المستخدم المسجل وسيرفراته |
-| `POST /api/discord/sync` | إعادة مزامنة أوامر Slash |
-| `GET /auth/login` | بدء تسجيل الدخول بديسكورد |
-| `GET /auth/callback` | Redirect URI لتسجيل الدخول |
-| `POST /auth/logout` | تسجيل الخروج |
-| `GET /api/commands` | كل الأوامر |
-| `PUT /api/commands/:name` | تحديث أمر |
-| `POST /api/commands/:name/reset` | إعادة أمر للافتراضي |
-| `GET /api/discord/guilds` | سيرفرات البوت |
-| `GET /api/discord/guilds/:id/roles` | أدوار السيرفر |
-| `GET /api/discord/guilds/:id/channels` | قنوات السيرفر |
-| `GET /api/guilds/:id/settings` · `PUT` | إعدادات General (Auto Role واللغة) |
-| `GET /api/guilds/:id/logs` · `PUT /logs/:type` | إعدادات Discord Logs |
-| `GET /api/guilds/:id/leveling` · `PUT` | إعدادات Leveling |
-| `GET /api/guilds/:id/leveling/leaderboard` | ترتيب الـ XP |
-| `GET /api/guilds/:id/welcome` · `PUT` | إعدادات Welcome |
-| `POST /api/guilds/:id/welcome/background` | رفع خلفية ترحيب |
-| `POST /api/guilds/:id/welcome/preview` | معاينة صورة الترحيب |
-| `GET /api/guilds/:id/tickets` | إعدادات التذاكر |
-| `PUT /api/guilds/:id/tickets/settings` | إعدادات التذاكر العامة |
-| `POST /api/guilds/:id/tickets/categories` | إضافة فئة تذاكر |
-| `PUT /api/guilds/:id/tickets/categories/:categoryId` | تعديل فئة |
-| `DELETE /api/guilds/:id/tickets/categories/:categoryId` | حذف فئة |
-| `POST /api/guilds/:id/tickets/panel` | نشر لوحة التذاكر |
-| `GET /api/guilds/:id/applications` | إعدادات التقديم |
-| `PUT /api/guilds/:id/applications/settings` | تعديل إعدادات التقديم |
-| `POST /api/guilds/:id/applications/questions` | إضافة سؤال |
-| `PUT /api/guilds/:id/applications/questions/:questionId` | تعديل سؤال |
-| `DELETE /api/guilds/:id/applications/questions/:questionId` | حذف سؤال |
-| `POST /api/guilds/:id/applications/panel` | نشر لوحة التقديم |
-| `GET /api/guilds/:id/automod-pending` · `PUT /:key` | إعدادات AutoMod المحلية (استثناءات وSpam Guard) |
-| `GET /api/guilds/:id/spam-guard` · `PUT` | إعدادات Spam Guard |
-| `GET /api/guilds/:id/auto-reply` | قواعد الرد التلقائي |
-| `POST /api/guilds/:id/auto-reply/rules` | إضافة قاعدة |
-| `PUT /api/guilds/:id/auto-reply/rules/:ruleId` | تعديل قاعدة |
-| `DELETE /api/guilds/:id/auto-reply/rules/:ruleId` | حذف قاعدة |
-| `POST /api/guilds/:id/auto-reply/rules/:ruleId/attachment` | رفع صورة للقاعدة |
-| `GET /api/discord/guilds/:id/automod` | قراءة قواعد AutoMod في Discord |
-| `POST /api/discord/guilds/:id/automod` | إنشاء قاعدة AutoMod |
-| `PATCH /api/discord/guilds/:id/automod/:ruleId` | تفعيل/تعطيل قاعدة |
-| `DELETE /api/discord/guilds/:id/automod/:ruleId` | حذف قاعدة |
+| `GET /api/health` | Health check |
+| `GET /api/status` | Bot and dashboard status |
+| `GET /api/me` | Logged-in user and their servers |
+| `POST /api/discord/sync` | Re-sync slash commands |
+| `GET /auth/login` | Start Discord login |
+| `GET /auth/callback` | Discord login redirect URI |
+| `POST /auth/logout` | Log out |
+| `GET /api/commands` | All commands |
+| `PUT /api/commands/:name` | Update a command |
+| `POST /api/commands/:name/reset` | Reset a command to defaults |
+| `GET /api/discord/guilds` | Bot servers |
+| `GET /api/discord/guilds/:id/roles` | Server roles |
+| `GET /api/discord/guilds/:id/channels` | Server channels |
+| `GET /api/guilds/:id/settings` · `PUT` | General settings (Auto Role and language) |
+| `GET /api/guilds/:id/logs` · `PUT /logs/:type` | Discord Logs settings |
+| `GET /api/guilds/:id/leveling` · `PUT` | Leveling settings |
+| `GET /api/guilds/:id/leveling/leaderboard` | XP leaderboard |
+| `GET /api/guilds/:id/welcome` · `PUT` | Welcome settings |
+| `POST /api/guilds/:id/welcome/background` | Upload a welcome background |
+| `POST /api/guilds/:id/welcome/preview` | Preview the welcome image |
+| `GET /api/guilds/:id/tickets` | Ticket settings |
+| `PUT /api/guilds/:id/tickets/settings` | General ticket settings |
+| `POST /api/guilds/:id/tickets/categories` | Add a ticket category |
+| `PUT /api/guilds/:id/tickets/categories/:categoryId` | Edit a category |
+| `DELETE /api/guilds/:id/tickets/categories/:categoryId` | Delete a category |
+| `POST /api/guilds/:id/tickets/panel` | Post the ticket panel |
+| `GET /api/guilds/:id/applications` | Application settings |
+| `PUT /api/guilds/:id/applications/settings` | Edit application settings |
+| `POST /api/guilds/:id/applications/questions` | Add a question |
+| `PUT /api/guilds/:id/applications/questions/:questionId` | Edit a question |
+| `DELETE /api/guilds/:id/applications/questions/:questionId` | Delete a question |
+| `POST /api/guilds/:id/applications/panel` | Post the application panel |
+| `GET /api/guilds/:id/automod-pending` · `PUT /:key` | Local AutoMod settings (exemptions and Spam Guard) |
+| `GET /api/guilds/:id/spam-guard` · `PUT` | Spam Guard settings |
+| `GET /api/guilds/:id/auto-reply` | Auto Reply rules |
+| `POST /api/guilds/:id/auto-reply/rules` | Add a rule |
+| `PUT /api/guilds/:id/auto-reply/rules/:ruleId` | Edit a rule |
+| `DELETE /api/guilds/:id/auto-reply/rules/:ruleId` | Delete a rule |
+| `POST /api/guilds/:id/auto-reply/rules/:ruleId/attachment` | Upload a rule image |
+| `GET /api/discord/guilds/:id/automod` | Read Discord AutoMod rules |
+| `POST /api/discord/guilds/:id/automod` | Create an AutoMod rule |
+| `PATCH /api/discord/guilds/:id/automod/:ruleId` | Enable or disable a rule |
+| `DELETE /api/discord/guilds/:id/automod/:ruleId` | Delete a rule |
 
 ---
 
-## البيانات والتخزين
+## Data and Storage
 
-كل البيانات تُحفظ محلياً داخل مجلد `data/` (غير مرفوع إلى Git):
+All data is saved locally in the `data/` folder (not committed to Git):
 
-| الملف | المحتوى |
+| File | Content |
 |---|---|
-| `data/mod.db` | التحذيرات وسجل الإشراف (sql.js) |
-| `data/status.json` | حالة البوت الحالية |
-| `data/guild_settings.json` | Auto Role ولغة كل سيرفر |
-| `data/command_config.json` | إعدادات الأوامر |
-| `data/log_config.json` | إعدادات Discord Logs |
-| `data/automod_config.json` | استثناءات AutoMod وSpam Guard |
-| `data/auto_reply_config.json` | قواعد Auto Reply |
-| `data/auto_reply_attachments/` | صور الردود التلقائية |
-| `data/welcome_config.json` · `data/welcome_backgrounds/` | إعدادات وخلفيات الترحيب |
-| `data/leveling_config.json` · `data/levels.json` | إعدادات Leveling وبيانات XP |
-| `data/ticket_config.json` | إعدادات التذاكر والتذاكر المفتوحة |
-| `data/application_config.json` | إعدادات التقديم والطلبات |
+| `data/mod.db` | Warnings and moderation log (sql.js) |
+| `data/status.json` | Current bot status |
+| `data/guild_settings.json` | Auto Role and language per server |
+| `data/command_config.json` | Command settings |
+| `data/log_config.json` | Discord Logs settings |
+| `data/automod_config.json` | AutoMod exemptions and Spam Guard |
+| `data/auto_reply_config.json` | Auto Reply rules |
+| `data/auto_reply_attachments/` | Auto Reply images |
+| `data/welcome_config.json` · `data/welcome_backgrounds/` | Welcome settings and backgrounds |
+| `data/leveling_config.json` · `data/levels.json` | Leveling settings and XP data |
+| `data/ticket_config.json` | Ticket settings and open tickets |
+| `data/application_config.json` | Application settings and requests |
 
 ---
 
-## الأمان
+## Security
 
-- مقارنة `X-Panel-Key` بطريقة آمنة زمنياً (`timingSafeEqual`).
-- طلبات القراءة عامة (الحالة، الأوامر، السيرفرات). طلبات التعديل تحتاج جلسة تسجيل دخول بديسكورد أو `PANEL_API_KEY` صحيح، وإلا تُرفض (`401`).
-- تحديد معدل الطلبات، وتحديد حجم جسم الطلب (`64kb`)، ورؤوس أمان (CSP، `X-Frame-Options`، `nosniff`).
-- التحقق من صحة كل المدخلات قبل الحفظ.
-- لا تُحفظ الأسرار في Git: `.env` و`data/` مستثناة.
+- `X-Panel-Key` is compared in constant time (`timingSafeEqual`).
+- Read requests are public (status, commands, servers). Edit requests need a Discord login session or a valid `PANEL_API_KEY`; otherwise they return `401`.
+- Rate limiting, a `64kb` request body limit and security headers (CSP, `X-Frame-Options`, `nosniff`).
+- All input is checked before it is saved.
+- Secrets stay out of Git: `.env` and `data/` are ignored.
 
 ---
 
-## الاختبارات
+## Tests
 
 ```bash
 npm test
 ```
 
-تغطي الاختبارات: دمج الإعدادات، فحص الصلاحيات، ترحيل قاعدة البيانات القديمة، تعريف كل الأوامر، محلل أوامر البادئة، أنظمة Auto Reply وLeveling وWelcome وTickets وApplications، وحماية API ومساراتها.
+The tests cover config merging, permission checks, old database migration, every command definition, the prefix command parser, the Auto Reply, Leveling, Welcome, Tickets and Applications systems, and the API guard and routes.
 
-> الاختبارات لا تتصل بديسكورد. تشغيل البوت فعلياً يحتاج `DISCORD_TOKEN` صالحاً واتصال إنترنت.
-
----
-
-## النشر على استضافة Node.js
-
-1. اختر **Node.js** وليس Python.
-2. عند سؤالك عن **Startup file** اختر `index.js`.
-3. أضف في **Environment Variables** داخل لوحة الاستضافة:
-   `DISCORD_TOKEN`، `PANEL_API_KEY`، `DISCORD_CLIENT_ID`، `DISCORD_CLIENT_SECRET`، واختيارياً `GUILD_ID`، `MOD_LOG_CHANNEL_ID`، `DASHBOARD_URL`، `PORT`.
-   > ملف `.env` غير مرفوع إلى Git، لذلك يجب إدخال المتغيرات من لوحة الاستضافة أو إنشاء `.env` على السيرفر.
-4. أضف رابط إعادة التوجيه في Discord Developer Portal: `https://<عنوان-لوحتك>/auth/callback`.
-5. شغّل السيرفر؛ سيثبّت الحزم ويشغّل البوت واللوحة معاً. إذا كان `DISCORD_TOKEN` ناقصاً تبقى اللوحة تعمل وتظهر حالة البوت مع سبب الخطأ بدل أن يتوقف السيرفر.
-
-> منفذ اللوحة يجب أن يكون المنفذ العام الذي توفره الاستضافة (عادة `PORT` المعطى). لو كانت الاستضافة تعطي منفذاً محدداً، اضبط `PORT` عليه.
+> Tests do not connect to Discord. Running the bot for real needs a valid `DISCORD_TOKEN` and an internet connection.
 
 ---
 
-## حل المشاكل الشائعة
+## Deploying to a Node.js Host
 
-### أوامر Slash لا تظهر في Discord
-1. البوت يجب أن يكون مضافاً للسيرفر بصلاحية `applications.commands` مع `bot`. أعد إضافته من زر **Add DevBot** في اللوحة.
-2. اضغط **Sync slash commands** في اللوحة، أو أعد تشغيل البوت (يتزامن تلقائياً عند دخوله لأي سيرفر).
-3. بعد المزامنة قد تحتاج إغلاق Discord وفتحه (`Ctrl+R`) لتحديث القائمة.
-4. تأكد أن `GUILD_ID` (إن استخدمته) هو معرف السيرفر الصحيح.
+1. Choose **Node.js**, not Python.
+2. When asked for the **Startup file**, choose `index.js`.
+3. Add these in **Environment Variables** in the host panel:
+   `DISCORD_TOKEN`, `PANEL_API_KEY`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, and optionally `GUILD_ID`, `MOD_LOG_CHANNEL_ID`, `DASHBOARD_URL`, `PORT`.
+   > The `.env` file is not in Git, so set the variables in the host panel or create a `.env` file on the server.
+4. Add the redirect URL in the Discord Developer Portal: `https://<your-dashboard-host>/auth/callback`.
+5. Start the server. It installs packages and runs the bot and the dashboard together. If `DISCORD_TOKEN` is missing, the dashboard still runs and shows the bot status and the error reason instead of stopping the server.
 
-### Auto Reply أو أوامر البادئة أو Leveling لا تعمل
-- فعّل `Message Content Intent` في Discord Developer Portal ثم أعد تشغيل البوت.
-
-### Auto Role أو الإجراءات الإشرافية تفشل
-- تأكد أن رتبة البوت أعلى من الرتبة المستهدفة، وأن البوت يملك الصلاحيات المطلوبة.
+> The dashboard port must match the public port the host gives you (usually `PORT`). If the host gives a fixed port, set `PORT` to it.
 
 ---
 
-<p align="center"><sub>DevBot · بُني لسيرفرات Discord</sub></p>
+## Troubleshooting
+
+### Slash commands do not show in Discord
+1. The bot must be added with the `applications.commands` and `bot` scopes. Add it again from the **Add DevBot** button in the dashboard.
+2. Press **Sync slash commands** in the dashboard, or restart the bot (it syncs automatically when it joins a server).
+3. After the sync, close and reopen Discord (`Ctrl+R`) to refresh the command list.
+4. Make sure `GUILD_ID` (if you use it) is the correct server ID.
+
+### Auto Reply, prefix commands or Leveling do not work
+- Turn on `Message Content Intent` in the Discord Developer Portal, then restart the bot.
+
+### Auto Role or moderation actions fail
+- Make sure the bot role is above the target role and that the bot has the needed permissions.
+
+---
+
+<p align="center"><sub>DevBot · Built for Discord servers</sub></p>
