@@ -8258,6 +8258,8 @@ function renderStatus(status) {
     // The preview window on the right shows the same live numbers, not fixed demo values.
     setLandingNumber("artServers", guildsCount);
     setLandingNumber("artUsers", membersTotal);
+    const artDot = $("artDot");
+    if (artDot) artDot.className = `status-dot ${dotClass}`;
     const artStatus = $("artStatus");
     if (artStatus) artStatus.textContent = online ? "Online" : "Offline";
     const artBotName = $("artBotName");

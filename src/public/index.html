@@ -5,40 +5,39 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#111112" />
   <title>DevBot — Discord Control Panel</title>
-  <link rel="icon" type="image/png" href="/static/favicon.png?v=39" />
+  <link rel="icon" type="image/png" href="/static/favicon.png?v=40" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" />
-  <link rel="stylesheet" href="/static/styles.css?v=39" />
+  <link rel="stylesheet" href="/static/styles.css?v=40" />
 </head>
 <body>
   <!-- Guest landing page: the first thing a visitor sees. -->
   <div id="landing" class="landing hidden">
     <header class="landing-nav">
       <a class="landing-brand" href="/" id="landingBrand">
-        <img class="landing-logo" src="/static/logo.png?v=39" alt="DevBot logo" />
+        <img class="landing-logo" src="/static/logo.png?v=40" alt="DevBot logo" />
         <span><b>DevBot</b><small>Discord control panel</small></span>
       </a>
       <nav class="landing-links" aria-label="Sections">
-        <a href="#features">Features</a>
-        <a href="#general">Auto role &amp; language</a>
+        <a href="#features">Protection</a>
+        <a href="#systems">Systems</a>
         <a href="#commands">Commands</a>
       </nav>
       <div class="landing-nav-actions">
+        <a class="landing-login" href="/auth/login">Log in</a>
         <a class="btn landing-gold small" data-add-bot href="/auth/login">Add DevBot</a>
-        <a class="btn secondary small" href="/auth/login">Login with Discord</a>
       </div>
     </header>
 
     <section class="landing-hero">
       <div class="landing-hero-copy">
-        <span class="landing-badge">Moderation · Auto role · 3 languages</span>
-        <h1>Run your Discord server from <em>one clean panel.</em></h1>
-        <p>DevBot bans, warns, cleans channels and greets new members with their auto role. You control everything from one dashboard, in English, Arabic or German.</p>
+        <span class="landing-badge">Discord server control panel</span>
+        <h1>Run your Discord server from <em>one clean panel</em></h1>
+        <p>Moderation, Auto Mod, logs, tickets, welcome, auto reply, leveling and applications. Seven free systems for every server, in English, Arabic or German, all saved per server.</p>
         <div class="landing-cta">
           <a class="btn landing-gold" data-add-bot href="/auth/login">Add DevBot to Discord</a>
-          <a class="btn secondary" href="/auth/login">Login with Discord</a>
-          <button class="btn landing-link" id="landingOpenDashboard" type="button">Preview the dashboard →</button>
+          <button class="btn secondary" id="landingOpenDashboard" type="button">Preview the dashboard</button>
         </div>
         <div class="landing-stats">
           <div><b id="landingServers">—</b><small>Servers using DevBot</small></div>
@@ -52,23 +51,44 @@
 
       <div class="landing-hero-art" aria-hidden="true">
         <div class="art-window">
-          <div class="art-titlebar"><span></span><span></span><span></span><small>DevBot · Overview</small></div>
-          <div class="art-body">
-            <div class="art-row">
-              <div class="art-card"><small>BOT STATUS</small><b id="artStatus">—</b><span id="artBotName">DevBot</span></div>
-              <div class="art-card"><small>LATENCY</small><b id="artLatency">—</b><span>WebSocket ping</span></div>
-            </div>
-            <div class="art-row">
-              <div class="art-card"><small>SERVERS</small><b id="artServers">—</b><span>Using DevBot</span></div>
-              <div class="art-card gold"><small>USERS</small><b id="artUsers">—</b><span>Reached by DevBot</span></div>
-            </div>
-            <div class="art-terminal">
-              <span class="art-prompt">/ban</span> member spam links · 7 days of history
-              <span class="art-ok">✓ banned</span>
-            </div>
-            <div class="art-terminal">
-              <span class="art-prompt">/warn</span> member rude language
-              <span class="art-ok">✓ warning #14 saved</span>
+          <div class="art-titlebar"><span></span><span></span><span></span><small>DevBot · Auto Reply</small></div>
+          <div class="art-shell">
+            <aside class="art-side">
+              <div class="art-side-brand">
+                <img src="/static/logo.png?v=40" alt="" />
+                <b>DevBot</b>
+              </div>
+              <span>Overview</span>
+              <span>General</span>
+              <span>Auto Mod</span>
+              <span>Tickets</span>
+              <span>Welcome</span>
+              <span class="active">Auto Reply</span>
+              <span>Leveling</span>
+              <span>Applications</span>
+            </aside>
+            <div class="art-main">
+              <div class="art-main-head">
+                <b>Auto Reply</b>
+                <span class="art-live"><span class="status-dot" id="artDot"></span><span id="artBotName">DevBot</span> · <span id="artStatus">—</span></span>
+              </div>
+              <div class="art-row">
+                <div class="art-card"><small>Latency</small><b id="artLatency">—</b></div>
+                <div class="art-card"><small>Servers</small><b id="artServers">—</b></div>
+                <div class="art-card"><small>Users</small><b id="artUsers">—</b></div>
+              </div>
+              <div class="art-rule">
+                <div class="art-rule-top">
+                  <span class="art-chip">price</span>
+                  <span class="art-chip">pricing</span>
+                  <span class="art-mode">contains · 1 reply</span>
+                </div>
+                <p>Plans and the full feature list are in <b>#pricing</b>.</p>
+              </div>
+              <div class="art-terminal">
+                <span class="art-prompt">/ban</span> member spam links · 7 days of history
+                <span class="art-ok">✓ banned</span>
+              </div>
             </div>
           </div>
         </div>
@@ -76,22 +96,22 @@
     </section>
 
     <div class="landing-strip">
-      <div><span class="strip-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.4-3 8.4-7 10-4-1.6-7-5.6-7-10V6z"/></svg></span><b>Moderation</b><small>Ban, kick, timeout, warn</small></div>
-      <div><span class="strip-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="13" y1="19" x2="20" y2="19"/></svg></span><b>General commands</b><small>Ping, user and server info</small></div>
-      <div><span class="strip-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg></span><b>Auto role</b><small>One role for new members</small></div>
-      <div><span class="strip-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.5 3.8 5.6 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.6-3.8-9S9.5 5.5 12 3z"/></svg></span><b>3 languages</b><small>English, Arabic, German</small></div>
+      <div><span class="strip-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.4-3 8.4-7 10-4-1.6-7-5.6-7-10V6z"/></svg></span><span class="strip-text"><b>Moderation</b><small>17 commands · role checks</small></span></div>
+      <div><span class="strip-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span><span class="strip-text"><b>Auto Mod</b><small>Filters · spam guard</small></span></div>
+      <div><span class="strip-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1"/></svg></span><span class="strip-text"><b>7 free systems</b><small>Tickets, welcome, auto reply</small></span></div>
+      <div><span class="strip-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.5 3.8 5.6 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.6-3.8-9S9.5 5.5 12 3z"/></svg></span><span class="strip-text"><b>3 languages</b><small>English, Arabic, German</small></span></div>
     </div>
 
     <section class="landing-section" id="features">
       <div class="showcase-copy">
         <span class="landing-badge">Protection</span>
         <h2>Stop abuse before it spreads</h2>
-        <p>Fifteen moderation commands work as slash commands and with your prefix. Every action checks role order first, so the bot never touches a role above its own.</p>
+        <p>Seventeen moderation commands work as slash commands and with your prefix. Auto Mod filters and the spam guard start before you wake up, and every action can go to a log channel.</p>
         <ul class="check-list">
-          <li>Ban, unban, kick and temporary timeout</li>
-          <li>Warnings saved in a local database</li>
-          <li>Hide, lock and clear channels in one click</li>
-          <li>Every action can be logged to a channel</li>
+          <li>Ban, unban, kick, timeout and saved warnings</li>
+          <li>Auto Mod filters: bad words, links, mentions, caps, invites</li>
+          <li>Spam guard with an automatic timeout</li>
+          <li>Over 30 server events in Discord Logs</li>
         </ul>
       </div>
       <div class="showcase-art">
@@ -105,32 +125,27 @@
       </div>
     </section>
 
-    <section class="landing-section reverse" id="general">
+    <section class="landing-section reverse" id="systems">
       <div class="showcase-art">
-        <div class="mock-card gold-edge">
-          <div class="mock-head"><span class="mock-avatar gold">G</span><div><b>General settings</b><small>Per server</small></div></div>
-          <div class="mock-field">
-            <small>AUTO ROLE</small>
-            <div class="mock-select">@Member <span>▾</span></div>
-          </div>
-          <div class="mock-field">
-            <small>BOT LANGUAGE</small>
-            <div class="mock-langs">
-              <span>English</span><span class="active">العربية</span><span>Deutsch</span>
-            </div>
-          </div>
-          <div class="mock-note">New members get <b>@Member</b> right after they join.</div>
+        <div class="mock-card">
+          <div class="mock-head"><span class="mock-avatar gold"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="8" cy="18" r="2"/></svg></span><div><b>Server systems</b><small>Per server · saved on disk</small></div></div>
+          <div class="mock-line"><span><i class="mock-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1"/></svg></i>Tickets</span><small>3 categories · #support</small><i class="ok-tag">On</i></div>
+          <div class="mock-line"><span><i class="mock-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg></i>Welcome</span><small>text + image card</small><i class="ok-tag">On</i></div>
+          <div class="mock-line"><span><i class="mock-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.5 8.6 8.6 0 0 1-3.9-.9L3 21l1.9-5.6A8.4 8.4 0 0 1 4 11.5 8.5 8.5 0 0 1 12.5 3 8.5 8.5 0 0 1 21 11.5z"/></svg></i>Auto Reply</span><small>4 rules · text, embed, image</small><i class="ok-tag">On</i></div>
+          <div class="mock-line"><span><i class="mock-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 3 14.7 8.6 21 9.5 16.5 13.8 17.6 20 12 17 6.4 20 7.5 13.8 3 9.5 9.3 8.6 12 3"/></svg></i>Leveling</span><small>XP · reward role at level 5</small><i class="ok-tag">On</i></div>
+          <div class="mock-note">New members get <b>@Member</b> right after they join, in <b>English</b>, <b>العربية</b> or <b>Deutsch</b>.</div>
         </div>
       </div>
       <div class="showcase-copy">
-        <span class="landing-badge">General</span>
-        <h2>Auto role and language, set once</h2>
-        <p>Open the General tab, pick a role and choose the bot language. New members get the role the moment they join, and the bot answers in the language you pick.</p>
+        <span class="landing-badge">Systems</span>
+        <h2>Seven systems, free for every server</h2>
+        <p>Open a tab, pick a channel and save. Tickets, welcome cards, auto reply rules, leveling and staff applications work right away, with no restart.</p>
         <ul class="check-list">
-          <li>One auto role for every new member</li>
-          <li>English, Arabic and German replies</li>
-          <li>Settings saved for each server</li>
-          <li>Works for slash and prefix commands</li>
+          <li>Ticket panels, categories and working hours</li>
+          <li>Welcome text with an image card</li>
+          <li>Auto Reply triggers with text, embed or image</li>
+          <li>Leveling XP, reward roles and a leaderboard</li>
+          <li>Staff application forms with review and decisions</li>
         </ul>
       </div>
     </section>
@@ -138,11 +153,12 @@
     <section class="landing-section" id="commands">
       <div class="showcase-copy">
         <span class="landing-badge">Commands</span>
-        <h2>Twenty commands, one panel</h2>
+        <h2>Twenty-four commands, one panel</h2>
         <p>Enable, disable and limit every command. Add aliases, allow roles, block channels and set auto-delete for prefix replies.</p>
-        <div class="cmd-cloud" aria-hidden="true">
-          <span>/ping</span><span>/userinfo</span><span>/serverinfo</span><span>/ban</span><span>/kick</span>
-          <span>/timeout</span><span>/warn</span><span>/clear</span><span>/lock</span><span>/voice_kick</span>
+        <div class="cmd-cloud">
+          <span>/ping</span><span>/userinfo</span><span>/serverinfo</span><span>/ban</span><span>/kick</span><span>/timeout</span>
+          <span>/warn</span><span>/clear</span><span>/lock</span><span>/voice_kick</span><span>/rank</span><span>/leaderboard</span>
+          <span>/addxp</span><span>/resetxp</span>
         </div>
       </div>
       <div class="showcase-art">
@@ -157,9 +173,9 @@
     </section>
 
     <section class="landing-final">
-      <span class="landing-badge">Ready?</span>
+      <span class="landing-badge">Get started</span>
       <h2>Add DevBot, then open the panel</h2>
-      <p>Login with Discord shows only the servers you can manage. You can add DevBot to a server before you login.</p>
+      <p>Login with Discord shows only the servers you can manage. You can add DevBot to a server before you log in.</p>
       <div class="landing-cta center">
         <a class="btn landing-gold" data-add-bot href="/auth/login">Add DevBot to Discord</a>
         <a class="btn secondary" href="/auth/login">Login with Discord</a>
@@ -168,11 +184,11 @@
 
     <footer class="landing-footer">
       <div class="landing-brand">
-        <img class="landing-logo" src="/static/logo.png?v=39" alt="DevBot logo" />
+        <img class="landing-logo" src="/static/logo.png?v=40" alt="DevBot logo" />
         <span><b>DevBot</b><small>Discord control panel</small></span>
       </div>
       <div class="footer-cols">
-        <div><small>Panel</small><a href="/auth/login">Login with Discord</a><a href="#general">Auto role</a><a href="#commands">Commands</a></div>
+        <div><small>Panel</small><a href="/auth/login">Login with Discord</a><a href="#systems">Free systems</a><a href="#commands">Commands</a></div>
         <div><small>Languages</small><span>English</span><span>العربية</span><span>Deutsch</span></div>
       </div>
       <p class="footer-note">DevBot · Built for Discord servers.</p>
@@ -183,7 +199,7 @@
     <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
     <aside class="sidebar" id="sidebar">
       <div class="brand">
-        <img class="brand-logo" src="/static/logo.png?v=39" alt="DevBot logo" />
+        <img class="brand-logo" src="/static/logo.png?v=40" alt="DevBot logo" />
         <div>
           <h2>DevBot</h2>
           <span data-i18n="brand.sub">Control Panel</span>
@@ -726,6 +742,6 @@
 
   <div id="toast" class="toast hidden" role="status"></div>
 
-  <script src="/static/app.js?v=39"></script>
+  <script src="/static/app.js?v=40"></script>
 </body>
 </html>
