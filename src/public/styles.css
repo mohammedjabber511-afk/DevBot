@@ -956,7 +956,7 @@ select[multiple]:disabled, input:disabled, textarea:disabled { opacity: 0.5; cur
 .ar-upload-file { font-size: 13px; color: #cbd5e1; }
 
 /* ============================================================
-   Unslop pass: graphite surfaces, one amber accent, 4px rhythm.
+   Design pass: graphite surfaces, one amber accent, 4px rhythm.
    Keeps the product and its sections; quiets the chrome.
    ============================================================ */
 html { color-scheme: dark; }
