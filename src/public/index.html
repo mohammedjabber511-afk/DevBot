@@ -3,9 +3,12 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#070a12" />
+  <meta name="theme-color" content="#111112" />
   <title>DevBot — Discord Control Panel</title>
-  <link rel="stylesheet" href="/static/styles.css?v=34" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" />
+  <link rel="stylesheet" href="/static/styles.css?v=35" />
 </head>
 <body>
   <!-- Guest landing page: the first thing a visitor sees. -->
@@ -47,7 +50,6 @@
       </div>
 
       <div class="landing-hero-art" aria-hidden="true">
-        <div class="art-glow"></div>
         <div class="art-window">
           <div class="art-titlebar"><span></span><span></span><span></span><small>DevBot · Overview</small></div>
           <div class="art-body">
@@ -73,10 +75,10 @@
     </section>
 
     <div class="landing-strip">
-      <div><span class="strip-ico">🛡</span><b>Moderation</b><small>Ban, kick, timeout, warn</small></div>
-      <div><span class="strip-ico">✦</span><b>General commands</b><small>Ping, user and server info</small></div>
-      <div><span class="strip-ico">🎭</span><b>Auto role</b><small>One role for new members</small></div>
-      <div><span class="strip-ico">🌐</span><b>3 languages</b><small>English, Arabic, German</small></div>
+      <div><span class="strip-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.4-3 8.4-7 10-4-1.6-7-5.6-7-10V6z"/></svg></span><b>Moderation</b><small>Ban, kick, timeout, warn</small></div>
+      <div><span class="strip-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="13" y1="19" x2="20" y2="19"/></svg></span><b>General commands</b><small>Ping, user and server info</small></div>
+      <div><span class="strip-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg></span><b>Auto role</b><small>One role for new members</small></div>
+      <div><span class="strip-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.5 3.8 5.6 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.6-3.8-9S9.5 5.5 12 3z"/></svg></span><b>3 languages</b><small>English, Arabic, German</small></div>
     </div>
 
     <section class="landing-section" id="features">
@@ -94,10 +96,10 @@
       <div class="showcase-art">
         <div class="mock-card">
           <div class="mock-head"><span class="mock-avatar">D</span><div><b>Moderation log</b><small>#mod-log · live</small></div></div>
-          <div class="mock-line"><span>🔨 Ban</span><small>spam links</small><i class="ok-tag">Done</i></div>
-          <div class="mock-line"><span>⏳ Timeout</span><small>30 minutes</small><i class="ok-tag">Done</i></div>
-          <div class="mock-line"><span>⚠️ Warn</span><small>rule 4</small><i class="ok-tag">Saved</i></div>
-          <div class="mock-line"><span>🔒 Lock</span><small>#general</small><i class="ok-tag">Done</i></div>
+          <div class="mock-line"><span><i class="mock-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/></svg></i>Ban</span><small>spam links</small><i class="ok-tag">Done</i></div>
+          <div class="mock-line"><span><i class="mock-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg></i>Timeout</span><small>30 minutes</small><i class="ok-tag">Done</i></div>
+          <div class="mock-line"><span><i class="mock-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 16H3z"/><line x1="12" y1="10" x2="12" y2="14"/><line x1="12" y1="17" x2="12" y2="17"/></svg></i>Warn</span><small>rule 4</small><i class="ok-tag">Saved</i></div>
+          <div class="mock-line"><span><i class="mock-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></i>Lock</span><small>#general</small><i class="ok-tag">Done</i></div>
         </div>
       </div>
     </section>
@@ -144,7 +146,7 @@
       </div>
       <div class="showcase-art">
         <div class="mock-card">
-          <div class="mock-head"><span class="mock-avatar">⌘</span><div><b>Command settings</b><small>Access and channels</small></div></div>
+          <div class="mock-head"><span class="mock-avatar"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="13" y1="19" x2="20" y2="19"/></svg></span><div><b>Command settings</b><small>Access and channels</small></div></div>
           <div class="mock-line"><span>/ban</span><small>Admins only</small><i class="toggle on"></i></div>
           <div class="mock-line"><span>/warn</span><small>All members</small><i class="toggle on"></i></div>
           <div class="mock-line"><span>/clear</span><small>Admins only</small><i class="toggle on"></i></div>
@@ -169,8 +171,8 @@
         <span><b>DevBot</b><small>Discord control panel</small></span>
       </div>
       <div class="footer-cols">
-        <div><small>PANEL</small><a href="/auth/login">Login with Discord</a><a href="#general">Auto role</a><a href="#commands">Commands</a></div>
-        <div><small>LANGUAGES</small><span>English</span><span>العربية</span><span>Deutsch</span></div>
+        <div><small>Panel</small><a href="/auth/login">Login with Discord</a><a href="#general">Auto role</a><a href="#commands">Commands</a></div>
+        <div><small>Languages</small><span>English</span><span>العربية</span><span>Deutsch</span></div>
       </div>
       <p class="footer-note">DevBot · Built for Discord servers.</p>
     </footer>
@@ -196,45 +198,45 @@
       <nav class="nav-group">
         <div class="nav-label" data-i18n="nav.workspace">Workspace</div>
         <button class="nav-btn active" data-tab="overview">
-          <span class="nav-ico">◎</span> <span data-i18n="nav.overview">Overview</span>
+          <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span> <span data-i18n="nav.overview">Overview</span>
         </button>
         <button class="nav-btn" data-tab="general">
-          <span class="nav-ico">⚙</span> <span data-i18n="nav.general">General</span>
+          <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="8" cy="18" r="2"/></svg></span> <span data-i18n="nav.general">General</span>
         </button>
         <button class="nav-btn" data-tab="automod">
-          <span class="nav-ico">🛑</span> <span data-i18n="nav.automod">Auto Mod</span>
+          <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.4-3 8.4-7 10-4-1.6-7-5.6-7-10V6z"/></svg></span> <span data-i18n="nav.automod">Auto Mod</span>
           <span class="nav-count" id="countAutomod">0</span>
         </button>
         <button class="nav-btn" data-tab="general-cmds">
-          <span class="nav-ico">✦</span> <span data-i18n="nav.generalCommands">General Commands</span>
+          <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="13" y1="19" x2="20" y2="19"/></svg></span> <span data-i18n="nav.generalCommands">General Commands</span>
           <span class="nav-count" id="countGeneral">0</span>
         </button>
         <button class="nav-btn" data-tab="mod-cmds">
-          <span class="nav-ico">🛡</span> <span data-i18n="nav.moderation">Moderation</span>
+          <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/></svg></span> <span data-i18n="nav.moderation">Moderation</span>
           <span class="nav-count" id="countMod">0</span>
         </button>
         <button class="nav-btn" data-tab="logs">
-          <span class="nav-ico">◈</span> <span data-i18n="nav.logs">Discord Logs</span>
+          <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="20" y2="6"/><line x1="8" y1="12" x2="20" y2="12"/><line x1="8" y1="18" x2="20" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg></span> <span data-i18n="nav.logs">Discord Logs</span>
           <span class="nav-count" id="countLogs">0</span>
         </button>
         <button class="nav-btn" data-tab="tickets">
-          <span class="nav-ico">🎫</span> <span data-i18n="nav.tickets">Tickets</span>
+          <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1"/></svg></span> <span data-i18n="nav.tickets">Tickets</span>
           <span class="nav-count" id="countTickets">0</span>
         </button>
         <button class="nav-btn" data-tab="welcome">
-          <span class="nav-ico">👋</span> <span data-i18n="nav.welcome">Welcome</span>
+          <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg></span> <span data-i18n="nav.welcome">Welcome</span>
           <span class="nav-count" id="countWelcome">0</span>
         </button>
         <button class="nav-btn" data-tab="auto-reply">
-          <span class="nav-ico">💬</span> <span data-i18n="nav.autoReply">Auto Reply</span>
+          <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.5 8.6 8.6 0 0 1-3.9-.9L3 21l1.9-5.6A8.4 8.4 0 0 1 4 11.5 8.5 8.5 0 0 1 12.5 3 8.5 8.5 0 0 1 21 11.5z"/></svg></span> <span data-i18n="nav.autoReply">Auto Reply</span>
           <span class="nav-count" id="countAutoReply">0</span>
         </button>
         <button class="nav-btn" data-tab="leveling">
-          <span class="nav-ico">★</span> <span data-i18n="nav.leveling">Leveling</span>
+          <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 3 14.7 8.6 21 9.5 16.5 13.8 17.6 20 12 17 6.4 20 7.5 13.8 3 9.5 9.3 8.6 12 3"/></svg></span> <span data-i18n="nav.leveling">Leveling</span>
           <span class="nav-count" id="countLeveling">0</span>
         </button>
         <button class="nav-btn" data-tab="applications">
-          <span class="nav-ico">📋</span> <span data-i18n="nav.applications">Applications</span>
+          <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><line x1="8" y1="11" x2="16" y2="11"/><line x1="8" y1="16" x2="13" y2="16"/></svg></span> <span data-i18n="nav.applications">Applications</span>
           <span class="nav-count" id="countApplications">0</span>
         </button>
       </nav>
@@ -311,61 +313,61 @@
             </div>
             <div class="quick-list">
               <button class="quick-item" data-open-tab="general">
-                <span class="quick-ico">⚙</span>
+                <span class="quick-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="8" cy="18" r="2"/></svg></span>
                 <span><b data-i18n="quick.general">General settings</b><small data-i18n="quick.generalSub">Auto role and bot language for this server.</small></span>
                 <span class="quick-status" id="ovQuickGeneral">—</span>
                 <span class="arrow">→</span>
               </button>
               <button class="quick-item" data-open-tab="automod">
-                <span class="quick-ico">🛑</span>
+                <span class="quick-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.4-3 8.4-7 10-4-1.6-7-5.6-7-10V6z"/></svg></span>
                 <span><b data-i18n="quick.automod">Auto Mod</b><small data-i18n="quick.automodSub">Bad words, spam, links, mentions, caps and invites.</small></span>
                 <span class="quick-status" id="ovQuickAutomod">—</span>
                 <span class="arrow">→</span>
               </button>
               <button class="quick-item" data-open-tab="general-cmds">
-                <span class="quick-ico">✦</span>
+                <span class="quick-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="13" y1="19" x2="20" y2="19"/></svg></span>
                 <span><b data-i18n="quick.generalCmds">General commands</b><small data-i18n="quick.generalCmdsSub">Ping, user info, banners and server info.</small></span>
                 <span class="quick-status" id="ovQuickGeneralCmds">—</span>
                 <span class="arrow">→</span>
               </button>
               <button class="quick-item" data-open-tab="mod-cmds">
-                <span class="quick-ico">🛡</span>
+                <span class="quick-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/></svg></span>
                 <span><b data-i18n="quick.modCmds">Moderation commands</b><small data-i18n="quick.modCmdsSub">Ban, kick, timeout, warnings, channels and voice.</small></span>
                 <span class="quick-status" id="ovQuickModCmds">—</span>
                 <span class="arrow">→</span>
               </button>
               <button class="quick-item" data-open-tab="logs">
-                <span class="quick-ico">◈</span>
+                <span class="quick-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="20" y2="6"/><line x1="8" y1="12" x2="20" y2="12"/><line x1="8" y1="18" x2="20" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg></span>
                 <span><b data-i18n="quick.logs">Discord Logs</b><small data-i18n="quick.logsSub">Send server events to log channels.</small></span>
                 <span class="quick-status" id="ovQuickLogs">—</span>
                 <span class="arrow">→</span>
               </button>
               <button class="quick-item" data-open-tab="tickets">
-                <span class="quick-ico">🎫</span>
+                <span class="quick-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1"/></svg></span>
                 <span><b data-i18n="quick.tickets">Tickets</b><small data-i18n="quick.ticketsSub">Support categories, panel, permissions and working hours.</small></span>
                 <span class="quick-status" id="ovQuickTickets">—</span>
                 <span class="arrow">→</span>
               </button>
               <button class="quick-item" data-open-tab="welcome">
-                <span class="quick-ico">👋</span>
+                <span class="quick-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg></span>
                 <span><b data-i18n="quick.welcome">Welcome</b><small data-i18n="quick.welcomeSub">Welcome channel, text message, image and member mention.</small></span>
                 <span class="quick-status" id="ovQuickWelcome">—</span>
                 <span class="arrow">→</span>
               </button>
               <button class="quick-item" data-open-tab="auto-reply">
-                <span class="quick-ico">💬</span>
+                <span class="quick-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.5 8.6 8.6 0 0 1-3.9-.9L3 21l1.9-5.6A8.4 8.4 0 0 1 4 11.5 8.5 8.5 0 0 1 12.5 3 8.5 8.5 0 0 1 21 11.5z"/></svg></span>
                 <span><b data-i18n="quick.autoReply">Auto Reply</b><small data-i18n="quick.autoReplySub">Automatic answers for triggers, with text, image or embed replies.</small></span>
                 <span class="quick-status" id="ovQuickAutoReply">—</span>
                 <span class="arrow">→</span>
               </button>
               <button class="quick-item" data-open-tab="leveling">
-                <span class="quick-ico">★</span>
+                <span class="quick-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 3 14.7 8.6 21 9.5 16.5 13.8 17.6 20 12 17 6.4 20 7.5 13.8 3 9.5 9.3 8.6 12 3"/></svg></span>
                 <span><b data-i18n="quick.leveling">Leveling</b><small data-i18n="quick.levelingSub">XP, levels, level-up messages and reward roles.</small></span>
                 <span class="quick-status" id="ovQuickLeveling">—</span>
                 <span class="arrow">→</span>
               </button>
               <button class="quick-item" data-open-tab="applications">
-                <span class="quick-ico">📋</span>
+                <span class="quick-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><line x1="8" y1="11" x2="16" y2="11"/><line x1="8" y1="16" x2="13" y2="16"/></svg></span>
                 <span><b data-i18n="quick.applications">Staff Applications</b><small data-i18n="quick.applicationsSub">Application form, panel, review channel and role rewards.</small></span>
                 <span class="quick-status" id="ovQuickApplications">—</span>
                 <span class="arrow">→</span>
@@ -723,6 +725,6 @@
 
   <div id="toast" class="toast hidden" role="status"></div>
 
-  <script src="/static/app.js?v=34"></script>
+  <script src="/static/app.js?v=35"></script>
 </body>
 </html>

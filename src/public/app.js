@@ -3241,11 +3241,11 @@ const AUTOMOD_INVITE_REGEX = "(?:discord\\.(?:gg|me)/|discord(?:app)?\\.com/invi
 
 const AUTOMOD_FEATURES = [
   { key: "badwords", nameKey: "am.badwords.name", descKey: "am.badwords.desc", glyph: "⊘", triggerType: 1, keywords: true, allow: true },
-  { key: "spam", nameKey: "am.spam.name", descKey: "am.spam.desc", glyph: "⚡", triggerType: 3 },
-  { key: "links", nameKey: "am.links.name", descKey: "am.links.desc", glyph: "🔗", triggerType: 1, allow: true, allowKey: "am.links.allow", regex: AUTOMOD_LINK_REGEX },
+  { key: "spam", nameKey: "am.spam.name", descKey: "am.spam.desc", glyph: "↯", triggerType: 3 },
+  { key: "links", nameKey: "am.links.name", descKey: "am.links.desc", glyph: "↗", triggerType: 1, allow: true, allowKey: "am.links.allow", regex: AUTOMOD_LINK_REGEX },
   { key: "mentions", nameKey: "am.mentions.name", descKey: "am.mentions.desc", glyph: "@", triggerType: 5, mention: true },
   { key: "caps", nameKey: "am.caps.name", descKey: "am.caps.desc", glyph: "Aa", triggerType: 1, regex: AUTOMOD_CAPS_REGEX },
-  { key: "invites", nameKey: "am.invites.name", descKey: "am.invites.desc", glyph: "✉", triggerType: 1, regex: AUTOMOD_INVITE_REGEX },
+  { key: "invites", nameKey: "am.invites.name", descKey: "am.invites.desc", glyph: "✉\uFE0E", triggerType: 1, regex: AUTOMOD_INVITE_REGEX },
 ];
 
 function defaultAutomodDraft() {
